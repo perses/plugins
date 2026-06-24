@@ -13,6 +13,7 @@
 
 import type { PanelPlugin } from '@perses-dev/plugin-system';
 
+import { LogsTableColumnsEditor } from './LogsTableColumnsEditor';
 import { LogsTableComponent } from './LogsTableComponent';
 import { LogsTableCsvExportAction } from './LogsTableCsvExportAction';
 import { LogsTableExportAction } from './LogsTableExportAction';
@@ -24,11 +25,11 @@ export const LogsTable: PanelPlugin<LogsTableOptions, LogsTableProps> = {
   PanelComponent: LogsTableComponent,
   panelOptionsEditorComponents: [
     { label: 'Settings', content: LogsTableSettingsEditor },
+    { label: 'Columns', content: LogsTableColumnsEditor },
     { label: 'Item Actions', content: LogsTableItemSelectionActionsEditor },
   ],
   supportedQueryTypes: ['LogQuery'],
   createInitialOptions: () => ({
-    showTime: true,
     allowWrap: true,
     enableDetails: true,
   }),
