@@ -57,7 +57,7 @@ spec: close({
 		}
 	}
 	dataLink?: {
-		url:        string
+		url:        common.#linkURL
 		title?:     string
 		openNewTab: bool
 	}
