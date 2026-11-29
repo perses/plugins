@@ -28,11 +28,15 @@ function histogram(timeS: number, buckets: BucketTuple[]): TimeSeriesHistogramTu
   return [timeS, { count: 0, sum: '0', buckets }];
 }
 
-function renderPanel(histograms: TimeSeriesHistogramTuple[], spec: HeatMapChartOptions = {}): void {
+function renderPanel(
+  histograms: TimeSeriesHistogramTuple[],
+  spec: HeatMapChartOptions = {},
+  endS = START_S + 2 * STEP_S,
+): void {
   const queryResult = {
     definition: { kind: 'TimeSeriesQuery', spec: { plugin: { kind: 'PrometheusTimeSeriesQuery', spec: {} } } },
     data: {
-      timeRange: { start: new Date(START_S * 1000), end: new Date((START_S + 2 * STEP_S) * 1000) },
+      timeRange: { start: new Date(START_S * 1000), end: new Date(endS * 1000) },
       stepMs: STEP_S * 1000,
       series: [{ name: 'h', values: [], histograms }],
     },
@@ -64,6 +68,25 @@ describe('HeatMapChartPanel', () => {
     expect(props.data).toEqual([{ value: [1, 1, 2, 5], label: '5' }]);
     // The dropped sample does not stretch the Y axis or the color scale.
     expect(props).toMatchObject({ min: 1, max: 2, countMin: 5, countMax: 5 });
+  });
+
+  it('keeps a sample between the last step and the end of the time range', () => {
+    // A range ending 5s after the last step: the grid ends at START + 2 steps.
+    const endS = START_S + 2 * STEP_S + 5;
+    renderPanel([histogram(endS, [[0, '1', '2', '5']])], {}, endS);
+
+    expect(lastChartProps().data).toEqual([{ value: [2, 1, 2, 5], label: '5' }]);
+  });
+
+  it('ignores open-ended bucket bounds in the Y axis range', () => {
+    renderPanel([
+      histogram(START_S, [
+        [0, '1', '2', '5'],
+        [0, '2', '+Inf', '3'],
+      ]),
+    ]);
+
+    expect(lastChartProps()).toMatchObject({ min: 1, max: 2, countMin: 3, countMax: 5 });
   });
 
   it.each([

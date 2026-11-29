@@ -103,7 +103,7 @@ export function HeatMapChartPanel(props: HeatMapChartPanelProps): ReactElement |
       for (const [time, histogram] of series.histograms ?? []) {
         // Histogram timestamps are in seconds. Samples outside the time range cannot be plotted,
         // so they are skipped and do not count in the axis and color ranges either.
-        const itemIndexOnXaxis = findNearestTimestampIndex(categories, time * 1000);
+        const itemIndexOnXaxis = findNearestTimestampIndex(categories, time * 1000, commonTimeScale);
         if (itemIndexOnXaxis < 0) {
           continue;
         }
@@ -124,8 +124,14 @@ export function HeatMapChartPanel(props: HeatMapChartPanelProps): ReactElement |
               : parseFloat(lowerBound);
           const countFloat = parseFloat(count);
 
-          lowestBound = Math.min(lowestBound, lowerBoundFloat);
-          highestBound = Math.max(highestBound, upperBoundFloat);
+          // Open-ended buckets (e.g. "+Inf", which parseFloat reads as NaN) must not turn the
+          // Y axis range into NaN/Infinity, which would push the finite cells out of the plot.
+          if (Number.isFinite(lowerBoundFloat)) {
+            lowestBound = Math.min(lowestBound, lowerBoundFloat);
+          }
+          if (Number.isFinite(upperBoundFloat)) {
+            highestBound = Math.max(highestBound, upperBoundFloat);
+          }
           lowestCount = Math.min(lowestCount, countFloat);
           highestCount = Math.max(highestCount, countFloat);
 
@@ -139,7 +145,12 @@ export function HeatMapChartPanel(props: HeatMapChartPanelProps): ReactElement |
       return {
         data: items,
         // Only the exemplars of the displayed histogram series, not every group Prometheus returns.
-        exemplarData: getHeatMapExemplarData(queryResults[0]?.data.exemplars, categories, series.labels),
+        exemplarData: getHeatMapExemplarData(
+          queryResults[0]?.data.exemplars,
+          categories,
+          series.labels,
+          commonTimeScale,
+        ),
         xAxisCategories: categories,
         min: lowestBound === Infinity ? undefined : lowestBound,
         max: highestBound === -Infinity ? undefined : highestBound,
