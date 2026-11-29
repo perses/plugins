@@ -18,9 +18,14 @@ import merge from 'lodash/merge';
 import type { ReactElement } from 'react';
 import { useMemo } from 'react';
 
-import type { HeatMapChartOptions, LOG_BASE } from '../heat-map-chart-model';
+import type { HeatMapChartOptions } from '../heat-map-chart-model';
 import { DEFAULT_FORMAT } from '../heat-map-chart-model';
-import { generateCompleteTimestamps, getCommonTimeScaleForQueries, getHeatMapExemplarData } from '../utils';
+import {
+  findNearestTimestampIndex,
+  generateCompleteTimestamps,
+  getCommonTimeScaleForQueries,
+  getHeatMapExemplarData,
+} from '../utils';
 import type { HeatMapExemplarDataItem } from '../utils';
 import type { HeatMapDataItem } from './HeatMapChart';
 import { HeatMapChart } from './HeatMapChart';
@@ -29,13 +34,35 @@ import { HeatMapChart } from './HeatMapChart';
  * Helper function to get the effective lower bound for log scale.
  * For values <= 0, we use a small fraction of the upper bound.
  */
-const getEffectiveLowerBound = (lowerBound: number, upperBound: number, logBase: LOG_BASE): number => {
-  if (logBase === undefined || lowerBound > 0) {
+const getEffectiveLowerBound = (lowerBound: number, upperBound: number): number => {
+  if (lowerBound > 0) {
     return lowerBound;
   }
   // For log scales with non-positive lower bounds, use a small fraction of upper bound
   // This ensures the bucket is still visible on the log scale
   return upperBound * 0.001;
+};
+
+interface HeatMapPanelData {
+  data: HeatMapDataItem[];
+  exemplarData: HeatMapExemplarDataItem[];
+  xAxisCategories: number[];
+  min?: number;
+  max?: number;
+  countMin: number;
+  countMax: number;
+  timeScale?: TimeScale;
+}
+
+const EMPTY_PANEL_DATA: HeatMapPanelData = {
+  data: [],
+  exemplarData: [],
+  xAxisCategories: [],
+  min: 0,
+  max: 0,
+  countMin: 0,
+  countMax: 0,
+  timeScale: undefined,
 };
 
 export type HeatMapChartPanelProps = PanelProps<HeatMapChartOptions, TimeSeriesData>;
@@ -44,166 +71,91 @@ export function HeatMapChartPanel(props: HeatMapChartPanelProps): ReactElement |
   const { spec: pluginSpec, contentDimensions, queryResults } = props;
 
   // ensures all default format properties set if undef
-  const yAxisFormat = merge({}, DEFAULT_FORMAT, pluginSpec.yAxisFormat);
-  const countFormat = merge({}, DEFAULT_FORMAT, pluginSpec.countFormat);
+  const yAxisFormat = useMemo(() => merge({}, DEFAULT_FORMAT, pluginSpec.yAxisFormat), [pluginSpec.yAxisFormat]);
+  const countFormat = useMemo(() => merge({}, DEFAULT_FORMAT, pluginSpec.countFormat), [pluginSpec.countFormat]);
 
-  const {
-    data,
-    exemplarData,
-    xAxisCategories,
-    min,
-    max,
-    countMin,
-    countMax,
-    timeScale,
-  }: {
-    data: HeatMapDataItem[];
-    exemplarData: HeatMapExemplarDataItem[];
-    xAxisCategories: number[];
-    min?: number;
-    max?: number;
-    countMin: number;
-    countMax: number;
-    timeScale?: TimeScale;
-  } = useMemo(() => {
-    if (!queryResults || queryResults.length === 0) {
-      return {
-        data: [],
-        exemplarData: [],
-        xAxisCategories: [],
-        min: 0,
-        max: 0,
-        countMin: 0,
-        countMax: 0,
-        timeScale: undefined,
-      };
-    }
+  const { data, exemplarData, xAxisCategories, min, max, countMin, countMax, timeScale } =
+    useMemo((): HeatMapPanelData => {
+      if (
+        !queryResults ||
+        queryResults.length !== 1 ||
+        queryResults[0]!.data.series.length !== 1 ||
+        queryResults[0]!.data.series[0]!.histograms === undefined
+      ) {
+        return EMPTY_PANEL_DATA;
+      }
 
-    if (
-      queryResults.length !== 1 ||
-      queryResults[0]!.data.series.length !== 1 ||
-      queryResults[0]!.data.series[0]!.histograms === undefined
-    ) {
-      return {
-        data: [],
-        exemplarData: [],
-        xAxisCategories: [],
-        min: 0,
-        max: 0,
-        countMin: 0,
-        countMax: 0,
-        timeScale: undefined,
-      };
-    }
+      const series: TimeSeries = queryResults[0]!.data.series[0]!;
 
-    const series: TimeSeries = queryResults[0]!.data.series[0]!;
+      const commonTimeScale = getCommonTimeScaleForQueries(queryResults);
+      const categories: number[] = generateCompleteTimestamps(commonTimeScale);
 
-    const timeScale = getCommonTimeScaleForQueries(queryResults);
-    const xAxisCategories: number[] = generateCompleteTimestamps(timeScale);
+      const logBase = pluginSpec.logBase;
 
-    const logBase = pluginSpec.logBase;
+      // Dummy value that will be replaced at the first iteration
+      let lowestBound = Infinity;
+      let highestBound = -Infinity;
+      let lowestCount = Infinity;
+      let highestCount = -Infinity;
 
-    // Dummy value that will be replaced at the first iteration
-    let lowestBound = Infinity;
-    let highestBound = -Infinity;
-    let countMin = Infinity;
-    let countMax = -Infinity;
-
-    for (const [, histogram] of series?.histograms ?? []) {
-      for (const bucket of histogram?.buckets ?? []) {
-        const [, lowerBound, upperBound, count] = bucket;
-        let lowerBoundFloat = parseFloat(lowerBound);
-        const upperBoundFloat = parseFloat(upperBound);
-        const countFloat = parseFloat(count);
-
-        // For logarithmic scales, skip buckets that would be entirely non-positive
-        if (logBase !== undefined && upperBoundFloat <= 0) {
+      const items: HeatMapDataItem[] = [];
+      // Each bucket becomes a rectangle spanning [lowerBound, upperBound] at the given x index
+      for (const [time, histogram] of series.histograms ?? []) {
+        // Histogram timestamps are in seconds. Samples outside the time range cannot be plotted,
+        // so they are skipped and do not count in the axis and color ranges either.
+        const itemIndexOnXaxis = findNearestTimestampIndex(categories, time * 1000);
+        if (itemIndexOnXaxis < 0) {
           continue;
         }
 
-        // For log scales, adjust non-positive lower bounds
-        if (logBase !== undefined) {
-          lowerBoundFloat = getEffectiveLowerBound(lowerBoundFloat, upperBoundFloat, logBase);
-        }
+        for (const bucket of histogram?.buckets ?? []) {
+          const [, lowerBound, upperBound, count] = bucket;
+          const upperBoundFloat = parseFloat(upperBound);
 
-        if (lowerBoundFloat < lowestBound) {
-          lowestBound = lowerBoundFloat;
-        }
-        if (upperBoundFloat > highestBound) {
-          highestBound = upperBoundFloat;
-        }
-        if (countFloat < countMin) {
-          countMin = countFloat;
-        }
-        if (countFloat > countMax) {
-          countMax = countFloat;
+          // For logarithmic scales, skip buckets that would be entirely non-positive
+          if (logBase !== undefined && upperBoundFloat <= 0) {
+            continue;
+          }
+
+          // For log scales, adjust non-positive lower bounds
+          const lowerBoundFloat =
+            logBase !== undefined
+              ? getEffectiveLowerBound(parseFloat(lowerBound), upperBoundFloat)
+              : parseFloat(lowerBound);
+          const countFloat = parseFloat(count);
+
+          lowestBound = Math.min(lowestBound, lowerBoundFloat);
+          highestBound = Math.max(highestBound, upperBoundFloat);
+          lowestCount = Math.min(lowestCount, countFloat);
+          highestCount = Math.max(highestCount, countFloat);
+
+          items.push({
+            value: [itemIndexOnXaxis, lowerBoundFloat, upperBoundFloat, countFloat],
+            label: count,
+          });
         }
       }
-    }
 
-    const data: HeatMapDataItem[] = [];
-    // Each bucket becomes a rectangle spanning [lowerBound, upperBound] at the given x index
-    for (const [time, histogram] of series?.histograms ?? []) {
-      const itemIndexOnXaxis = xAxisCategories.findIndex((v) => v === time * 1000);
+      return {
+        data: items,
+        // Only the exemplars of the displayed histogram series, not every group Prometheus returns.
+        exemplarData: getHeatMapExemplarData(queryResults[0]?.data.exemplars, categories, series.labels),
+        xAxisCategories: categories,
+        min: lowestBound === Infinity ? undefined : lowestBound,
+        max: highestBound === -Infinity ? undefined : highestBound,
+        countMin: lowestCount,
+        countMax: highestCount,
+        timeScale: commonTimeScale,
+      };
+    }, [pluginSpec.logBase, queryResults]);
 
-      for (const bucket of histogram?.buckets ?? []) {
-        const [, lowerBound, upperBound, count] = bucket;
-        let lowerBoundFloat = parseFloat(lowerBound);
-        const upperBoundFloat = parseFloat(upperBound);
-
-        // For logarithmic scales, skip buckets that would be entirely non-positive
-        if (logBase !== undefined && upperBoundFloat <= 0) {
-          continue;
-        }
-
-        // For log scales, adjust non-positive lower bounds
-        if (logBase !== undefined) {
-          lowerBoundFloat = getEffectiveLowerBound(lowerBoundFloat, upperBoundFloat, logBase);
-        }
-
-        data.push({
-          value: [itemIndexOnXaxis, lowerBoundFloat, upperBoundFloat, parseFloat(count)],
-          label: count,
-        });
-      }
-    }
-    return {
-      data,
-      // Only the exemplars of the displayed histogram series, not every group Prometheus returns.
-      exemplarData: getHeatMapExemplarData(queryResults[0]?.data.exemplars, xAxisCategories, series.labels),
-      xAxisCategories,
-      min: lowestBound === Infinity ? undefined : lowestBound,
-      max: highestBound === -Infinity ? undefined : highestBound,
-      countMin,
-      countMax,
-      timeScale,
-    };
-  }, [pluginSpec.logBase, queryResults]);
-
-  // Use configured min/max if provided, otherwise use calculated values
-  // For logarithmic scales, ignore user-provided min if it's <= 0 (log of non-positive is undefined)
-  // and let ECharts auto-calculate the range to avoid rendering issues
-  const finalMin = useMemo(() => {
-    if (pluginSpec.logBase !== undefined) {
-      // For log scale, ignore min if it's <= 0 or let ECharts auto-calculate
-      if (pluginSpec.min !== undefined && pluginSpec.min <= 0) {
-        return undefined; // Let ECharts auto-calculate
-      }
-      return pluginSpec.min ?? min;
-    }
-    return pluginSpec.min ?? min;
-  }, [pluginSpec.logBase, pluginSpec.min, min]);
-
-  const finalMax = useMemo(() => {
-    if (pluginSpec.logBase !== undefined) {
-      // For log scale, ignore max if it's <= 0
-      if (pluginSpec.max !== undefined && pluginSpec.max <= 0) {
-        return undefined; // Let ECharts auto-calculate
-      }
-      return pluginSpec.max ?? max;
-    }
-    return pluginSpec.max ?? max;
-  }, [pluginSpec.logBase, pluginSpec.max, max]);
+  // Use configured min/max if provided, otherwise use calculated values.
+  // A non-positive min/max cannot be plotted on a logarithmic scale (log of non-positive is
+  // undefined), so it falls back to the calculated value.
+  const isInvalidLogBound = (bound?: number): boolean =>
+    pluginSpec.logBase !== undefined && bound !== undefined && bound <= 0;
+  const finalMin = isInvalidLogBound(pluginSpec.min) ? min : (pluginSpec.min ?? min);
+  const finalMax = isInvalidLogBound(pluginSpec.max) ? max : (pluginSpec.max ?? max);
 
   // TODO: add support for multiple queries
   if (queryResults.length > 1) {

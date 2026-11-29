@@ -27,7 +27,7 @@ import merge from 'lodash/merge';
 import type { ReactElement } from 'react';
 
 import type { HeatMapChartOptions, HeatMapChartOptionsEditorProps } from '../heat-map-chart-model';
-import { DEFAULT_FORMAT, LOG_BASE_CONFIG, LOG_BASE_OPTIONS } from '../heat-map-chart-model';
+import { DEFAULT_FORMAT, LOG_BASE_OPTIONS } from '../heat-map-chart-model';
 
 export function HeatMapChartOptionsEditorSettings(props: HeatMapChartOptionsEditorProps): ReactElement {
   const { onChange, value } = props;
@@ -60,9 +60,9 @@ export function HeatMapChartOptionsEditorSettings(props: HeatMapChartOptionsEdit
   const yAxisFormat = merge({}, DEFAULT_FORMAT, value.yAxisFormat);
   const countFormat = merge({}, DEFAULT_FORMAT, value.countFormat);
 
-  // Get the current log base configuration, defaulting to 'none' if not set
+  // Get the current log base option, defaulting to 'none' if not set
   const logBaseKey = value.logBase ? String(value.logBase) : 'none';
-  const logBase = LOG_BASE_CONFIG[logBaseKey] ?? LOG_BASE_CONFIG['none'];
+  const logBase = LOG_BASE_OPTIONS.find((option) => option.id === logBaseKey) ?? LOG_BASE_OPTIONS[0];
 
   return (
     <OptionsEditorGrid>
@@ -120,7 +120,7 @@ export function HeatMapChartOptionsEditorSettings(props: HeatMapChartOptionsEdit
             label="Log Base"
             control={
               <SettingsAutocomplete
-                value={{ ...logBase, id: logBase?.label ?? 'None' }}
+                value={logBase}
                 options={LOG_BASE_OPTIONS}
                 onChange={(__, newValue) => {
                   onChange(
