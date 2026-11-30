@@ -11,6 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import { getFormattedMultipleYAxes } from '@perses-dev/components';
 import type { LegacyTimeSeries } from '@perses-dev/components';
 import type { TimeScale } from '@perses-dev/spec';
 
@@ -191,6 +192,42 @@ describe('convertPanelYAxis', () => {
     const min = axis.min as (value: { min: number; max: number }) => number;
     // 10 * 0.8 = 8, which is the ordinary padded minimum, not a centered bound.
     expect(min({ min: 10, max: 40 })).toBe(8);
+  });
+
+  it('centers the stacked extent and does not sum the series itself', () => {
+    const scale: TimeScale = { startMs: 0, endMs: 60_000, stepMs: 1000, rangeMs: 60_000 };
+    const visual: TimeSeriesChartVisualOptions = { display: 'line', stack: 'all' };
+    const lower = getTimeSeries('lower', 0, 'lower', visual, scale, '#000000', undefined, 0);
+    const upper = getTimeSeries('upper', 1, 'upper', visual, scale, '#111111', undefined, 0);
+    expect(lower.stack).toBe('all');
+    expect(upper.stack).toBe('all');
+    expect(lower).not.toHaveProperty('data');
+
+    // ECharts reports the stacked total. 2 + 5 = 7, and 7 * 1.2 = 8.4.
+    const axis = convertPanelYAxis({ show: true, axisCenteredZero: true });
+    const min = axis.min as (value: { min: number; max: number }) => number;
+    const max = axis.max as (value: { min: number; max: number }) => number;
+    expect(min({ min: 0, max: 7 })).toBe(-8.4);
+    expect(max({ min: 0, max: 7 })).toBe(8.4);
+  });
+
+  it('centers the primary axis and leaves an extra axis on its own scale', () => {
+    const scale: TimeScale = { startMs: 0, endMs: 60_000, stepMs: 1000, rangeMs: 60_000 };
+    const primary = convertPanelYAxis({ show: true, axisCenteredZero: true });
+    const axes = getFormattedMultipleYAxes(primary, { unit: 'bytes' }, [{ unit: 'percent' }]);
+    expect(axes).toHaveLength(2);
+
+    expect(axes[0]?.position).toBe('left');
+    const min = axes[0]?.min as (value: { min: number; max: number }) => number;
+    const max = axes[0]?.max as (value: { min: number; max: number }) => number;
+    expect(min({ min: -2, max: 7 })).toBe(-8.4);
+    expect(max({ min: -2, max: 7 })).toBe(8.4);
+
+    expect(axes[1]?.position).toBe('right');
+    expect(axes[1]?.min).toBeUndefined();
+    expect(axes[1]?.max).toBeUndefined();
+    const rightSeries = getTimeSeries('rate', 1, 'rate', { display: 'line' }, scale, '#222222', undefined, 1);
+    expect(rightSeries.yAxisIndex).toBe(1);
   });
 });
 
