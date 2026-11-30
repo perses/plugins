@@ -73,7 +73,7 @@ import heatmap "github.com/perses/plugins/heatmapchart/sdk/go"
 heatmap.Min(0.0)
 ```
 
-Set the minimum value of the Y axis. `0` is kept (it is not treated as unset).
+Set the minimum value of the Y axis.
 
 ### Max
 

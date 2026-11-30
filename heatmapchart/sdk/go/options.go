@@ -42,14 +42,14 @@ func ShowVisualMap(show bool) Option {
 
 func Min(min float64) Option {
 	return func(builder *Builder) error {
-		builder.Min = &min
+		builder.Min = min
 		return nil
 	}
 }
 
 func Max(max float64) Option {
 	return func(builder *Builder) error {
-		builder.Max = &max
+		builder.Max = max
 		return nil
 	}
 }
