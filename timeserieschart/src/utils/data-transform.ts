@@ -282,7 +282,12 @@ export function centeredZeroExtent(value: { min: number; max: number }): number 
   if (!Number.isFinite(extent) || extent === 0) {
     return 1;
   }
-  return roundUp(extent * NEGATIVE_MIN_VALUE_MULTIPLIER);
+  const padded = extent * NEGATIVE_MIN_VALUE_MULTIPLIER;
+  // Number.MAX_VALUE * 1.2 overflows. Keep the half-range finite.
+  if (!Number.isFinite(padded)) {
+    return Number.MAX_VALUE;
+  }
+  return roundUp(padded);
 }
 
 function centerZeroBounds(inputAxis: TimeSeriesChartYAxisOptions): boolean {
@@ -383,9 +388,18 @@ export function roundUp(num: number): number {
   }
   const magnitude = Math.floor(Math.log10(abs));
   const step = Math.pow(10, magnitude - 1);
+  // Number.MIN_VALUE makes the step underflow to zero, and abs / 0 is NaN.
+  if (step === 0) {
+    return abs;
+  }
   const steps = abs / step;
   const nearest = Math.round(steps);
   const onStep = Math.abs(steps - nearest) <= 1e-8 * Math.max(1, nearest);
   const count = onStep ? nearest : Math.ceil(steps);
-  return Number((count * step).toPrecision(12));
+  const rounded = count * step;
+  // The next step above a value near Number.MAX_VALUE overflows.
+  if (!Number.isFinite(rounded)) {
+    return Number.MAX_VALUE;
+  }
+  return Number(rounded.toPrecision(12));
 }

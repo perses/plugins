@@ -19,6 +19,7 @@ import type { ExemplarChartData } from './data-transform';
 import {
   EXEMPLAR_SERIES_ID_PREFIX,
   EXEMPLAR_SYMBOL_SIZE,
+  centeredZeroExtent,
   convertPercentThreshold,
   convertPanelYAxis,
   getExemplarSeries,
@@ -177,6 +178,37 @@ describe('convertPanelYAxis', () => {
     const logAxis = convertPanelYAxis({ show: true, axisCenteredZero: true, logBase: 10 });
     expect(logAxis).toMatchObject({ type: 'log', logBase: 10, min: undefined });
   });
+
+  it('keeps an explicit minimum and leaves the maximum open', () => {
+    const axis = convertPanelYAxis({ show: true, axisCenteredZero: true, min: -1 });
+    expect(axis.min).toBe(-1);
+    expect(axis.max).toBeUndefined();
+  });
+
+  it('keeps an explicit maximum and computes the minimum from the data', () => {
+    const axis = convertPanelYAxis({ show: true, axisCenteredZero: true, max: 4 });
+    expect(axis.max).toBe(4);
+    const min = axis.min as (value: { min: number; max: number }) => number;
+    // 10 * 0.8 = 8, which is the ordinary padded minimum, not a centered bound.
+    expect(min({ min: 10, max: 40 })).toBe(8);
+  });
+});
+
+describe('centeredZeroExtent', () => {
+  it('uses the larger absolute side for positive-only and negative-only data', () => {
+    expect(centeredZeroExtent({ min: 1, max: 5 })).toBe(6);
+    expect(centeredZeroExtent({ min: -5, max: -1 })).toBe(6);
+  });
+
+  it('returns 1 when the extent is zero or not finite', () => {
+    expect(centeredZeroExtent({ min: 0, max: 0 })).toBe(1);
+    expect(centeredZeroExtent({ min: Number.NaN, max: Number.NaN })).toBe(1);
+    expect(centeredZeroExtent({ min: Number.POSITIVE_INFINITY, max: Number.NEGATIVE_INFINITY })).toBe(1);
+  });
+
+  it('keeps a finite half-range when the padding overflows', () => {
+    expect(centeredZeroExtent({ min: -Number.MAX_VALUE, max: Number.MAX_VALUE })).toBe(Number.MAX_VALUE);
+  });
 });
 
 const ROUND_DOWN_TESTS = [
@@ -237,6 +269,10 @@ const ROUND_UP_TESTS = [
   { value: 8.4, expected: 8.4 },
   { value: 675, expected: 680 },
   { value: 0.567, expected: 0.57 },
+  { value: Number.MIN_VALUE, expected: Number.MIN_VALUE },
+  { value: Number.MAX_VALUE, expected: Number.MAX_VALUE },
+  { value: Number.NaN, expected: 0 },
+  { value: Number.POSITIVE_INFINITY, expected: 0 },
 ];
 
 describe('roundUp', () => {
