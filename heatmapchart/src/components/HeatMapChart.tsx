@@ -119,7 +119,7 @@ export function HeatMapChart({
 }: HeatMapChartProps): ReactElement | null {
   const { chartsTheme, enablePinning, lastTooltipPinnedCoords, setLastTooltipPinnedCoords } = useChartsContext();
   const theme = useTheme();
-  const { timeZone } = useTimeZone();
+  const { timeZone, formatWithUserTimeZone } = useTimeZone();
 
   const chartRef = useRef<EChartsInstance | undefined>(undefined);
   const [hoveredExemplar, setHoveredExemplar] = useState<HoveredExemplar | null>(null);
@@ -198,6 +198,7 @@ export function HeatMapChart({
             theme,
             yAxisFormat: yAxisFormat,
             countFormat: countFormat,
+            formatWithUserTimeZone,
           });
         },
       },
@@ -212,7 +213,6 @@ export function HeatMapChart({
       yAxis: {
         type: logBase !== undefined ? 'log' : 'value',
         logBase: logBase,
-        boundaryGap: [0, '10%'],
         min: min,
         max: max,
         axisLabel: {
@@ -265,32 +265,33 @@ export function HeatMapChart({
             const yLower = api.value(1) as number;
             const yUpper = api.value(2) as number;
 
-            // Pixel coordinates
-            const upperStart = api.coord([xIndex, yUpper]);
-            const lowerStart = api.coord([xIndex, yLower]);
-            const upperNext = api.coord([xIndex + 1, yUpper]);
+            // Pixel coordinates: on a category axis, an index maps to the center of its band.
+            const upperPoint = api.coord([xIndex, yUpper]);
+            const lowerPoint = api.coord([xIndex, yLower]);
+            const bandSize = api.size?.([1, 0]);
+            const bandWidth = Array.isArray(bandSize) ? bandSize[0] : bandSize;
 
-            const startX = upperStart?.[0];
-            const upperY = upperStart?.[1];
-            const lowerY = lowerStart?.[1];
-            const nextX = upperNext?.[0];
+            const centerX = upperPoint?.[0];
+            const upperY = upperPoint?.[1];
+            const lowerY = lowerPoint?.[1];
 
-            if (startX === undefined || upperY === undefined || lowerY === undefined || nextX === undefined) {
+            if (centerX === undefined || upperY === undefined || lowerY === undefined || bandWidth === undefined) {
               return null;
             }
 
+            // Each bucket fills the band of its timestamp, so it lines up with the axis label
+            // and with the exemplars plotted at the same index.
+            const startX = centerX - bandWidth / 2;
             const topY = Math.min(upperY, lowerY);
             const bottomY = Math.max(upperY, lowerY);
-            const width = nextX - startX;
-            const height = bottomY - topY;
 
             // The heatmap always renders on a cartesian2d grid, whose coordSys exposes the plot area rect.
             const plotArea = params.coordSys as CartesianCoordSys;
 
-            // Clip each bucket so the last time interval cannot cover the visual map.
+            // Clip each bucket to the plot area, e.g. when the Y axis min/max cut through it.
             // Per-item clipping also applies during progressive rendering.
             const shape = graphic.clipRectByRect(
-              { x: startX, y: topY, width, height },
+              { x: startX, y: topY, width: bandWidth, height: bottomY - topY },
               { x: plotArea.x, y: plotArea.y, width: plotArea.width, height: plotArea.height },
             );
             if (!shape) {
@@ -327,6 +328,7 @@ export function HeatMapChart({
     theme,
     data,
     countFormat,
+    formatWithUserTimeZone,
     min,
     max,
     logBase,
