@@ -13,35 +13,40 @@
 
 import { formatWithTimeZone } from '@perses-dev/components';
 
-// https://echarts.apache.org/en/option.html#xAxis.axisLabel.formatter
-export function getFormattedHeatmapAxisLabel(rangeMs: number, timezone: string) {
-  return function (value: number): string {
-    const dayMs = 86400000;
-    const monthMs = 2629440000;
-    const yearMs = 31536000000;
+const DAY_MS = 86400000;
+const MONTH_MS = 2629440000;
+const YEAR_MS = 31536000000;
 
+// https://echarts.apache.org/en/option.html#xAxis.axisLabel.formatter
+export function getFormattedHeatmapAxisLabel(rangeMs: number, timeZone: string) {
+  return function (value: number): string {
     const timeStamp = new Date(Number(value));
 
     // more than 5 years
-    if (rangeMs > yearMs * 5) {
-      return formatWithTimeZone(timeStamp, 'yyy', timezone);
+    if (rangeMs > YEAR_MS * 5) {
+      return formatWithTimeZone(timeStamp, 'yyyy', timeZone);
     }
 
     // more than 2 years
-    if (rangeMs > yearMs * 2) {
-      return formatWithTimeZone(timeStamp, 'MMM yyy', timezone);
+    if (rangeMs > YEAR_MS * 2) {
+      return formatWithTimeZone(timeStamp, 'MMM yyyy', timeZone);
     }
 
-    // between 5 days to 6 months
-    if (rangeMs > dayMs * 10 && rangeMs < monthMs * 6) {
-      return formatWithTimeZone(timeStamp, 'dd.MM', timezone); // 12-01
+    // between 6 months and 2 years
+    if (rangeMs >= MONTH_MS * 6) {
+      return formatWithTimeZone(timeStamp, 'dd.MM.yyyy', timeZone);
+    }
+
+    // between 10 days and 6 months
+    if (rangeMs > DAY_MS * 10) {
+      return formatWithTimeZone(timeStamp, 'dd.MM', timeZone);
     }
 
     // between 2 and 10 days
-    if (rangeMs > dayMs * 2 && rangeMs <= dayMs * 10) {
-      return formatWithTimeZone(timeStamp, 'dd.MM HH:mm', timezone); // 12-01; // 12-01 12:30
+    if (rangeMs > DAY_MS * 2) {
+      return formatWithTimeZone(timeStamp, 'dd.MM HH:mm', timeZone);
     }
 
-    return formatWithTimeZone(timeStamp, 'HH:mm', timezone);
+    return formatWithTimeZone(timeStamp, 'HH:mm', timeZone);
   };
 }
