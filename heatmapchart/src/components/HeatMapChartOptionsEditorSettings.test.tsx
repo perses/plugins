@@ -73,6 +73,12 @@ describe('HeatMapChartOptionsEditorSettings', () => {
     );
   });
 
+  it('selects the None log base option when no log base is set', () => {
+    renderHeatMapChartOptionsEditorSettings({ yAxisFormat: DEFAULT_FORMAT, countFormat: DEFAULT_FORMAT });
+    userEvent.click(screen.getByRole('combobox', { name: 'Log Base' }));
+    expect(screen.getByRole('option', { name: 'None' })).toHaveAttribute('aria-selected', 'true');
+  });
+
   it('can clear y-axis log base to none', async () => {
     const onChange = vi.fn();
     renderHeatMapChartOptionsEditorSettings(
