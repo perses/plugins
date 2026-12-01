@@ -670,93 +670,93 @@ describe('TablePanel', () => {
   });
 
   describe('column format with conditional cell settings', () => {
-      // value #1 holds byte values: 0, ~143 MiB and ~25.6 GiB
-      const QUERY_1 = makeData({ 'ns-a': 0, 'ns-b': 150000000, 'ns-c': 27487790694 });
-      const QUERY_2 = makeData({ 'ns-a': 1, 'ns-b': 2, 'ns-c': 3 });
+    // value #1 holds byte values: 0, ~143 MiB and ~25.6 GiB
+    const QUERY_1 = makeData({ 'ns-a': 0, 'ns-b': 150000000, 'ns-c': 27487790694 });
+    const QUERY_2 = makeData({ 'ns-a': 1, 'ns-b': 2, 'ns-c': 3 });
 
-      const BYTES_CELL_CONDITIONS: NonNullable<TableOptions['cellSettings']> = [
-        { condition: { kind: 'Value', spec: { value: '0' } }, textColor: '#12470c' },
-        { condition: { kind: 'Range', spec: { min: 1, max: 300000000 } }, textColor: '#FFCC00' },
-        { condition: { kind: 'Range', spec: { min: 300000000, max: 100000000000000 } }, textColor: '#C4162a' },
-      ];
+    const BYTES_CELL_CONDITIONS: NonNullable<TableOptions['cellSettings']> = [
+      { condition: { kind: 'Value', spec: { value: '0' } }, textColor: '#12470c' },
+      { condition: { kind: 'Range', spec: { min: 1, max: 300000000 } }, textColor: '#FFCC00' },
+      { condition: { kind: 'Range', spec: { min: 300000000, max: 100000000000000 } }, textColor: '#C4162a' },
+    ];
 
-      const renderBytesPanel = (options: TableOptions): void => {
-        const queryResults = [QUERY_1, QUERY_2].map((data) => ({
-          definition: MOCK_TIME_SERIES_QUERY_DEFINITION,
-          data,
-        }));
-        render(
-          <SelectionProvider>
-            <ItemActionsProvider>
-              <VirtuosoMockContext.Provider value={VIRTUOSO_MOCK_CONTEXT}>
-                <ChartsProvider chartsTheme={testChartsTheme}>
-                  <TablePanel
-                    {...TEST_TIME_SERIES_TABLE_PROPS}
-                    spec={{
-                      transforms: [
-                        { kind: 'MergeSeries', spec: {} },
-                        { kind: 'JoinByColumnValue', spec: { columns: ['namespace'] } },
-                      ],
-                      ...options,
-                    }}
-                    queryResults={queryResults}
-                  />
-                </ChartsProvider>
-              </VirtuosoMockContext.Provider>
-            </ItemActionsProvider>
-          </SelectionProvider>,
-        );
-      };
-
-      it(
-        'applies the column unit when no cell settings are configured',
-        async () => {
-          renderBytesPanel({
-            columnSettings: [
-              { name: 'timestamp', hide: true },
-              { name: 'namespace' },
-              { name: 'value #1', header: 'Mem', format: { unit: 'bytes' } },
-            ],
-          });
-          await expectFormattedBytes();
-          expect(await findCellContent('2_value #1')).not.toHaveStyle({ color: '#C4162a' });
-        },
-        TEST_TIMEOUT,
+    const renderBytesPanel = (options: TableOptions): void => {
+      const queryResults = [QUERY_1, QUERY_2].map((data) => ({
+        definition: MOCK_TIME_SERIES_QUERY_DEFINITION,
+        data,
+      }));
+      render(
+        <SelectionProvider>
+          <ItemActionsProvider>
+            <VirtuosoMockContext.Provider value={VIRTUOSO_MOCK_CONTEXT}>
+              <ChartsProvider chartsTheme={testChartsTheme}>
+                <TablePanel
+                  {...TEST_TIME_SERIES_TABLE_PROPS}
+                  spec={{
+                    transforms: [
+                      { kind: 'MergeSeries', spec: {} },
+                      { kind: 'JoinByColumnValue', spec: { columns: ['namespace'] } },
+                    ],
+                    ...options,
+                  }}
+                  queryResults={queryResults}
+                />
+              </ChartsProvider>
+            </VirtuosoMockContext.Provider>
+          </ItemActionsProvider>
+        </SelectionProvider>,
       );
+    };
 
-      it(
-        'keeps the column unit when column-level conditional formatting matches',
-        async () => {
-          renderBytesPanel({
-            columnSettings: [
-              { name: 'timestamp', hide: true },
-              { name: 'namespace' },
-              { name: 'value #1', header: 'Mem', format: { unit: 'bytes' }, cellSettings: BYTES_CELL_CONDITIONS },
-            ],
-          });
-          await expectFormattedBytes();
-          await expectConditionalColors();
-        },
-        TEST_TIMEOUT,
-      );
+    it(
+      'applies the column unit when no cell settings are configured',
+      async () => {
+        renderBytesPanel({
+          columnSettings: [
+            { name: 'timestamp', hide: true },
+            { name: 'namespace' },
+            { name: 'value #1', header: 'Mem', format: { unit: 'bytes' } },
+          ],
+        });
+        await expectFormattedBytes();
+        expect(await findCellContent('2_value #1')).not.toHaveStyle({ color: '#C4162a' });
+      },
+      TEST_TIMEOUT,
+    );
 
-      it(
-        'keeps the column unit when global conditional formatting matches',
-        async () => {
-          renderBytesPanel({
-            columnSettings: [
-              { name: 'timestamp', hide: true },
-              { name: 'namespace' },
-              { name: 'value #1', header: 'Mem', format: { unit: 'bytes' } },
-            ],
-            cellSettings: BYTES_CELL_CONDITIONS,
-          });
-          await expectFormattedBytes();
-          await expectConditionalColors();
-        },
-        TEST_TIMEOUT,
-      );
-    });
+    it(
+      'keeps the column unit when column-level conditional formatting matches',
+      async () => {
+        renderBytesPanel({
+          columnSettings: [
+            { name: 'timestamp', hide: true },
+            { name: 'namespace' },
+            { name: 'value #1', header: 'Mem', format: { unit: 'bytes' }, cellSettings: BYTES_CELL_CONDITIONS },
+          ],
+        });
+        await expectFormattedBytes();
+        await expectConditionalColors();
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
+      'keeps the column unit when global conditional formatting matches',
+      async () => {
+        renderBytesPanel({
+          columnSettings: [
+            { name: 'timestamp', hide: true },
+            { name: 'namespace' },
+            { name: 'value #1', header: 'Mem', format: { unit: 'bytes' } },
+          ],
+          cellSettings: BYTES_CELL_CONDITIONS,
+        });
+        await expectFormattedBytes();
+        await expectConditionalColors();
+      },
+      TEST_TIMEOUT,
+    );
+  });
 
   describe('tags', () => {
     it(
