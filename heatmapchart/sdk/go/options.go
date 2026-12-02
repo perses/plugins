@@ -14,6 +14,8 @@
 package heatmap
 
 import (
+	"fmt"
+
 	"github.com/perses/perses/go-sdk/common"
 )
 
@@ -54,6 +56,9 @@ func Max(max float64) Option {
 
 func WithLogBase(logBase uint) Option {
 	return func(builder *Builder) error {
+		if logBase != 2 && logBase != 10 {
+			return fmt.Errorf("invalid log base %d: want 2 or 10", logBase)
+		}
 		builder.LogBase = logBase
 		return nil
 	}

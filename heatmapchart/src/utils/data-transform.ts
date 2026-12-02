@@ -56,10 +56,24 @@ export interface HeatMapExemplarDataItem {
 
 /**
  * Finds the index of the category closest to `timestamp` in an ascending list of
- * timestamps. Returns -1 when the timestamp is outside the categories range.
+ * timestamps. Returns -1 when the timestamp is outside `range` (the query time range),
+ * or outside the categories range when no `range` is given.
+ *
+ * The categories stop at the last step of the range, which can be before the range end
+ * (e.g. a 0–125s range with a 60s step ends at 120s), so a sample between the last
+ * category and the range end is mapped to the last category.
  */
-export function findNearestTimestampIndex(categories: number[], timestamp: number): number {
-  if (categories.length === 0 || timestamp < (categories[0] ?? 0) || timestamp > (categories.at(-1) ?? 0)) {
+export function findNearestTimestampIndex(
+  categories: number[],
+  timestamp: number,
+  range?: Pick<TimeScale, 'startMs' | 'endMs'>,
+): number {
+  if (categories.length === 0) {
+    return -1;
+  }
+  const startMs = range?.startMs ?? categories[0] ?? 0;
+  const endMs = range?.endMs ?? categories.at(-1) ?? 0;
+  if (timestamp < startMs || timestamp > endMs) {
     return -1;
   }
   let low = 0;
@@ -106,13 +120,15 @@ export function isExemplarGroupInSeries(groupLabels: Labels, displayedSeriesLabe
  * Converts the exemplar groups of the TimeSeriesData contract into chart-friendly
  * data items for the heatmap: one flat list, since the heatmap renders a single
  * series. Only groups belonging to the displayed histogram series are kept (see
- * `isExemplarGroupInSeries`), and exemplars outside the chart time range are dropped.
+ * `isExemplarGroupInSeries`), and exemplars outside the chart time range (`range`, or
+ * the categories range when not given) are dropped.
  * Without the displayed series labels, groups cannot be matched and none are kept.
  */
 export function getHeatMapExemplarData(
   groups: TimeSeriesExemplars[] | undefined,
   xAxisCategories: number[],
   displayedSeriesLabels: Labels | undefined,
+  range?: Pick<TimeScale, 'startMs' | 'endMs'>,
 ): HeatMapExemplarDataItem[] {
   if (!groups || xAxisCategories.length === 0 || displayedSeriesLabels === undefined) return [];
   const items: HeatMapExemplarDataItem[] = [];
@@ -123,7 +139,7 @@ export function getHeatMapExemplarData(
     // tooltip shows the same series labels on both panels.
     const seriesLabels = withoutMetricName(group.seriesLabels);
     for (const exemplar of group.exemplars) {
-      const xIndex = findNearestTimestampIndex(xAxisCategories, exemplar.timestamp);
+      const xIndex = findNearestTimestampIndex(xAxisCategories, exemplar.timestamp, range);
       if (xIndex < 0) continue;
       items.push({
         value: [xIndex, exemplar.value],
