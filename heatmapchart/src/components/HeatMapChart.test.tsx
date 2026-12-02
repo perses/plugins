@@ -24,13 +24,15 @@ vi.mock('@perses-dev/components', async (importOriginal) => ({
   EChart: vi.fn(() => null),
 }));
 
+// The bucket is centered on its category: centerX is the band center, 20px is the band width.
 it.each([
-  ['inside the plot', 40, 60, 10, 80, { x: 40, y: 10, width: 20, height: 70 }],
-  ['past the final time', 90, 110, 10, 80, { x: 90, y: 10, width: 10, height: 70 }],
-  ['past both Y limits', 40, 60, -10, 110, { x: 40, y: 0, width: 20, height: 100 }],
-  ['entirely past the final time', 110, 130, 10, 80, undefined],
-  ['entirely above the Y limit', 40, 60, -30, -10, undefined],
-])('clips buckets %s to the plot bounds', (_, startX, nextX, topY, bottomY, expectedShape) => {
+  ['inside the plot', 50, 10, 80, { x: 40, y: 10, width: 20, height: 70 }],
+  ['at the final time', 100, 10, 80, { x: 90, y: 10, width: 10, height: 70 }],
+  ['at the first time', 20, 10, 80, { x: 20, y: 10, width: 10, height: 70 }],
+  ['past both Y limits', 50, -10, 110, { x: 40, y: 0, width: 20, height: 100 }],
+  ['entirely past the final time', 120, 10, 80, undefined],
+  ['entirely above the Y limit', 50, -30, -10, undefined],
+])('renders buckets %s within the plot bounds', (_, centerX, topY, bottomY, expectedShape) => {
   render(
     <ChartsProvider chartsTheme={testChartsTheme}>
       <TimeZoneProvider timeZone="UTC">
@@ -47,11 +49,8 @@ it.each([
   } as unknown as CustomSeriesRenderItemParams;
   const api = {
     value: vi.fn((dimension: number) => [4, 0, 10][dimension]),
-    coord: vi
-      .fn()
-      .mockReturnValueOnce([startX, topY])
-      .mockReturnValueOnce([startX, bottomY])
-      .mockReturnValueOnce([nextX, topY]),
+    coord: vi.fn().mockReturnValueOnce([centerX, topY]).mockReturnValueOnce([centerX, bottomY]),
+    size: vi.fn(() => [20, 0]),
     visual: vi.fn(() => 'red'),
   } as unknown as CustomSeriesRenderItemAPI;
 

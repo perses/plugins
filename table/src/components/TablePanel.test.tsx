@@ -23,6 +23,7 @@ import type { ReactElement } from 'react';
 import { VirtuosoMockContext } from 'react-virtuoso';
 
 import type { TableOptions, TimeSeriesTableProps } from '../models';
+import { getPaletteColor } from '../models/tag-colors';
 import {
   MOCK_MULTI_QUERY_DATA_EMPTY,
   MOCK_MULTI_QUERY_DATA_Q1,
@@ -83,6 +84,41 @@ function renderFilteringTable(contentDimensions: TimeSeriesTableProps['contentDi
 
 function getFirstFilterCell(): HTMLElement {
   return screen.getAllByRole('button', { name: '▼' })[0]!.parentElement!;
+}
+
+function makeData(values: Record<string, number>): TimeSeriesData {
+  return {
+    timeRange: { start: new Date(1666625535000), end: new Date(1666625535000) },
+    stepMs: 24379,
+    series: Object.entries(values).map(([namespace, value]) => ({
+      name: `namespace="${namespace}"`,
+      values: [[1666479357903, value]],
+      labels: { namespace },
+    })),
+  };
+}
+
+async function expectFormattedBytes(): Promise<void> {
+  expect(await screen.findByRole('cell', { name: /GiB/ })).toBeInTheDocument();
+  expect(await screen.findByRole('cell', { name: /MiB/ })).toBeInTheDocument();
+  expect(screen.queryByRole('cell', { name: '27487790694' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('cell', { name: '150000000' })).not.toBeInTheDocument();
+}
+// The conditional text color is an inline style on the inner "original-cell" element of the table cell.
+async function findCellContent(testId: string): Promise<HTMLElement> {
+  const cell = await screen.findByTestId(testId);
+  const content = cell.firstElementChild;
+  if (!(content instanceof HTMLElement)) {
+    throw new Error(`No content element found in cell ${testId}: ${cell.outerHTML}`);
+  }
+  return content;
+}
+
+// Row order follows the query data: ns-a (0), ns-b (150000000), ns-c (27487790694).
+async function expectConditionalColors(): Promise<void> {
+  expect(await findCellContent('0_value #1')).toHaveStyle({ color: '#12470c' });
+  expect(await findCellContent('1_value #1')).toHaveStyle({ color: '#FFCC00' });
+  expect(await findCellContent('2_value #1')).toHaveStyle({ color: '#C4162a' });
 }
 
 describe('TablePanel', () => {
@@ -628,6 +664,226 @@ describe('TablePanel', () => {
         await waitFor(() => expect(observedElements.has(newHeaderRow)).toBe(true));
         expect(observedElements.has(initialHeaderRow)).toBe(false);
         expect(getFirstFilterCell().style.width).toBe('150px');
+      },
+      TEST_TIMEOUT,
+    );
+  });
+
+  describe('column format with conditional cell settings', () => {
+    // value #1 holds byte values: 0, ~143 MiB and ~25.6 GiB
+    const QUERY_1 = makeData({ 'ns-a': 0, 'ns-b': 150000000, 'ns-c': 27487790694 });
+    const QUERY_2 = makeData({ 'ns-a': 1, 'ns-b': 2, 'ns-c': 3 });
+
+    const BYTES_CELL_CONDITIONS: NonNullable<TableOptions['cellSettings']> = [
+      { condition: { kind: 'Value', spec: { value: '0' } }, textColor: '#12470c' },
+      { condition: { kind: 'Range', spec: { min: 1, max: 300000000 } }, textColor: '#FFCC00' },
+      { condition: { kind: 'Range', spec: { min: 300000000, max: 100000000000000 } }, textColor: '#C4162a' },
+    ];
+
+    const renderBytesPanel = (options: TableOptions): void => {
+      const queryResults = [QUERY_1, QUERY_2].map((data) => ({
+        definition: MOCK_TIME_SERIES_QUERY_DEFINITION,
+        data,
+      }));
+      render(
+        <SelectionProvider>
+          <ItemActionsProvider>
+            <VirtuosoMockContext.Provider value={VIRTUOSO_MOCK_CONTEXT}>
+              <ChartsProvider chartsTheme={testChartsTheme}>
+                <TablePanel
+                  {...TEST_TIME_SERIES_TABLE_PROPS}
+                  spec={{
+                    transforms: [
+                      { kind: 'MergeSeries', spec: {} },
+                      { kind: 'JoinByColumnValue', spec: { columns: ['namespace'] } },
+                    ],
+                    ...options,
+                  }}
+                  queryResults={queryResults}
+                />
+              </ChartsProvider>
+            </VirtuosoMockContext.Provider>
+          </ItemActionsProvider>
+        </SelectionProvider>,
+      );
+    };
+
+    it(
+      'applies the column unit when no cell settings are configured',
+      async () => {
+        renderBytesPanel({
+          columnSettings: [
+            { name: 'timestamp', hide: true },
+            { name: 'namespace' },
+            { name: 'value #1', header: 'Mem', format: { unit: 'bytes' } },
+          ],
+        });
+        await expectFormattedBytes();
+        expect(await findCellContent('2_value #1')).not.toHaveStyle({ color: '#C4162a' });
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
+      'keeps the column unit when column-level conditional formatting matches',
+      async () => {
+        renderBytesPanel({
+          columnSettings: [
+            { name: 'timestamp', hide: true },
+            { name: 'namespace' },
+            { name: 'value #1', header: 'Mem', format: { unit: 'bytes' }, cellSettings: BYTES_CELL_CONDITIONS },
+          ],
+        });
+        await expectFormattedBytes();
+        await expectConditionalColors();
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
+      'keeps the column unit when global conditional formatting matches',
+      async () => {
+        renderBytesPanel({
+          columnSettings: [
+            { name: 'timestamp', hide: true },
+            { name: 'namespace' },
+            { name: 'value #1', header: 'Mem', format: { unit: 'bytes' } },
+          ],
+          cellSettings: BYTES_CELL_CONDITIONS,
+        });
+        await expectFormattedBytes();
+        await expectConditionalColors();
+      },
+      TEST_TIMEOUT,
+    );
+  });
+
+  describe('tags', () => {
+    it(
+      'renders a single tag per cell without delimiter',
+      async () => {
+        renderPanel(MOCK_TIME_SERIES_DATA_SINGLEVALUE, { columnSettings: [{ name: 'env', tags: {} }] });
+        const cell = await screen.findByTestId('0_env');
+        const tags = within(cell).getAllByTestId('table-tag');
+        expect(tags).toHaveLength(1);
+        expect(tags[0]).toHaveTextContent('demo');
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
+      'splits on delimiter and drops empty parts',
+      async () => {
+        renderPanel(MOCK_TIME_SERIES_DATA_SINGLEVALUE, {
+          columnSettings: [{ name: 'device', tags: { delimiter: '/' } }],
+        });
+        const tags = within(await screen.findByTestId('0_device')).getAllByTestId('table-tag');
+        expect(tags.map((t) => t.textContent)).toEqual(['dev', 'vda1']);
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
+      'global cell settings color the tag, not the cell',
+      async () => {
+        renderPanel(MOCK_TIME_SERIES_DATA_SINGLEVALUE, {
+          cellSettings: [
+            { condition: { kind: 'Value', spec: { value: 'demo' } }, text: 'DEMO', backgroundColor: '#ff0000' },
+          ],
+          columnSettings: [{ name: 'env', tags: {} }],
+        });
+        const cell = await screen.findByTestId('0_env');
+        const tag = within(cell).getByTestId('table-tag');
+        expect(tag).toHaveTextContent('DEMO');
+        expect(tag).toHaveStyle({ backgroundColor: '#ff0000' });
+        // The cell background is applied on the inner element, not on the <td>
+        expect(cell.querySelector('[id="original-cell"]')).not.toHaveStyle({ backgroundColor: '#ff0000' });
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
+      'keeps conditional formatting on non-tag columns',
+      async () => {
+        renderPanel(MOCK_TIME_SERIES_DATA_SINGLEVALUE, {
+          cellSettings: [{ condition: { kind: 'Value', spec: { value: 'demo' } }, text: 'DEMO' }],
+          columnSettings: [{ name: 'device', tags: {} }],
+        });
+        const cell = await screen.findByTestId('0_env');
+        expect(cell).toHaveTextContent('DEMO');
+        expect(within(cell).queryByTestId('table-tag')).not.toBeInTheDocument();
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
+      'global background-only rule paints the tag, not the cell',
+      async () => {
+        renderPanel(MOCK_TIME_SERIES_DATA_SINGLEVALUE, {
+          cellSettings: [{ condition: { kind: 'Value', spec: { value: 'demo' } }, backgroundColor: '#ff0000' }],
+          columnSettings: [{ name: 'env', tags: {} }],
+        });
+        const cell = await screen.findByTestId('0_env');
+        expect(within(cell).getByTestId('table-tag')).toHaveStyle({ backgroundColor: '#ff0000' });
+        expect(cell.querySelector('[id="original-cell"]')).not.toHaveStyle({ backgroundColor: '#ff0000' });
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
+      'applies the column alignment to tags',
+      async () => {
+        renderPanel(MOCK_TIME_SERIES_DATA_SINGLEVALUE, { columnSettings: [{ name: 'env', tags: {}, align: 'right' }] });
+        const cell = await screen.findByTestId('0_env');
+        expect(within(cell).getByTestId('table-tags')).toHaveStyle({ justifyContent: 'flex-end' });
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
+      'colors tags from the theme palette in palette color mode',
+      async () => {
+        renderPanel(MOCK_TIME_SERIES_DATA_SINGLEVALUE, {
+          columnSettings: [{ name: 'env', tags: { colorMode: 'palette' } }],
+        });
+        const palette = testChartsTheme.echartsTheme.color as string[];
+        expect(palette.length).toBeGreaterThan(0);
+        const tag = within(await screen.findByTestId('0_env')).getByTestId('table-tag');
+        expect(tag).toHaveStyle({ backgroundColor: getPaletteColor('demo', palette) });
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
+      'plugin wins over tags',
+      async () => {
+        renderPanel(MOCK_TIME_SERIES_DATA_SINGLEVALUE, {
+          columnSettings: [{ name: 'value', tags: {}, plugin: { kind: 'GaugeChart', spec: {} } }],
+        });
+        const cell = await screen.findByTestId('0_value');
+        expect(within(cell).queryByTestId('table-tag')).not.toBeInTheDocument();
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
+      'uses the column cell description on hover when set',
+      async () => {
+        renderPanel(MOCK_TIME_SERIES_DATA_SINGLEVALUE, {
+          columnSettings: [{ name: 'device', tags: { delimiter: '/' }, cellDescription: 'Device path' }],
+        });
+        expect(await screen.findByTestId('0_device')).toHaveAttribute('title', 'Device path');
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
+      'shows the raw value on hover',
+      async () => {
+        renderPanel(MOCK_TIME_SERIES_DATA_SINGLEVALUE, {
+          columnSettings: [{ name: 'device', tags: { delimiter: '/' } }],
+        });
+        expect(await screen.findByTestId('0_device')).toHaveAttribute('title', '/dev/vda1');
       },
       TEST_TIMEOUT,
     );
