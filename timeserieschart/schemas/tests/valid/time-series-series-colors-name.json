@@ -1,0 +1,28 @@
+{
+  "kind": "TimeSeriesChart",
+  "spec": {
+    "querySettings": [
+      {
+        "queryIndex": 0,
+        "colorMode": "series",
+        "seriesColors": [
+          {
+            "matcher": {
+              "type": "name",
+              "value": "p99"
+            },
+            "colorValue": "#ff0000"
+          },
+          {
+            "matcher": {
+              "type": "name",
+              "value": "^p9\\d",
+              "regex": true
+            },
+            "colorValue": "#0a0"
+          }
+        ]
+      }
+    ]
+  }
+}
