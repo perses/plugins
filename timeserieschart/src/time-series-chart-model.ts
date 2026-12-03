@@ -42,7 +42,7 @@ export interface TimeSeriesChartOptions {
 
 /**
  * Matches a single series within a query, either by its display name
- * (exact or regular expression) or by one of its labels.
+ * (exact or RE2 regular expression) or by one of its labels.
  */
 export type SeriesColorMatcher =
   | { type: 'name'; value: string; regex?: boolean }

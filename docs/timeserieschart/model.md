@@ -88,7 +88,7 @@ seriesColors: # Optional
   - matcher:
       # type "name" matches the series display name; type "label" matches a label key/value pair
       type: <enum = "name" | "label">
-      # For type "name": the series name to match. When regex is true this is a partial regular expression
+      # For type "name": the series name to match. When regex is true this is a partial RE2 regular expression
       value: <string>
       regex: <boolean> # Optional, default false; only meaningful for type "name"
       name: <string>   # label key; only for type "label"

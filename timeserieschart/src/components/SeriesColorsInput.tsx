@@ -20,6 +20,7 @@ import { useState } from 'react';
 import type { ReactElement } from 'react';
 
 import type { SeriesColor, SeriesColorMatcher } from '../time-series-chart-model';
+import { getCachedRegex } from '../utils/series-color-matcher';
 
 export const DEFAULT_COLOR_VALUE = '#555';
 
@@ -85,6 +86,11 @@ export function SeriesColorsInput({ value, onChange }: SeriesColorsInputProps): 
     <Stack spacing={1} sx={{ flexGrow: 1, minWidth: '300px' }}>
       {value.map((seriesColor, i) => {
         const { matcher } = seriesColor;
+        const invalidRegex =
+          matcher.type === 'name' &&
+          matcher.regex &&
+          matcher.value.length > 0 &&
+          getCachedRegex(matcher.value) === null;
         return (
           <Stack
             key={rowIds.ids[i]}
@@ -111,6 +117,8 @@ export function SeriesColorsInput({ value, onChange }: SeriesColorsInputProps): 
                   label="Name"
                   size="small"
                   value={matcher.value}
+                  error={Boolean(invalidRegex)}
+                  helperText={invalidRegex ? 'Invalid or unsupported RE2 expression' : undefined}
                   onChange={(e) =>
                     updateSeriesColor(i, (o) => {
                       if (o.matcher.type === 'name') o.matcher.value = e.target.value;
@@ -118,7 +126,7 @@ export function SeriesColorsInput({ value, onChange }: SeriesColorsInputProps): 
                   }
                   sx={{ flexGrow: 1, flexBasis: 0 }}
                 />
-                <Tooltip title="Match the series name as a regular expression" placement="top">
+                <Tooltip title="Match the series name using RE2 regular expression syntax" placement="top">
                   <ToggleButton
                     value="regex"
                     size="small"

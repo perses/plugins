@@ -27,7 +27,8 @@
   "dependencies": {
     "color-hash": "^2.0.2",
     "d3-scale-chromatic": "^3.1.0",
-    "react-compiler-runtime": "^1.0.0"
+    "react-compiler-runtime": "^1.0.0",
+    "re2js": "^2.10.0"
   },
   "devDependencies": {
     "@types/d3-scale-chromatic": "^3.1.0"

@@ -11,20 +11,40 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import { RE2JS } from 're2js';
+
 import { getCachedRegex, matchesSeriesColor } from './series-color-matcher';
 
 describe('getCachedRegex', () => {
   it('reuses a compiled regex', () => {
     const pattern = '^regex-cache-reuse$';
     const compiledRegex = getCachedRegex(pattern);
-    expect(compiledRegex).toBeInstanceOf(RegExp);
+    expect(compiledRegex).toBeInstanceOf(RE2JS);
     expect(getCachedRegex(pattern)).toBe(compiledRegex);
   });
 
   it('caches invalid regexes', () => {
     const pattern = 'regex-cache-invalid-(';
-    expect(getCachedRegex(pattern)).toBeNull();
-    expect(getCachedRegex(pattern)).toBeNull();
+    const compileSpy = vi.spyOn(RE2JS, 'compile');
+    try {
+      expect(getCachedRegex(pattern)).toBeNull();
+      expect(getCachedRegex(pattern)).toBeNull();
+      expect(compileSpy).toHaveBeenCalledExactlyOnceWith(pattern);
+    } finally {
+      compileSpy.mockRestore();
+    }
+  });
+
+  it('does not swallow unexpected compilation errors', () => {
+    const error = new Error('Unexpected compiler failure');
+    const compileSpy = vi.spyOn(RE2JS, 'compile').mockImplementation(() => {
+      throw error;
+    });
+    try {
+      expect(() => getCachedRegex('regex-cache-unexpected-error')).toThrow(error);
+    } finally {
+      compileSpy.mockRestore();
+    }
   });
 
   it('evicts old regexes when the cache is full', () => {
@@ -38,6 +58,32 @@ describe('getCachedRegex', () => {
 });
 
 describe('matchesSeriesColor', () => {
+  it.each(['^(a+)+$', '^(a|aa)+$', '^a+a+$'])('matches %s without catastrophic backtracking', (pattern) => {
+    expect(getCachedRegex(pattern)).toBeInstanceOf(RE2JS);
+    const seriesColor = { matcher: { type: 'name' as const, value: pattern, regex: true }, colorValue: '#fff' };
+    const seriesName = 'a'.repeat(100_000);
+    const start = performance.now();
+    expect(matchesSeriesColor(seriesColor, seriesName)).toBe(true);
+    expect(matchesSeriesColor(seriesColor, `${seriesName}!`)).toBe(false);
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+
+  it.each(['a(?=b)', '(?<=a)b', '(a)\\1'])('rejects unsupported syntax: %s', (pattern) => {
+    expect(getCachedRegex(pattern)).toBeNull();
+    expect(
+      matchesSeriesColor({ matcher: { type: 'name', value: pattern, regex: true }, colorValue: '#fff' }, 'aab'),
+    ).toBe(false);
+  });
+
+  it('searches within the series name rather than requiring a full match', () => {
+    expect(
+      matchesSeriesColor(
+        { matcher: { type: 'name', value: 'p9\\d', regex: true }, colorValue: '#fff' },
+        'latency p95 ms',
+      ),
+    ).toBe(true);
+  });
+
   it('matches an exact name', () => {
     expect(matchesSeriesColor({ matcher: { type: 'name', value: 'p99' }, colorValue: '#fff' }, 'p99')).toBe(true);
     expect(matchesSeriesColor({ matcher: { type: 'name', value: 'p99' }, colorValue: '#fff' }, 'p999')).toBe(false);

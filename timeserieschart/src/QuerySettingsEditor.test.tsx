@@ -78,6 +78,36 @@ describe('QuerySettingsEditor series colors', () => {
     expect(screen.getByLabelText('match name as regular expression')).toBeInTheDocument();
   });
 
+  it.each(['(', '(a)\\1', 'a(?=b)'])('shows an error for invalid or unsupported RE2 syntax: %s', (pattern) => {
+    renderEditor(
+      withQuerySettings([
+        {
+          queryIndex: 0,
+          colorMode: 'series',
+          seriesColors: [{ matcher: { type: 'name', value: pattern, regex: true }, colorValue: '#abcdef' }],
+        },
+      ]),
+    );
+
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText('Invalid or unsupported RE2 expression')).toBeInTheDocument();
+  });
+
+  it('does not validate exact names as regex expressions', () => {
+    renderEditor(
+      withQuerySettings([
+        {
+          queryIndex: 0,
+          colorMode: 'series',
+          seriesColors: [{ matcher: { type: 'name', value: '(', regex: false }, colorValue: '#abcdef' }],
+        },
+      ]),
+    );
+
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveAttribute('aria-invalid', 'false');
+    expect(screen.queryByText('Invalid or unsupported RE2 expression')).not.toBeInTheDocument();
+  });
+
   it('switches a row to a label matcher', async () => {
     const onChange = vi.fn();
     renderEditor(
