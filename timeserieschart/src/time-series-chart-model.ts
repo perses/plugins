@@ -40,10 +40,27 @@ export interface TimeSeriesChartOptions {
   querySettings?: QuerySettingsOptions[];
 }
 
+/**
+ * Matches a single series within a query, either by its display name
+ * (exact or regular expression) or by one of its labels.
+ */
+export type SeriesColorMatcher =
+  | { type: 'name'; value: string; regex?: boolean }
+  | { type: 'label'; name: string; value: string };
+
+/**
+ * Assigns a fixed color to the series within a query that match `matcher`.
+ */
+export interface SeriesColor {
+  matcher: SeriesColorMatcher;
+  colorValue: string;
+}
+
 export interface QuerySettingsOptions {
   queryIndex: number;
-  colorMode?: 'fixed' | 'fixed-single';
+  colorMode?: 'fixed' | 'fixed-single' | 'series';
   colorValue?: string;
+  seriesColors?: SeriesColor[];
   lineStyle?: LineStyleType;
   areaOpacity?: number;
   format?: FormatOptions;

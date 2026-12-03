@@ -1,0 +1,29 @@
+{
+  "kind": "TimeSeriesChart",
+  "spec": {
+    "querySettings": [
+      {
+        "queryIndex": 0,
+        "colorMode": "series",
+        "seriesColors": [
+          {
+            "matcher": {
+              "type": "label",
+              "name": "le",
+              "value": "0.5"
+            },
+            "colorValue": "#1f77b4"
+          },
+          {
+            "matcher": {
+              "type": "label",
+              "name": "le",
+              "value": "0.99"
+            },
+            "colorValue": "#d62728"
+          }
+        ]
+      }
+    ]
+  }
+}
