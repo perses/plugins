@@ -1,0 +1,19 @@
+{
+  "kind": "TimeSeriesChart",
+  "spec": {
+    "querySettings": [
+      {
+        "queryIndex": 0,
+        "seriesColors": [
+          {
+            "matcher": {
+              "type": "name",
+              "value": "p99"
+            },
+            "colorValue": "red"
+          }
+        ]
+      }
+    ]
+  }
+}
