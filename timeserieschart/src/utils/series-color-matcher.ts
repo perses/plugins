@@ -12,21 +12,25 @@
 // limitations under the License.
 
 import type { Labels } from '@perses-dev/spec';
+import { RE2JS, RE2JSSyntaxException } from 're2js';
 
 import type { SeriesColor } from '../time-series-chart-model';
 
 const MAX_REGEX_CACHE_SIZE = 100;
-const regexCache = new Map<string, RegExp | null>();
+const regexCache = new Map<string, RE2JS | null>();
 
-export function getCachedRegex(pattern: string): RegExp | null {
+export function getCachedRegex(pattern: string): RE2JS | null {
   if (regexCache.has(pattern)) {
     return regexCache.get(pattern) ?? null;
   }
 
-  let re: RegExp | null;
+  let re: RE2JS | null;
   try {
-    re = new RegExp(pattern);
-  } catch {
+    re = RE2JS.compile(pattern);
+  } catch (error) {
+    if (!(error instanceof RE2JSSyntaxException)) {
+      throw error;
+    }
     re = null;
   }
   regexCache.set(pattern, re);
@@ -41,9 +45,9 @@ export function getCachedRegex(pattern: string): RegExp | null {
 
 /**
  * Tests whether a single series color entry matches a series. Name matchers
- * compare against the display name (exact, or as a regular expression when
- * `regex` is set); label matchers compare an exact label value. An invalid
- * regular expression never matches rather than throwing during render.
+ * compare against the display name (exact, or using linear-time RE2 matching
+ * when `regex` is set); label matchers compare an exact label value. Invalid
+ * or unsupported expressions never match rather than throwing during render.
  */
 export function matchesSeriesColor(seriesColor: SeriesColor, seriesName: string, labels?: Labels): boolean {
   const { matcher } = seriesColor;
