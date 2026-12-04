@@ -1,0 +1,15 @@
+{
+  "kind": "ClickHouseTimeSeriesQuery",
+  "spec": {
+    "query": "SELECT 1 AS value",
+    "builder": {
+      "table": "otel_traces",
+      "aggregations": [
+        {
+          "function": "median",
+          "column": "Duration"
+        }
+      ]
+    }
+  }
+}
