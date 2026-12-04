@@ -27,7 +27,7 @@ import { createPortal } from 'react-dom';
 import type { CellSettings, ColumnSettings, TableOptions } from '../models';
 import { evaluateConditionalFormatting } from '../models';
 import { resolveTags } from '../models/tag-colors';
-import { buildRawTableData, getTablePanelQueryMode } from '../table-data-utils';
+import { buildRawTableData, getTablePanelQueryMode, needsTimeSeriesExpansion } from '../table-data-utils';
 import { EmbeddedPanel } from './EmbeddedPanel';
 import { TagsCell } from './TagsCell';
 
@@ -453,8 +453,10 @@ export function TablePanel({ contentDimensions, spec, queryResults }: TableProps
 
   // TODO: handle other query types
   const rawData: Array<Record<string, unknown>> = useMemo(() => {
-    // Transform query results to a tabular format using shared utility
-    return buildRawTableData(queryResults, spec);
+    return buildRawTableData(queryResults, spec, {
+      expandTimeSeries: needsTimeSeriesExpansion(spec),
+      queryMode: getTablePanelQueryMode(spec),
+    });
   }, [queryResults, spec]);
 
   // Transform will be applied by their orders on the original data
