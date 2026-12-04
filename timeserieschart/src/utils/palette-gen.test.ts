@@ -209,6 +209,99 @@ describe('getSeriesColor', () => {
     const paletteColor = getSeriesColor(props);
     expect(paletteColor).toEqual('#000');
   });
+  it.each(['fixed', 'fixed-single'] as const)('falls through when %s has an empty color', (colorMode) => {
+    expect(
+      getSeriesColor({
+        defaultCategoricalPalette: testCategoricalPalette,
+        visual: { palette: { mode: 'categorical' } },
+        muiPrimaryColor: fallbackColor,
+        seriesName: testSeriesName,
+        seriesIndex: 0,
+        querySettings: { queryIndex: 0, colorMode, colorValue: '' },
+      }),
+    ).toEqual(testCategoricalPalette[0]);
+  });
+
+  describe('seriesColors', () => {
+    const makeProps = (
+      seriesColors: NonNullable<SeriesColorProps['querySettings']>['seriesColors'],
+      overrides?: Partial<SeriesColorProps>,
+    ): SeriesColorProps => ({
+      defaultCategoricalPalette: testCategoricalPalette,
+      visual: { palette: { mode: 'auto' } },
+      muiPrimaryColor: fallbackColor,
+      seriesName: 'p99',
+      seriesIndex: 0,
+      querySettings: { queryIndex: 0, colorMode: 'series', seriesColors },
+      ...overrides,
+    });
+
+    it('matches a series by exact name', () => {
+      const props = makeProps([{ matcher: { type: 'name', value: 'p99' }, colorValue: '#abcdef' }]);
+      expect(getSeriesColor(props)).toEqual('#abcdef');
+    });
+
+    it('matches a series by name regex', () => {
+      const props = makeProps([{ matcher: { type: 'name', value: '^p9', regex: true }, colorValue: '#abcdef' }]);
+      expect(getSeriesColor(props)).toEqual('#abcdef');
+    });
+
+    it('falls through on an exact name mismatch', () => {
+      const props = makeProps([{ matcher: { type: 'name', value: 'p50' }, colorValue: '#abcdef' }]);
+      // No series color matched, so the Auto palette generates a color from the name.
+      expect(getSeriesColor(props)).toEqual(getAutoPaletteColor('p99', fallbackColor));
+    });
+
+    it('falls through on an invalid regex without throwing', () => {
+      const props = makeProps([{ matcher: { type: 'name', value: '(', regex: true }, colorValue: '#abcdef' }]);
+      expect(() => getSeriesColor(props)).not.toThrow();
+      expect(getSeriesColor(props)).toEqual(getAutoPaletteColor('p99', fallbackColor));
+    });
+
+    it('matches a series by label value', () => {
+      const props = makeProps([{ matcher: { type: 'label', name: 'le', value: '0.99' }, colorValue: '#abcdef' }], {
+        seriesLabels: { le: '0.99' },
+      });
+      expect(getSeriesColor(props)).toEqual('#abcdef');
+    });
+
+    it('falls through on a label mismatch', () => {
+      const props = makeProps([{ matcher: { type: 'label', name: 'le', value: '0.5' }, colorValue: '#abcdef' }], {
+        seriesLabels: { le: '0.99' },
+      });
+      expect(getSeriesColor(props)).toEqual(getAutoPaletteColor('p99', fallbackColor));
+    });
+
+    it('applies the first matching series color when several match', () => {
+      const props = makeProps([
+        { matcher: { type: 'name', value: 'p99' }, colorValue: '#111111' },
+        { matcher: { type: 'name', value: '^p9', regex: true }, colorValue: '#222222' },
+      ]);
+      expect(getSeriesColor(props)).toEqual('#111111');
+    });
+
+    it('preserves an empty color from the first matching series color', () => {
+      const props = makeProps([
+        { matcher: { type: 'name', value: 'p99' }, colorValue: '' },
+        { matcher: { type: 'name', value: 'p99' }, colorValue: '#222222' },
+      ]);
+      expect(getSeriesColor(props)).toEqual('');
+    });
+
+    it('falls through to the palette when series colors are absent', () => {
+      expect(getSeriesColor(makeProps(undefined))).toEqual(getAutoPaletteColor('p99', fallbackColor));
+    });
+
+    it('falls through to the palette when colorMode is not series', () => {
+      const props = makeProps([{ matcher: { type: 'name', value: 'p99' }, colorValue: '#abcdef' }], {
+        querySettings: {
+          queryIndex: 0,
+          seriesColors: [{ matcher: { type: 'name', value: 'p99' }, colorValue: '#abcdef' }],
+        },
+      });
+      expect(getSeriesColor(props)).toEqual(getAutoPaletteColor('p99', fallbackColor));
+    });
+  });
 });
 
 describe('getCategoricalPaletteColor', () => {
