@@ -11,9 +11,19 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import type { FormatOptions } from '@perses-dev/components';
 import type { ActionOptions, OptionsEditorProps, SelectionOptions } from '@perses-dev/plugin-system';
 
+/**
+ * Format applied when the formatting of the values is enabled in the editor.
+ */
+export const DEFAULT_FORMAT: FormatOptions = { unit: 'decimal' };
+
 export interface TimeSeriesTableOptions {
+  /**
+   * Format of the series values. When not set, the values are displayed as returned by the query.
+   */
+  format?: FormatOptions;
   /**
    * Enable row selection with checkboxes
    */

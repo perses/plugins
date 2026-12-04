@@ -97,6 +97,46 @@ describe('TimeSeriesTablePanel', () => {
     expect(screen.queryByText('@')).toBeNull();
   });
 
+  describe('Format', () => {
+    const PERCENT_FORMAT: TimeSeriesTableOptions = { format: { unit: 'percent-decimal', decimalPlaces: 1 } };
+
+    it('should display the values as returned by the query without format', async () => {
+      renderPanel(MOCK_TIME_SERIES_DATA_SINGLEVALUE);
+
+      expect(await screen.findByText('0.27700745551584494')).toBeInTheDocument();
+      expect(screen.getByText('0.08486496097624885')).toBeInTheDocument();
+    });
+
+    it('should format the values with the format of the panel', async () => {
+      renderPanel(MOCK_TIME_SERIES_DATA_SINGLEVALUE, PERCENT_FORMAT);
+
+      expect(await screen.findByText('27.7%')).toBeInTheDocument();
+      expect(screen.getByText('8.5%')).toBeInTheDocument();
+      expect(screen.queryByText('0.27700745551584494')).toBeNull();
+    });
+
+    it('should format each value of a series and keep its timestamp', async () => {
+      renderPanel(MOCK_TIME_SERIES_DATA_MULTIVALUE, PERCENT_FORMAT);
+
+      expect(await screen.findAllByText('27.7%')).toHaveLength(2);
+      expect(screen.getAllByText('8.5%')).toHaveLength(2);
+      expect(screen.getAllByText('@1666479357903')).toHaveLength(2);
+      expect(screen.getAllByText('@1666479382282')).toHaveLength(2);
+    });
+
+    it('should not format missing values', async () => {
+      const [series] = MOCK_TIME_SERIES_DATA_SINGLEVALUE.series;
+      renderPanel(
+        { ...MOCK_TIME_SERIES_DATA_SINGLEVALUE, series: [{ ...series!, values: [[1666479357903, null]] }] },
+        PERCENT_FORMAT,
+      );
+
+      const cells = await screen.findAllByRole('cell');
+      expect(cells).toHaveLength(2);
+      expect(cells[1]).toHaveTextContent(/^$/);
+    });
+  });
+
   describe('Selection', () => {
     it('should not render checkboxes when disabled', () => {
       renderPanel(MOCK_TIME_SERIES_DATA_SINGLEVALUE, { selection: { enabled: false } });
