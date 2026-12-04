@@ -299,25 +299,42 @@ function centerZeroBounds(inputAxis: TimeSeriesChartYAxisOptions): boolean {
   );
 }
 
+function positiveOrUndefined(bound?: number): number | undefined {
+  return bound !== undefined && bound > 0 ? bound : undefined;
+}
+
+/**
+ * Returns the min and max of the panel yAxis that can be applied to the chart.
+ * A non-positive value cannot be plotted on a logarithmic scale (its logarithm is undefined),
+ * so a non-positive min or max is ignored there, and the bound is computed from the data instead.
+ */
+export function getYAxisBounds(inputAxis: TimeSeriesChartYAxisOptions = {}): { min?: number; max?: number } {
+  if (inputAxis.logBase === undefined) {
+    return { min: inputAxis.min, max: inputAxis.max };
+  }
+  return { min: positiveOrUndefined(inputAxis.min), max: positiveOrUndefined(inputAxis.max) };
+}
+
 /**
  * Converts Perses panel yAxis from dashboard spec to ECharts supported yAxis options.
  * Handles both linear and logarithmic scales with appropriate min/max calculations.
  */
 export function convertPanelYAxis(inputAxis: TimeSeriesChartYAxisOptions = {}): YAXisComponentOption {
+  const bounds = getYAxisBounds(inputAxis);
   // Determine the appropriate min value based on scale type and user input
   let minValue: YAXisComponentOption['min'];
-  let maxValue: YAXisComponentOption['max'] = inputAxis?.max;
+  let maxValue: YAXisComponentOption['max'] = bounds.max;
   if (centerZeroBounds(inputAxis)) {
     minValue = (value): number => -centeredZeroExtent(value);
     maxValue = (value): number => centeredZeroExtent(value);
+  } else if (bounds.min !== undefined) {
+    // User explicitly set a min value - use it for both linear and log scales
+    minValue = bounds.min;
   } else if (inputAxis.logBase !== undefined) {
-    // For logarithmic scales without explicit min:
+    // For logarithmic scales without explicit min, or with a non-positive one:
     // Let ECharts auto-calculate the range based on data to avoid issues with
     // function-based calculations which can result in improper ranges (e.g., 1-10)
     minValue = undefined;
-  } else if (inputAxis?.min !== undefined) {
-    // User explicitly set a min value - use it for both linear and log scales
-    minValue = inputAxis.min;
   } else {
     // For linear scales without explicit min:
     // Use dynamic calculation with padding for better visualization

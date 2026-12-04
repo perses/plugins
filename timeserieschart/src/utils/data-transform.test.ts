@@ -25,6 +25,7 @@ import {
   convertPanelYAxis,
   getExemplarSeries,
   getTimeSeries,
+  getYAxisBounds,
   roundDown,
   roundUp,
 } from './data-transform';
@@ -105,6 +106,22 @@ describe('convertPercentThreshold', () => {
   });
 });
 
+describe('getYAxisBounds', () => {
+  it('should keep the min and max of a linear scale', () => {
+    expect(getYAxisBounds({ min: -5, max: 0 })).toEqual({ min: -5, max: 0 });
+    expect(getYAxisBounds({})).toEqual({ min: undefined, max: undefined });
+  });
+
+  it('should keep the positive min and max of a log scale', () => {
+    expect(getYAxisBounds({ min: 0.1, max: 1000, logBase: 10 })).toEqual({ min: 0.1, max: 1000 });
+  });
+
+  it('should ignore the non-positive min and max of a log scale', () => {
+    expect(getYAxisBounds({ min: 0, max: 1000, logBase: 10 })).toEqual({ min: undefined, max: 1000 });
+    expect(getYAxisBounds({ min: -10, max: 0, logBase: 2 })).toEqual({ min: undefined, max: undefined });
+  });
+});
+
 describe('convertPanelYAxis', () => {
   it('should convert a Perses yAxis spec to the ECharts equivalent', () => {
     const persesAxis: TimeSeriesChartYAxisOptions = {
@@ -142,7 +159,7 @@ describe('convertPanelYAxis', () => {
     expect(actualAxisLog2).toEqual({
       show: true,
       max: 1,
-      min: undefined,
+      min: 0.1,
       type: 'log',
       logBase: 2,
     });
@@ -152,9 +169,26 @@ describe('convertPanelYAxis', () => {
     expect(actualAxisLog10).toEqual({
       show: true,
       max: 1,
-      min: undefined,
+      min: 0.1,
       type: 'log',
       logBase: 10,
+    });
+  });
+
+  it('should compute the bounds of a log scale from the data when they are not positive', () => {
+    expect(convertPanelYAxis({ show: true, min: 0, max: 100, logBase: 10 })).toEqual({
+      show: true,
+      min: undefined,
+      max: 100,
+      type: 'log',
+      logBase: 10,
+    });
+    expect(convertPanelYAxis({ show: true, min: -5, max: 0, logBase: 2 })).toEqual({
+      show: true,
+      min: undefined,
+      max: undefined,
+      type: 'log',
+      logBase: 2,
     });
   });
 
