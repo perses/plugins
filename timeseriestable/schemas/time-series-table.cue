@@ -19,6 +19,7 @@ import (
 
 kind: "TimeSeriesTable"
 spec: close({
+	format?:    common.#format
 	selection?: common.#selection
 	actions?:   common.#actions
 })

@@ -1,0 +1,8 @@
+{
+  "kind": "TimeSeriesTable",
+  "spec": {
+    "format": {
+      "unit": "parsecs"
+    }
+  }
+}

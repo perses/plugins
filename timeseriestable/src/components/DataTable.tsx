@@ -23,7 +23,8 @@ import {
   TableRow,
   Typography,
 } from '@mui/material';
-import { useSelection } from '@perses-dev/components';
+import type { FormatOptions } from '@perses-dev/components';
+import { formatValue, useSelection } from '@perses-dev/components';
 import { useSelectionItemActions } from '@perses-dev/dashboards';
 import type { ActionOptions, PanelData } from '@perses-dev/plugin-system';
 import { useAllVariableValues } from '@perses-dev/plugin-system';
@@ -59,6 +60,16 @@ function buildRowData(ts: TimeSeries): Record<string, unknown> {
     value: ts.values?.[0]?.[1],
     timestamp: ts.values?.[0]?.[0],
   };
+}
+
+/**
+ * Format a sample value with the format of the panel. Without format, the value is displayed as returned by the query.
+ */
+function formatSampleValue(value: number | null, format?: FormatOptions): ReactNode {
+  if (format === undefined || typeof value !== 'number') {
+    return value;
+  }
+  return formatValue(value, format);
 }
 
 /**
@@ -180,7 +191,7 @@ export const DataTable = ({ queryResults, spec }: DataTableProps): ReactElement 
             const valuesAndTimes = ts.values
               ? ts.values.map((v, valIdx) => (
                   <Typography key={valIdx}>
-                    {v[1]} {displayTimeStamps && <span>@{v[0]}</span>}
+                    {formatSampleValue(v[1], spec.format)} {displayTimeStamps && <span>@{v[0]}</span>}
                   </Typography>
                 ))
               : [];
