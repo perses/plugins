@@ -38,6 +38,12 @@
             - Log Query: greptimedb/go-sdk/log-query.md
             - Time Series Query: greptimedb/go-sdk/timeseries-query.md
             - Trace Query: greptimedb/go-sdk/trace-query.md
+    - Jaeger:
+        - Overview: jaeger/README.md
+        - Model: jaeger/model.md
+        - Go SDK:
+            - Datasource: jaeger/go-sdk/datasource.md
+            - Query: jaeger/go-sdk/query.md
     - Loki:
         - Overview: loki/README.md
         - Model: loki/model.md
