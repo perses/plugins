@@ -12,8 +12,11 @@
 // limitations under the License.
 
 import type { ClickHouseQuerySpec } from '../../model/execute-query';
+import type { ClickHouseQueryBuilderSpec } from '../../query-builder/query-builder-types';
 
 export interface ClickHouseTimeSeriesQuerySpec extends ClickHouseQuerySpec {
+  /** State of the query builder, when it wrote the query. The query is the statement that runs. */
+  builder?: ClickHouseQueryBuilderSpec;
   /**
    * Format of the names of the series, e.g. `{{ServiceName}} - {{SpanName}}`: each `{{label}}` is replaced by the
    * value of the label of the series.

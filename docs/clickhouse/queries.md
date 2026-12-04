@@ -1,6 +1,6 @@
 # Writing ClickHouse queries
 
-Every ClickHouse plugin runs a SQL statement that you write. This page describes what the plugins add to SQL, the macros and the variables, and the columns each plugin expects.
+Every ClickHouse plugin runs a SQL statement. This page describes what the plugins add to SQL, the macros and the variables, and the columns each plugin expects. The [query builder](#query-builder) of the query editors writes the statement from a few choices, and the [schema tab](#finding-the-tables-and-the-columns) of the explorer shows the tables and the columns to query.
 
 ## How queries are run
 
@@ -10,22 +10,83 @@ Every ClickHouse plugin runs a SQL statement that you write. This page describes
 - At most 100 000 rows are read. A panel warns when the result of its query was cut.
 - The error of a failed query is the one of ClickHouse.
 
+## Finding the tables and the columns
+
+The **Schema** tab of the ClickHouse explorer, in the Explore page of Perses, browses what a datasource holds:
+
+- The databases and their tables, with their engine, their number of rows and their size.
+- The columns of a table, with their type and whether they are part of its sorting or partition key. A column unfolds to list its most frequent values. A `Map` column, such as the attributes of the OpenTelemetry tables, lists its keys, and a key the values found for it.
+- The most recent rows of a table.
+
+The values and the rows are read from the time range of the explorer when the table has a `DateTime` column. Values are counted on the first 100 000 rows of the time range, so that browsing a large table stays fast: they are the usual values, not all of them.
+
+The buttons above the columns open the other tabs of the explorer with a first query on the table, written by the query builder: a trace search, the rows as logs, a graph over time or a table.
+
+Only the tables the ClickHouse user of the datasource may read are listed: they come from `system.tables` and `system.columns`.
+
+## Query builder
+
+The editors of the time series, log, trace and profile queries write their statement either as **SQL** or with the **Builder**: a button above the query switches between them. The builder is optional. It writes plain SQL, displayed under it, that can be edited by hand after switching to SQL. Going back to the builder once the SQL was edited starts a new query: the builder does not read SQL.
+
+The builder suggests what it finds in the datasource, the OpenTelemetry tables first, and accepts any expression:
+
+| Field       | Queries      | Description                                                                                                                                                                                                                 |
+|-------------|--------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Table       | All          | The table to read: `table`, or `database.table` outside of the database of the datasource. Selecting a table sets the query that suits its columns.                                                                         |
+| Time column | All          | The date/time column the rows are filtered on the time range with. It is found in the columns of the table. Without it, the rows are read whatever the time range, except for a trace search, which filters on `Timestamp`. |
+| Format      | Time series  | **Time series** computes the values over each interval of the time range. **Table** computes them over the whole time range, for the stat, gauge, bar and table panels.                                                     |
+| Values      | Time series  | What is computed from the rows: count, rate (rows per second), count distinct, sum, average, min, max and percentiles of a column or of an expression, such as `Duration / 1e6`. A value can be given a name.               |
+| Group by    | Time series  | The columns the rows are grouped by: there is one series, or one row, per group. A column that is not a text is grouped as a text, with `toString(column)`: a time series query reads its numeric columns as values.        |
+| Columns     | Logs         | The columns of the logs. By default, every column of the table.                                                                                                                                                             |
+| Limit       | Logs, tables | The maximum number of logs, 1000 by default, or of rows of a table.                                                                                                                                                         |
+| Filters     | All          | The conditions the rows have to meet: a column, an operator and a value.                                                                                                                                                    |
+
+A column is a column of the table, a key of one of its `Map` columns, as in `SpanAttributes['http.method']`, or any expression. The values of the column of a filter are suggested from the rows of the time range.
+
+The value of a filter is written as a string literal, whatever the type of its column: ClickHouse compares numbers and dates with string literals. A value that is a variable, such as `$service`, matches every selected value of the variable. The `in` and `not in` operators take several values, separated by commas, `contains` looks for a text whatever its case, and `matches` takes a [regular expression](https://clickhouse.com/docs/sql-reference/functions/string-search-functions#match).
+
+For example, the rate and the latency of the requests of the selected services, by HTTP method:
+
+- Table `otel_traces`, time column `Timestamp`, format **Time series**
+- Values: **Rate**, and **P95** of `Duration / 1e6` named `p95_ms`
+- Group by: `ServiceName` and `SpanAttributes['http.method']`
+- Filters: `SpanKind` `=` `Server`, and `ServiceName` `=` `$service`
+
+```sql
+SELECT
+  $__timeInterval(Timestamp) AS time,
+  ServiceName,
+  SpanAttributes['http.method'] AS `http.method`,
+  count() / $__interval_s AS rate,
+  quantile(0.95)(Duration / 1e6) AS p95_ms
+FROM otel_traces
+WHERE $__timeFilter(Timestamp)
+  AND SpanKind = 'Server'
+  AND ServiceName IN (${service:sqlstring})
+GROUP BY time, ServiceName, `http.method`
+ORDER BY time
+```
+
+The builder covers the common queries. Write SQL for the other ones: the rate of a counter metric, histograms, joins, exemplars, or a trace read from its ID.
+
+The state of the builder is saved with the query, in the [`builder`](./model.md#query-builder) field of its spec, so that a saved query opens in the builder again.
+
 ## Time range and interval
 
 Macros give a query the time range of the dashboard and an interval suited to it. Their names and their results follow the ClickHouse datasource of Grafana.
 
-| Macro                                       | Replaced by                                                                                  |
-|---------------------------------------------|----------------------------------------------------------------------------------------------|
-| `$__timeFilter(column)`                     | `(column >= toDateTime(<start>) AND column <= toDateTime(<end>))`, to the second             |
-| `$__timeFilter_ms(column)`                  | The same condition, to the millisecond                                                       |
-| `$__dateFilter(column)`                     | The same condition on a `Date` column                                                        |
+| Macro                                       | Replaced by                                                                                                                  |
+|---------------------------------------------|------------------------------------------------------------------------------------------------------------------------------|
+| `$__timeFilter(column)`                     | `(column >= toDateTime(<start>) AND column <= toDateTime(<end>))`, to the second                                             |
+| `$__timeFilter_ms(column)`                  | The same condition, to the millisecond                                                                                       |
+| `$__dateFilter(column)`                     | The same condition on a `Date` column                                                                                        |
 | `$__dateTimeFilter(dateColumn, timeColumn)` | The conditions on a `Date` column, widened by a day on each side, and on a `DateTime` column, for tables partitioned by date |
-| `$__timeInterval(column)`                   | `toStartOfInterval(toDateTime(column), INTERVAL <interval> second)`                          |
-| `$__timeInterval_ms(column)`                | `toStartOfInterval(toDateTime64(column, 3), INTERVAL <interval> millisecond)`                |
-| `$__interval_s`, `$__interval_ms`           | The interval, in seconds or in milliseconds                                                  |
-| `$__fromTime`, `$__toTime`                  | The start and the end of the time range, as `DateTime`                                       |
-| `$__fromTime_ms`, `$__toTime_ms`            | The start and the end of the time range, as `DateTime64(3)`                                  |
-| `$__conditionalAll(condition, $variable)`   | The condition, or `1=1` when "All" is selected for the variable                              |
+| `$__timeInterval(column)`                   | `toStartOfInterval(toDateTime(column), INTERVAL <interval> second)`                                                          |
+| `$__timeInterval_ms(column)`                | `toStartOfInterval(toDateTime64(column, 3), INTERVAL <interval> millisecond)`                                                |
+| `$__interval_s`, `$__interval_ms`           | The interval, in seconds or in milliseconds                                                                                  |
+| `$__fromTime`, `$__toTime`                  | The start and the end of the time range, as `DateTime`                                                                       |
+| `$__fromTime_ms`, `$__toTime_ms`            | The start and the end of the time range, as `DateTime64(3)`                                                                  |
+| `$__conditionalAll(condition, $variable)`   | The condition, or `1=1` when "All" is selected for the variable                                                              |
 
 The interval is a round duration, from 1 second to 30 days. For a time series query it is at least the interval between two points the panel can draw, which depends on the width of the panel. For the other queries it splits the time range in about 300 intervals.
 
@@ -231,7 +292,7 @@ ORDER BY Timestamp DESC
 LIMIT 1000
 ```
 
-In the log explorer, the volume of the logs is charted above them. It counts, by interval and by level, all the logs matching the query, whatever its `ORDER BY` and `LIMIT` clauses. It is not charted for a query that does not select its time column by name, or that uses `UNION` or `LIMIT BY`.
+In the log explorer and in the Logs tab of the ClickHouse explorer, the volume of the logs is charted above them. It counts, by interval and by level, all the logs matching the query, whatever its `ORDER BY` and `LIMIT` clauses. It is not charted for a query that does not select its time column by name, or that uses `UNION` or `LIMIT BY`.
 
 ## Trace queries
 

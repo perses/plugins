@@ -17,6 +17,7 @@ import (
 	"time"
 
 	clickhouseDatasource "github.com/perses/plugins/clickhouse/sdk/go/datasource"
+	querybuilder "github.com/perses/plugins/clickhouse/sdk/go/query/builder"
 	"github.com/perses/spec/go/common"
 )
 
@@ -61,6 +62,15 @@ func ExemplarQuery(expr string) Option {
 func MinStep(step time.Duration) Option {
 	return func(builder *Builder) error {
 		builder.MinStep = common.Duration(step)
+		return nil
+	}
+}
+
+// QueryBuilder sets the state of the query builder that wrote the query, so that the builder of the query editor can
+// edit the query again. The query is the statement that runs: the state of the builder does not change it.
+func QueryBuilder(spec querybuilder.Spec) Option {
+	return func(builder *Builder) error {
+		builder.QueryBuilder = &spec
 		return nil
 	}
 }

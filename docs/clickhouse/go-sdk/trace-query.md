@@ -57,6 +57,23 @@ trace.Limit(50)
 
 Limit the number of traces returned by a search. By default, it is 20.
 
+#### QueryBuilder
+
+```golang
+import querybuilder "github.com/perses/plugins/clickhouse/sdk/go/query/builder"
+import trace "github.com/perses/plugins/clickhouse/sdk/go/query/trace"
+
+trace.QueryBuilder(querybuilder.Spec{
+	Table:      "otel_traces",
+	TimeColumn: "Timestamp",
+	Filters: []querybuilder.Filter{
+		{Column: "ServiceName", Operator: querybuilder.OperatorEqual, Value: "checkout"},
+	},
+})
+```
+
+Define the state of the [query builder](../queries.md#query-builder) that wrote the query, so that the builder of the query editor can edit the query again. It does not change what runs: the query is the statement that runs. See [Query builder](../model.md#query-builder).
+
 ## Example
 
 ```golang

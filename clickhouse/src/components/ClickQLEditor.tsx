@@ -21,6 +21,8 @@ import { useMemo } from 'react';
 export type ClickQLEditorProps = Omit<ReactCodeMirrorProps, 'theme' | 'extensions'> & {
   /** Label displayed above the editor. */
   label?: string;
+  /** Leaves the label out, when the editor is under a title of its own. The label still names the editor. */
+  hideLabel?: boolean;
 };
 
 const BASIC_SETUP: ReactCodeMirrorProps['basicSetup'] = {
@@ -42,22 +44,24 @@ const EXTENSIONS = [
 ];
 
 export function ClickQLEditor(props: ClickQLEditorProps): ReactElement {
-  const { label = 'ClickHouse Query', ...editorProps } = props;
+  const { label = 'ClickHouse Query', hideLabel, ...editorProps } = props;
   const theme = useTheme();
   // The editor is reconfigured each time its extensions change: keep them stable.
   const extensions = useMemo(() => [...EXTENSIONS, EditorView.contentAttributes.of({ 'aria-label': label })], [label]);
 
   return (
     <Stack position="relative">
-      <InputLabel
-        sx={{
-          fontWeight: 500,
-          marginBottom: '4px',
-          color: theme.palette.text.primary,
-        }}
-      >
-        {label}
-      </InputLabel>
+      {hideLabel ? null : (
+        <InputLabel
+          sx={{
+            fontWeight: 500,
+            marginBottom: '4px',
+            color: theme.palette.text.primary,
+          }}
+        >
+          {label}
+        </InputLabel>
+      )}
       <CodeMirror
         placeholder="Write ClickHouse Query Here..."
         {...editorProps}

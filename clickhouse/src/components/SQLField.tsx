@@ -24,16 +24,19 @@ export interface SQLFieldProps {
   onChange: (next: string) => void;
   placeholder?: string;
   isReadonly?: boolean;
+  /** Leaves the label out, when the field is under a title of its own. */
+  hideLabel?: boolean;
 }
 
 /** SQLField edits a SQL statement of a query spec. */
 export function SQLField(props: SQLFieldProps): ReactElement {
-  const { label, value, onChange, placeholder, isReadonly } = props;
+  const { label, value, onChange, placeholder, isReadonly, hideLabel } = props;
   const { draft, setDraft, commit } = useDraftText(value, onChange);
 
   return (
     <ClickQLEditor
       label={label}
+      hideLabel={hideLabel}
       value={draft}
       onChange={setDraft}
       onBlur={commit}

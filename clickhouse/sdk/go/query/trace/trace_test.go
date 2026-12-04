@@ -18,6 +18,8 @@ import (
 	"testing"
 
 	"github.com/perses/spec/go/plugin"
+
+	querybuilder "github.com/perses/plugins/clickhouse/sdk/go/query/builder"
 )
 
 func TestClickHouseTraceQueryMarshalsItsOptions(t *testing.T) {
@@ -49,5 +51,23 @@ func TestClickHouseTraceQueryRejectsInvalidOptions(t *testing.T) {
 	}
 	if err := ClickHouseTraceQuery("$traceId", Limit(0)).Error; err == nil {
 		t.Fatal("expected an error for a limit that is not positive")
+	}
+}
+
+func TestClickHouseTraceQueryKeepsTheQueryBuilder(t *testing.T) {
+	option := ClickHouseTraceQuery(
+		"SELECT TraceId, Timestamp FROM otel_traces WHERE $__timeFilter(Timestamp)",
+		QueryBuilder(querybuilder.Spec{Table: "otel_traces", TimeColumn: "Timestamp"}),
+	)
+	if option.Error != nil {
+		t.Fatal(option.Error)
+	}
+	got, err := json.Marshal(option.Plugin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"kind":"ClickHouseTraceQuery","spec":{"query":"SELECT TraceId, Timestamp FROM otel_traces WHERE $__timeFilter(Timestamp)","builder":{"table":"otel_traces","timeColumn":"Timestamp"}}}`
+	if string(got) != want {
+		t.Fatalf("got %s, want %s", got, want)
 	}
 }

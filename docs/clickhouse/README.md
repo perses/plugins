@@ -7,7 +7,7 @@ tags:
 
 The ClickHouse package includes plugins that run SQL against [ClickHouse](https://clickhouse.com) through its HTTP interface, so Perses can display the metrics, logs, traces and profiles stored in it. They read any table, and know the tables written by the [ClickHouse exporter](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/exporter/clickhouseexporter) of the OpenTelemetry Collector and by [ClickStack](https://clickhouse.com/docs/use-cases/observability/clickstack). The package also lists the alerts of ClickStack.
 
-See [Writing queries](./queries.md) for the macros, the variables and the columns each query expects.
+See [Writing queries](./queries.md) for the macros, the variables and the columns each query expects. The queries are written as SQL, or with a [query builder](./queries.md#query-builder) that suggests the tables, the columns and the values found in the datasource.
 
 ## Datasource (`ClickHouseDatasource`)
 
@@ -30,7 +30,7 @@ See also technical docs related to this plugin:
 
 ## Log Query (`ClickHouseLogQuery`)
 
-The ClickHouse log query runs a SQL query whose rows are logs: a time column, a line and labels. In the log explorer, it also charts the volume of the logs over time, by level.
+The ClickHouse log query runs a SQL query whose rows are logs: a time column, a line and labels. In the explorers, it also charts the volume of the logs over time, by level.
 
 See also technical docs related to this plugin:
 
@@ -80,7 +80,15 @@ See also technical docs related to this plugin:
 
 ## Explorer (`ClickHouseExplorer`)
 
-The ClickHouse explorer runs ad hoc queries from the Explore page of Perses: time series as a graph or as a table, trace searches and traces, and profiles. Logs are explored with the log explorer, which runs the log queries of every datasource.
+The ClickHouse explorer runs ad hoc queries from the Explore page of Perses, in one tab per kind of result:
+
+- **Graph** and **Table**: time series queries, as a graph or as a table.
+- **Logs**: log queries, under the volume of their logs over time.
+- **Traces**: trace searches, and the trace opened from a search or from its ID.
+- **Profiles**: profile queries, as a flame graph.
+- **Schema**: the databases, the tables, the columns and the values a datasource holds, to find what to query. See [Finding the tables and the columns](./queries.md#finding-the-tables-and-the-columns).
+
+The log queries of ClickHouse also run in the log explorer, with the ones of the other datasources.
 
 ## ClickStack Datasource (`ClickStackDatasource`)
 

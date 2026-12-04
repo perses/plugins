@@ -15,8 +15,11 @@ import type * as PluginSystemModule from '@perses-dev/plugin-system';
 import type { QueryDefinition } from '@perses-dev/spec';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { ReactElement, ReactNode } from 'react';
+import { useContext } from 'react';
 
-import { ClickHouseExplorer, getTableTransforms } from './ClickHouseExplorer';
+import type { QueryView } from '../components/query-view';
+import { QueryViewContext } from '../components/query-view';
+import { ClickHouseExplorer, getTableTransforms, getVolumeQueries } from './ClickHouseExplorer';
 import type { ClickHouseExplorerQueryParams } from './links';
 import { linkToSpan, linkToTrace } from './links';
 
@@ -26,6 +29,11 @@ const mocks = vi.hoisted(() => ({
   refresh: vi.fn(),
   panels: [] as string[],
   editors: [] as Array<{ queryTypes: string[]; queries: QueryDefinition[] }>,
+  views: [] as Array<QueryView | undefined>,
+}));
+
+vi.mock('./schema/SchemaExplorer', () => ({
+  SchemaExplorer: (): ReactElement => <div>Schema of the datasource</div>,
 }));
 
 vi.mock('@perses-dev/explore', () => ({
@@ -63,6 +71,8 @@ vi.mock('@perses-dev/plugin-system', async (importOriginal) => {
       onQueryRun: () => void;
     }): ReactElement => {
       mocks.editors.push({ queryTypes, queries });
+      // The view the query editors are told about.
+      mocks.views.push(useContext(QueryViewContext));
       return (
         <>
           <button onClick={() => onChange([traceQuery('SELECT TraceId, Timestamp FROM otel_traces')])}>Edit</button>
@@ -75,6 +85,10 @@ vi.mock('@perses-dev/plugin-system', async (importOriginal) => {
 
 function traceQuery(query: string, spec: Record<string, unknown> = {}): QueryDefinition {
   return { kind: 'TraceQuery', spec: { plugin: { kind: 'ClickHouseTraceQuery', spec: { ...spec, query } } } };
+}
+
+function logQuery(query: string): QueryDefinition {
+  return { kind: 'LogQuery', spec: { plugin: { kind: 'ClickHouseLogQuery', spec: { query } } } };
 }
 
 function profileQuery(query: string): QueryDefinition {
@@ -97,6 +111,7 @@ describe('ClickHouseExplorer', () => {
     mocks.refresh.mockClear();
     mocks.panels = [];
     mocks.editors = [];
+    mocks.views = [];
   });
 
   it('graphs the time series queries by default, and lists them in the table tab', () => {
@@ -104,12 +119,60 @@ describe('ClickHouseExplorer', () => {
     const { unmount } = render(<ClickHouseExplorer />);
     expect(mocks.panels).toEqual(['TimeSeriesChart']);
     expect(mocks.editors.at(-1)).toEqual({ queryTypes: ['TimeSeriesQuery'], queries: [TIME_SERIES_QUERY] });
+    expect(mocks.views.at(-1)).toBe('graph');
     unmount();
 
     mocks.panels = [];
     mocks.data = { tab: 'table', queries: [TIME_SERIES_QUERY] };
     render(<ClickHouseExplorer />);
     expect(mocks.panels).toEqual(['Table']);
+    // The editors explain, and write, the queries of a table.
+    expect(mocks.views.at(-1)).toBe('table');
+  });
+
+  it('lists the logs of the log queries under their volume', () => {
+    mocks.data = { tab: 'logs', logQueries: [logQuery('')] };
+    const { rerender } = render(<ClickHouseExplorer />);
+    expect(mocks.panels).toEqual([]);
+    expect(mocks.editors.at(-1)).toEqual({ queryTypes: ['LogQuery'], queries: [logQuery('')] });
+    // Only the editors of the time series queries are told how their result is displayed.
+    expect(mocks.views.at(-1)).toBeUndefined();
+
+    mocks.data = { tab: 'logs', logQueries: [logQuery('SELECT Timestamp, Body FROM otel_logs LIMIT 100')] };
+    rerender(<ClickHouseExplorer />);
+    expect(mocks.panels).toEqual(['TimeSeriesChart', 'LogsTable']);
+
+    // A query whose logs can not be counted is listed without its volume.
+    mocks.panels = [];
+    mocks.data = { tab: 'logs', logQueries: [logQuery('SELECT message FROM app_logs')] };
+    rerender(<ClickHouseExplorer />);
+    expect(mocks.panels).toEqual(['LogsTable']);
+  });
+
+  it('runs the log queries, keeping the ones of the other tabs', () => {
+    mocks.data = { tab: 'logs', queries: [TIME_SERIES_QUERY], logQueries: [logQuery('SELECT 1')] };
+    render(<ClickHouseExplorer />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Run Query' }));
+
+    expect(mocks.setData).toHaveBeenCalledWith({
+      tab: 'logs',
+      queries: [TIME_SERIES_QUERY],
+      logQueries: [traceQuery('SELECT TraceId, Timestamp FROM otel_traces')],
+    });
+  });
+
+  it('browses the schema of the datasource in its own tab', () => {
+    mocks.data = { queries: [TIME_SERIES_QUERY] };
+    render(<ClickHouseExplorer />);
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Schema' }));
+    expect(mocks.setData).toHaveBeenCalledWith({ queries: [TIME_SERIES_QUERY], tab: 'schema' });
+
+    mocks.data = { tab: 'schema', queries: [TIME_SERIES_QUERY] };
+    render(<ClickHouseExplorer />);
+    expect(screen.getByText('Schema of the datasource')).toBeInTheDocument();
   });
 
   it('keeps the queries of the other tabs when it switches tab or runs queries', () => {
@@ -163,6 +226,23 @@ describe('ClickHouseExplorer', () => {
     mocks.data = { tab: 'profiles', profileQueries: [profileQuery('SELECT FunctionNames AS stack FROM p')] };
     rerender(<ClickHouseExplorer />);
     expect(mocks.panels).toEqual(['FlameChart']);
+  });
+});
+
+describe('getVolumeQueries', () => {
+  it('counts the logs of the queries that can be counted', () => {
+    const queries = getVolumeQueries([
+      logQuery('SELECT Timestamp, Body, SeverityText FROM otel_logs ORDER BY Timestamp DESC LIMIT 100'),
+      logQuery('SELECT message FROM app_logs'),
+      logQuery(''),
+    ]);
+
+    expect(queries).toHaveLength(1);
+    expect(queries[0]?.kind).toBe('TimeSeriesQuery');
+    expect(queries[0]?.spec.plugin).toMatchObject({
+      kind: 'ClickHouseTimeSeriesQuery',
+      spec: { seriesNameFormat: '{{level}}' },
+    });
   });
 });
 

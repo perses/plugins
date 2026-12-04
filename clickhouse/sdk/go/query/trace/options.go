@@ -18,6 +18,7 @@ import (
 	"regexp"
 
 	clickhouseDatasource "github.com/perses/plugins/clickhouse/sdk/go/datasource"
+	querybuilder "github.com/perses/plugins/clickhouse/sdk/go/query/builder"
 )
 
 var tableName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)?$`)
@@ -59,6 +60,15 @@ func Limit(limit int) Option {
 			return fmt.Errorf("invalid trace limit %d: expected a positive number", limit)
 		}
 		builder.Limit = &limit
+		return nil
+	}
+}
+
+// QueryBuilder sets the state of the query builder that wrote the query, so that the builder of the query editor can
+// edit the query again. The query is the statement that runs: the state of the builder does not change it.
+func QueryBuilder(spec querybuilder.Spec) Option {
+	return func(builder *Builder) error {
+		builder.QueryBuilder = &spec
 		return nil
 	}
 }

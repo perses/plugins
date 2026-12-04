@@ -15,6 +15,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 
 const DASHBOARD = '/projects/e2eproject/dashboards/clickhouse';
+const EXPLORER = '/explore?explorer=ClickHouse-ClickHouseExplorer';
 // The datasource of the dashboard is proxied by Perses: its requests are answered here, in place of ClickHouse.
 const PROXY = /\/proxy\/globaldatasources\/e2e-clickhouse/;
 const FORMAT = 'JSONCompactEachRowWithNamesAndTypes';
@@ -27,8 +28,63 @@ function minutesAgo(minutes: number): string {
   return time.toISOString().replace('.000Z', 'Z');
 }
 
-// What ClickHouse would answer to the statements of the dashboard.
+const LOG_COLUMNS: Rows = [
+  ['Timestamp', 'DateTime64(9)'],
+  ['Body', 'String'],
+  ['SeverityText', 'LowCardinality(String)'],
+  ['SeverityNumber', 'UInt8'],
+  ['ServiceName', 'LowCardinality(String)'],
+  ['LogAttributes', 'Map(LowCardinality(String), String)'],
+];
+
+// What ClickHouse would answer to the statements reading its schema: the tables, their columns and their values.
+function answerSchema(sql: string): Rows | undefined {
+  if (sql.includes('FROM system.tables')) {
+    return [
+      ['database', 'name', 'engine', 'total_rows', 'total_bytes', 'comment', 'sorting_key', 'is_default'],
+      ['String', 'String', 'String', 'Nullable(UInt64)', 'Nullable(UInt64)', 'String', 'String', 'UInt8'],
+      ['otel', 'otel_logs', 'MergeTree', '1200', '4096', '', 'ServiceName, Timestamp', 1],
+      ['otel', 'otel_traces', 'MergeTree', '5600', '8192', '', 'ServiceName, SpanName', 1],
+      ['warehouse', 'orders', 'MergeTree', '42', '512', '', 'id', 0],
+    ];
+  }
+  if (sql.includes('FROM system.columns')) {
+    return [
+      ['name', 'type', 'comment', 'is_in_sorting_key', 'is_in_partition_key'],
+      ['String', 'String', 'String', 'UInt8', 'UInt8'],
+      ...(sql.includes("table = 'otel_logs'") ? LOG_COLUMNS.map(([name, type]) => [name, type, '', 0, 0]) : []),
+    ];
+  }
+  if (sql.includes('AS pair')) {
+    return [
+      ['pair', 'rows'],
+      ['Tuple(String, String)', 'UInt64'],
+      [['LogAttributes', 'order.id'], '40'],
+    ];
+  }
+  if (sql.includes('AS sampled')) {
+    return [
+      ['value', 'rows'],
+      ['String', 'UInt64'],
+      ['checkout', '120'],
+      ['frontend', '80'],
+    ];
+  }
+  if (sql.includes('count() AS logs')) {
+    return [
+      ['time', 'level', 'logs'],
+      ['DateTime', 'String', 'UInt64'],
+      [minutesAgo(2), 'info', '1'],
+      [minutesAgo(1), 'error', '1'],
+    ];
+  }
+  return undefined;
+}
+
+// What ClickHouse would answer to the statements of the dashboard and of the explorer.
 function answer(sql: string): Rows {
+  const schema = answerSchema(sql);
+  if (schema) return schema;
   if (sql.includes('DISTINCT ServiceName')) {
     return [['ServiceName'], ['LowCardinality(String)'], ['checkout'], ['frontend']];
   }
@@ -114,5 +170,44 @@ test.describe('ClickHouse plugin', () => {
     await expect(
       page.getByText('ClickHouse query failed: Code: 60. DB::Exception: Unknown table expression identifier').first(),
     ).toBeVisible();
+  });
+
+  test('browses the schema of a datasource and queries a table with the query builder', async ({ page }) => {
+    const statements = await mockClickHouse(page);
+
+    await page.goto(`${EXPLORER}&data=${encodeURIComponent(JSON.stringify({ tab: 'schema' }))}`);
+
+    // The tables of the database of the datasource are listed: the ones of the other databases are a click away.
+    await expect(page.getByRole('button', { name: /^otel_traces/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^orders/ })).toBeHidden();
+    await page.getByRole('button', { name: /^otel_logs/ }).click();
+    await expect(page.getByText('OpenTelemetry logs')).toBeVisible();
+
+    // A column unfolds to show its values.
+    await page.getByRole('button', { name: 'Show the values of ServiceName' }).click();
+    await expect(page.getByRole('table', { name: 'Columns of the table' }).getByText('frontend')).toBeVisible();
+
+    // The table is queried from the logs tab, with the query the builder writes for it.
+    await page.getByRole('button', { name: 'Browse rows' }).click();
+    await expect(page.getByRole('tab', { name: 'Logs' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByLabel('Table', { exact: true })).toHaveValue('otel_logs');
+    await expect(page.getByText('payment failed: card declined')).toBeVisible();
+
+    // The builder suggests the values of the column of a filter, and writes the condition.
+    await page.getByLabel('Value', { exact: true }).click();
+    await page.getByRole('option', { name: 'checkout' }).click();
+    await expect(page.getByLabel('ClickHouse Query written by the builder')).toContainText(
+      "AND ServiceName = 'checkout'",
+    );
+    await page.getByRole('button', { name: 'Run Query' }).click();
+    await expect
+      .poll(() => statements.some((sql) => /^SELECT Timestamp, Body.*AND ServiceName = 'checkout'/s.test(sql)))
+      .toBe(true);
+    expect(statements.join('\n')).not.toContain('$__');
+
+    // The statement of the builder can be edited as SQL.
+    await page.getByRole('button', { name: 'SQL', exact: true }).click();
+    await expect(page.getByLabel('ClickHouse Query', { exact: true })).toContainText("AND ServiceName = 'checkout'");
+    await expect(page.getByText('A log query returns a time column')).toBeVisible();
   });
 });

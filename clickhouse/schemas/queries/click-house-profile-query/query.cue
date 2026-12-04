@@ -25,4 +25,6 @@ spec: close({
 	// Query returning one row per sample, with a "stack" column: the frames of the sample, from the leaf to the
 	// root. Optional columns: "value", "time", "name" and "unit".
 	query: strings.MinRunes(1)
+	// State of the query builder, when it wrote the query: it lets the builder edit the query again.
+	builder?: ds.#queryBuilder
 })

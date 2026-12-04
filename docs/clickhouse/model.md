@@ -99,9 +99,14 @@ spec:
   # The lower bound of the interval of the query, which is the value of the `$__interval_s` family of macros.
   # A duration, such as `1m`, or a variable holding one.
   minStep: <duration> # Optional
+
+  # The state of the query builder of the query editor, when it wrote the query. It lets the builder edit the
+  # query again: the `query` is the statement that runs.
+  builder: <Query builder> # Optional
 ```
 
 - See [ClickHouse Datasource selector](#clickhouse-datasource-selector)
+- See [Query builder](#query-builder)
 - See [Writing time series queries](./queries.md#time-series-queries)
 - See [Min step](./queries.md#min-step)
 
@@ -132,9 +137,14 @@ spec:
   # `datasource` is a datasource selector. If not provided, the default ClickHouseDatasource is used.
   # See the documentation about the datasources to understand how it is selected.
   datasource: <ClickHouse Datasource selector> # Optional
+
+  # The state of the query builder of the query editor, when it wrote the query. It lets the builder edit the
+  # query again: the `query` is the statement that runs.
+  builder: <Query builder> # Optional
 ```
 
 - See [ClickHouse Datasource selector](#clickhouse-datasource-selector)
+- See [Query builder](#query-builder)
 - See [Writing log queries](./queries.md#log-queries)
 
 ### Example
@@ -171,9 +181,14 @@ spec:
 
   # The maximum number of traces returned by a search. By default, it is 20.
   limit: <int> # Optional
+
+  # The state of the query builder of the query editor, when it wrote the query. It lets the builder edit the
+  # query again: the `query` is the statement that runs.
+  builder: <Query builder> # Optional
 ```
 
 - See [ClickHouse Datasource selector](#clickhouse-datasource-selector)
+- See [Query builder](#query-builder)
 - See [Writing trace queries](./queries.md#trace-queries)
 
 ### Example
@@ -215,9 +230,14 @@ spec:
   # `datasource` is a datasource selector. If not provided, the default ClickHouseDatasource is used.
   # See the documentation about the datasources to understand how it is selected.
   datasource: <ClickHouse Datasource selector> # Optional
+
+  # The state of the query builder of the query editor, when it wrote the query. It lets the builder edit the
+  # query again: the `query` is the statement that runs.
+  builder: <Query builder> # Optional
 ```
 
 - See [ClickHouse Datasource selector](#clickhouse-datasource-selector)
+- See [Query builder](#query-builder)
 - See [Writing profile queries](./queries.md#profile-queries)
 
 ### Example
@@ -442,6 +462,49 @@ spec:
 kind: "ClickHouseDatasource"
 # The name of the datasource regardless its level
 name: <string> # Optional
+```
+
+### Query builder
+
+The state of the [query builder](./queries.md#query-builder) of the query editors. The editor saves it with the query the builder wrote, so that the builder can edit the query again. It does not change what runs: the `query` of the spec is the statement that runs, and a spec written by hand does not need a `builder`.
+
+```yaml
+# The table the query reads: `table` or `database.table`.
+table: <string>
+
+# The column, or the expression, holding the time of the rows. The rows are filtered on the time range with it.
+timeColumn: <string> # Optional
+
+# The conditions the rows have to meet. A filter without a column or a value is ignored.
+filters: # Optional
+  - # The column, or an expression such as `SpanAttributes['http.method']`.
+    column: <string>
+    operator: <enum = "=" | "!=" | "<" | "<=" | ">" | ">=" | "in" | "not in" | "contains" | "not contains" | "matches">
+    # The value, written as a string literal. A variable, such as `$service`, matches each of its selected values.
+    value: <string>
+
+# Time series queries: a point per interval (`time_series`, the default),
+# or a row per group over the whole time range (`table`).
+format: <enum = "time_series" | "table"> # Optional
+
+# Time series queries: the values of the result. By default, the number of rows.
+aggregations: # Optional
+  - function: <enum = "count" | "rate" | "count_distinct" | "sum" | "avg" | "min" | "max" | "p50" | "p90" | "p95" | "p99">
+    # The column, or the expression, the function reads. Not used by `count` and `rate`.
+    column: <string> # Optional
+    # The name of the value column of the result.
+    alias: <string> # Optional
+
+# Time series queries: the columns, or the expressions, the rows are grouped by.
+groupBy: # Optional
+  - <string>
+
+# Log queries: the columns, or the expressions, of the result. By default, every column of the table.
+columns: # Optional
+  - <string>
+
+# The maximum number of rows: of logs, or of the groups of a table.
+limit: <int> # Optional
 ```
 
 ### ClickStack Datasource selector

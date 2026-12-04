@@ -15,8 +15,7 @@ import { Stack } from '@mui/material';
 import type { OptionsEditorProps } from '@perses-dev/plugin-system';
 import type { ReactElement } from 'react';
 
-import { ClickHouseDatasourceSelect, QueryExamples, SQLField } from '../../components';
-import { ANNOTATION_EXAMPLES } from '../../components/query-examples';
+import { ClickHouseDatasourceSelect, QueryHelp, SQLField } from '../../components';
 import type { ClickHouseSQLAnnotationSpec } from './click-house-sql-annotation-types';
 
 type ClickHouseSQLAnnotationEditorProps = OptionsEditorProps<ClickHouseSQLAnnotationSpec>;
@@ -38,7 +37,10 @@ export function ClickHouseSQLAnnotationEditor(props: ClickHouseSQLAnnotationEdit
         placeholder="Enter a ClickHouse SQL query returning the annotations"
         isReadonly={isReadonly}
       />
-      <QueryExamples examples={ANNOTATION_EXAMPLES} />
+      <QueryHelp
+        kind="annotation"
+        onUseExample={isReadonly ? undefined : (query): void => onChange({ ...value, query })}
+      />
     </Stack>
   );
 }

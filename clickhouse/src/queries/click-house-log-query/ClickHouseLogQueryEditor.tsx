@@ -15,8 +15,9 @@ import { Stack } from '@mui/material';
 import type { OptionsEditorProps } from '@perses-dev/plugin-system';
 import type { ReactElement } from 'react';
 
-import { ClickHouseDatasourceSelect, QueryExamples, SQLField } from '../../components';
-import { LOG_EXAMPLES } from '../../components/query-examples';
+import { ClickHouseDatasourceSelect } from '../../components';
+import { withQuery } from '../../query-builder/build-query';
+import { QueryField } from '../../query-builder/QueryField';
 import type { ClickHouseLogQuerySpec } from './click-house-log-query-types';
 
 type ClickHouseLogQueryEditorProps = OptionsEditorProps<ClickHouseLogQuerySpec>;
@@ -31,14 +32,17 @@ export function ClickHouseLogQueryEditor(props: ClickHouseLogQueryEditorProps): 
         onChange={(datasource) => onChange({ ...value, datasource })}
         isReadonly={isReadonly}
       />
-      <SQLField
+      <QueryField
+        kind="logs"
+        helpKind="logs"
         label="ClickHouse Query"
-        value={value.query}
-        onChange={(query) => onChange({ ...value, query })}
-        placeholder="Enter ClickHouse SQL query"
+        placeholder="Enter a ClickHouse SQL query returning the time and the line of the logs"
+        datasource={value.datasource}
+        query={value.query}
+        builder={value.builder}
+        onChange={(query, builder) => onChange(withQuery(value, query, builder))}
         isReadonly={isReadonly}
       />
-      <QueryExamples examples={LOG_EXAMPLES} />
     </Stack>
   );
 }

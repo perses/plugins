@@ -15,14 +15,19 @@ import { Stack } from '@mui/material';
 import type { OptionsEditorProps } from '@perses-dev/plugin-system';
 import type { ReactElement } from 'react';
 
-import { ClickHouseDatasourceSelect, DraftTextField, QueryExamples, SQLField } from '../../components';
-import { TIME_SERIES_EXAMPLES } from '../../components/query-examples';
+import { ClickHouseDatasourceSelect, DraftTextField, QueryHelp, SQLField } from '../../components';
+import { useQueryView } from '../../components/query-view';
+import { withQuery } from '../../query-builder/build-query';
+import { QueryField } from '../../query-builder/QueryField';
 import type { ClickHouseTimeSeriesQuerySpec } from './click-house-query-types';
 
 type ClickHouseTimeSeriesQueryEditorProps = OptionsEditorProps<ClickHouseTimeSeriesQuerySpec>;
 
 export function ClickHouseTimeSeriesQueryEditor(props: ClickHouseTimeSeriesQueryEditorProps): ReactElement {
   const { onChange, value, isReadonly } = props;
+  // The explorer tells whether the result is displayed as a table. A query of the builder tells it too.
+  const view = useQueryView();
+  const isTable = value.builder === undefined ? view === 'table' : value.builder.format === 'table';
 
   return (
     <Stack spacing={1.5}>
@@ -31,11 +36,20 @@ export function ClickHouseTimeSeriesQueryEditor(props: ClickHouseTimeSeriesQuery
         onChange={(datasource) => onChange({ ...value, datasource })}
         isReadonly={isReadonly}
       />
-      <SQLField
+      <QueryField
+        kind="time-series"
+        helpKind={isTable ? 'table' : 'time-series'}
         label="ClickHouse Query"
-        value={value.query}
-        onChange={(query) => onChange({ ...value, query })}
-        placeholder="Enter ClickHouse SQL query"
+        placeholder={
+          isTable
+            ? 'Enter a ClickHouse SQL query returning the rows of the table'
+            : 'Enter a ClickHouse SQL query returning a time column and the values of the series'
+        }
+        datasource={value.datasource}
+        query={value.query}
+        builder={value.builder}
+        onChange={(query, builder) => onChange(withQuery(value, query, builder))}
+        initialBuilder={view === 'table' ? { format: 'table' } : undefined}
         isReadonly={isReadonly}
       />
       <Stack direction="row" spacing={1.5}>
@@ -67,7 +81,11 @@ export function ClickHouseTimeSeriesQueryEditor(props: ClickHouseTimeSeriesQuery
         placeholder="Enter a ClickHouse SQL query returning the exemplars of the series"
         isReadonly={isReadonly}
       />
-      <QueryExamples examples={TIME_SERIES_EXAMPLES} />
+      <QueryHelp
+        kind="exemplars"
+        hideMacros
+        onUseExample={isReadonly ? undefined : (exemplarQuery): void => onChange({ ...value, exemplarQuery })}
+      />
     </Stack>
   );
 }

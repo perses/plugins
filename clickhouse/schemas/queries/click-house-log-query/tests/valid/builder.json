@@ -1,0 +1,19 @@
+{
+  "kind": "ClickHouseLogQuery",
+  "spec": {
+    "query": "SELECT Timestamp, Body, SeverityText, ServiceName\nFROM otel_logs\nWHERE $__timeFilter(Timestamp)\n  AND Body ILIKE '%timeout%'\nORDER BY Timestamp DESC\nLIMIT 500",
+    "builder": {
+      "table": "otel_logs",
+      "timeColumn": "Timestamp",
+      "columns": ["Timestamp", "Body", "SeverityText", "ServiceName"],
+      "filters": [
+        {
+          "column": "Body",
+          "operator": "contains",
+          "value": "timeout"
+        }
+      ],
+      "limit": 500
+    }
+  }
+}

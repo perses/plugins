@@ -13,6 +13,7 @@
 
 import type { QueryDefinition } from '@perses-dev/spec';
 
+import type { ClickHouseDatasourceSelectValue } from '../model/click-house-selectors';
 import type { ClickHouseTraceQuerySpec } from '../queries/click-house-trace-query/click-house-trace-query-types';
 
 /** Identifier of the ClickHouse explorer among the explorers of Perses: `<module>-<plugin>`. */
@@ -25,10 +26,21 @@ export interface ClickHouseExplorerQueryParams {
   tab?: string;
   /** Time series queries of the graph and of the table. */
   queries?: QueryDefinition[];
+  logQueries?: QueryDefinition[];
   traceQueries?: QueryDefinition[];
   profileQueries?: QueryDefinition[];
   /** Span to select in the trace. */
   spanId?: string;
+  /** What the schema tab displays. */
+  schema?: SchemaSelection;
+}
+
+/** The table displayed by the schema tab of the explorer. */
+export interface SchemaSelection {
+  /** Datasource whose tables are listed: the default one when it is not set. */
+  datasource?: ClickHouseDatasourceSelectValue;
+  database?: string;
+  table?: string;
 }
 
 function buildTraceLink(searchQuery: QueryDefinition | undefined, timeZone: string, spanId?: string): string {

@@ -31,6 +31,8 @@ spec: close({
 	// Lower bound of the interval of the query, which is the value of the "$__interval_s" family of macros:
 	// a duration, e.g. "1m", or a variable holding one.
 	minStep?: (=~#durationRegex & !="") | =~common.#variableSyntaxRegex
+	// State of the query builder, when it wrote the query: it lets the builder edit the query again.
+	builder?: ds.#queryBuilder
 })
 
 #durationRegex: "^(\\d+y)?(\\d+w)?(\\d+d)?(\\d+h)?(\\d+m)?(\\d+s)?(\\d+ms)?$"

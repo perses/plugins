@@ -18,6 +18,8 @@ import (
 	"testing"
 
 	"github.com/perses/spec/go/plugin"
+
+	querybuilder "github.com/perses/plugins/clickhouse/sdk/go/query/builder"
 )
 
 func TestClickHouseProfileQueryMarshalsItsOptions(t *testing.T) {
@@ -33,6 +35,24 @@ func TestClickHouseProfileQueryMarshalsItsOptions(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := `{"kind":"ClickHouseProfileQuery","spec":{"datasource":{"kind":"ClickHouseDatasource","name":"clickhouse"},"query":"SELECT FunctionNames AS stack FROM otel_profiles"}}`
+	if string(got) != want {
+		t.Fatalf("got %s, want %s", got, want)
+	}
+}
+
+func TestClickHouseProfileQueryKeepsTheQueryBuilder(t *testing.T) {
+	option := ClickHouseProfileQuery(
+		"SELECT FunctionNames AS stack FROM otel_profiles",
+		QueryBuilder(querybuilder.Spec{Table: "otel_profiles"}),
+	)
+	if option.Error != nil {
+		t.Fatal(option.Error)
+	}
+	got, err := json.Marshal(option.Plugin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"kind":"ClickHouseProfileQuery","spec":{"query":"SELECT FunctionNames AS stack FROM otel_profiles","builder":{"table":"otel_profiles"}}}`
 	if string(got) != want {
 		t.Fatalf("got %s, want %s", got, want)
 	}

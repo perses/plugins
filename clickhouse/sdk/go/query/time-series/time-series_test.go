@@ -17,6 +17,8 @@ import (
 	"encoding/json"
 	"testing"
 	"time"
+
+	querybuilder "github.com/perses/plugins/clickhouse/sdk/go/query/builder"
 )
 
 func TestClickHouseTimeSeriesQueryMarshalsItsOptions(t *testing.T) {
@@ -46,6 +48,24 @@ func TestClickHouseTimeSeriesQueryOmitsUnsetOptions(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := `{"kind":"ClickHouseTimeSeriesQuery","spec":{"query":"SELECT 1 AS value"}}`
+	if string(got) != want {
+		t.Fatalf("got %s, want %s", got, want)
+	}
+}
+
+func TestClickHouseTimeSeriesQueryKeepsTheQueryBuilder(t *testing.T) {
+	option := ClickHouseTimeSeriesQuery(
+		"SELECT $__timeInterval(Timestamp) AS time, count() AS count FROM otel_traces WHERE $__timeFilter(Timestamp) GROUP BY time ORDER BY time",
+		QueryBuilder(querybuilder.Spec{Table: "otel_traces", TimeColumn: "Timestamp", Aggregations: []querybuilder.Aggregation{{Function: querybuilder.FunctionCount}}}),
+	)
+	if option.Error != nil {
+		t.Fatal(option.Error)
+	}
+	got, err := json.Marshal(option.Plugin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"kind":"ClickHouseTimeSeriesQuery","spec":{"query":"SELECT $__timeInterval(Timestamp) AS time, count() AS count FROM otel_traces WHERE $__timeFilter(Timestamp) GROUP BY time ORDER BY time","builder":{"table":"otel_traces","timeColumn":"Timestamp","aggregations":[{"function":"count"}]}}}`
 	if string(got) != want {
 		t.Fatalf("got %s, want %s", got, want)
 	}

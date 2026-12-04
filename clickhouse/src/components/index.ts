@@ -14,6 +14,6 @@
 export * from './ClickHouseDatasourceSelect';
 export * from './ClickQLEditor';
 export * from './DraftTextField';
-export * from './QueryExamples';
+export * from './QueryHelp';
 export * from './SQLField';
 export * from './use-draft-text';

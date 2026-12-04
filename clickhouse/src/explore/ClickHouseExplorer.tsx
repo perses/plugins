@@ -29,29 +29,38 @@ import type { ReactElement } from 'react';
 import { useMemo, useState } from 'react';
 import { useResizeObserver } from 'use-resize-observer';
 
+import { QueryViewContext } from '../components/query-view';
+import type { ClickHouseLogQuerySpec } from '../queries/click-house-log-query/click-house-log-query-types';
+import { createVolumeQuery } from '../queries/click-house-log-query/volume-query';
 import type { ClickHouseProfileQuerySpec } from '../queries/click-house-profile-query/click-house-profile-query-types';
 import { NAME_LABEL } from '../queries/click-house-time-series-query/time-series';
 import type { ClickHouseTraceQuerySpec } from '../queries/click-house-trace-query/click-house-trace-query-types';
 import type { ClickHouseExplorerQueryParams } from './links';
 import { linkToSpan, linkToTrace, TRACE_QUERY_KIND } from './links';
+import { SchemaExplorer } from './schema/SchemaExplorer';
 
-type ExplorerTab = 'graph' | 'table' | 'traces' | 'profiles';
+type ExplorerTab = 'graph' | 'table' | 'logs' | 'traces' | 'profiles' | 'schema';
 
 const TABS: ReadonlyArray<{ value: ExplorerTab; label: string }> = [
   { value: 'graph', label: 'Graph' },
   { value: 'table', label: 'Table' },
+  { value: 'logs', label: 'Logs' },
   { value: 'traces', label: 'Traces' },
   { value: 'profiles', label: 'Profiles' },
+  { value: 'schema', label: 'Schema' },
 ];
 const DEFAULT_TAB: ExplorerTab = 'graph';
 
 const PANEL_HEIGHT = 700;
+const VOLUME_PANEL_HEIGHT = 200;
 const PROFILE_PANEL_HEIGHT = 980;
 const NO_QUERIES: QueryDefinition[] = [];
 
 // The explorer only runs the queries of this plugin: the other datasources have their own explorers.
 const TIME_SERIES_QUERY_TYPES: QueryPluginType[] = ['TimeSeriesQuery'];
 const TIME_SERIES_QUERY_PLUGINS = ['ClickHouseTimeSeriesQuery'];
+const LOG_QUERY_TYPES: QueryPluginType[] = ['LogQuery'];
+const LOG_QUERY_PLUGINS = ['ClickHouseLogQuery'];
 const TRACE_QUERY_TYPES: QueryPluginType[] = ['TraceQuery'];
 const TRACE_QUERY_PLUGINS = [TRACE_QUERY_KIND];
 const PROFILE_QUERY_TYPES: QueryPluginType[] = ['ProfileQuery'];
@@ -61,6 +70,12 @@ const PANEL_OPTIONS = { hideHeader: true };
 const GRAPH_SPEC = { legend: { position: 'bottom', mode: 'list' } };
 // The time of the rows is the one of the query: only their values and labels are worth a column.
 const TABLE_SPEC = { density: 'compact', columnSettings: [{ name: 'timestamp', hide: true }] };
+const LOGS_TABLE_SPEC = {};
+const VOLUME_SPEC = {
+  legend: { position: 'bottom', mode: 'list' },
+  visual: { display: 'bar', stack: 'all' },
+  yAxis: { label: 'Logs' },
+};
 const FLAME_CHART_SPEC = {
   palette: 'package-name',
   showSettings: true,
@@ -184,14 +199,77 @@ function TimeSeriesExplorer({ view }: { view: 'graph' | 'table' }): ReactElement
 
   return (
     <Stack gap={1}>
+      {/* The editors explain, and write, the queries of the tab: a table is not queried like a graph. */}
+      <QueryViewContext.Provider value={view}>
+        <MultiQueryEditor
+          queryTypes={TIME_SERIES_QUERY_TYPES}
+          filteredQueryPlugins={TIME_SERIES_QUERY_PLUGINS}
+          queries={drafts}
+          onChange={setDrafts}
+          onQueryRun={run}
+        />
+      </QueryViewContext.Provider>
+      {view === 'table' ? <TablePanel queries={queries} /> : <GraphPanel queries={queries} />}
+    </Stack>
+  );
+}
+
+/** getVolumeQueries returns the queries counting the logs of log queries over time, for the ones that have one. */
+export function getVolumeQueries(queries: QueryDefinition[]): QueryDefinition[] {
+  return queries
+    .map((query) => createVolumeQuery(query.spec.plugin.spec as Partial<ClickHouseLogQuerySpec>))
+    .filter((query) => query !== null);
+}
+
+function LogsExplorer(): ReactElement {
+  const { data, setData } = useExplorerManagerContext<ClickHouseExplorerQueryParams>();
+  const queries = data.logQueries ?? NO_QUERIES;
+  const { drafts, setDrafts, run } = useQueryDrafts(queries, (next) => setData({ ...data, logQueries: next }));
+  const volumeQueries = getVolumeQueries(queries);
+  // The table of the logs has nothing to list before a query is written.
+  const hasQuery = queries.some((query) =>
+    (query.spec.plugin.spec as Partial<ClickHouseLogQuerySpec> | undefined)?.query?.trim(),
+  );
+
+  return (
+    <Stack gap={2}>
       <MultiQueryEditor
-        queryTypes={TIME_SERIES_QUERY_TYPES}
-        filteredQueryPlugins={TIME_SERIES_QUERY_PLUGINS}
+        queryTypes={LOG_QUERY_TYPES}
+        filteredQueryPlugins={LOG_QUERY_PLUGINS}
         queries={drafts}
         onChange={setDrafts}
         onQueryRun={run}
       />
-      {view === 'table' ? <TablePanel queries={queries} /> : <GraphPanel queries={queries} />}
+      {volumeQueries.length > 0 ? (
+        <Box height={VOLUME_PANEL_HEIGHT}>
+          <DataQueriesProvider definitions={volumeQueries} options={{ mode: 'range' }}>
+            <Panel
+              panelOptions={PANEL_OPTIONS}
+              definition={{
+                kind: 'Panel',
+                spec: {
+                  queries: volumeQueries,
+                  display: { name: 'Log volume' },
+                  plugin: { kind: 'TimeSeriesChart', spec: VOLUME_SPEC },
+                },
+              }}
+            />
+          </DataQueriesProvider>
+        </Box>
+      ) : null}
+      {hasQuery ? (
+        <Box height={PANEL_HEIGHT}>
+          <DataQueriesProvider definitions={queries}>
+            <Panel
+              panelOptions={PANEL_OPTIONS}
+              definition={{
+                kind: 'Panel',
+                spec: { queries, display: { name: '' }, plugin: { kind: 'LogsTable', spec: LOGS_TABLE_SPEC } },
+              }}
+            />
+          </DataQueriesProvider>
+        </Box>
+      ) : null}
     </Stack>
   );
 }
@@ -340,10 +418,14 @@ function ProfilesExplorer(): ReactElement {
 
 function ExplorerTabContent({ tab }: { tab: ExplorerTab }): ReactElement {
   switch (tab) {
+    case 'logs':
+      return <LogsExplorer />;
     case 'traces':
       return <TracesExplorer />;
     case 'profiles':
       return <ProfilesExplorer />;
+    case 'schema':
+      return <SchemaExplorer />;
     default:
       // The graph and the table share their queries: switching between them keeps the editor as it is.
       return <TimeSeriesExplorer view={tab} />;
@@ -351,8 +433,9 @@ function ExplorerTabContent({ tab }: { tab: ExplorerTab }): ReactElement {
 }
 
 /**
- * ClickHouseExplorer runs ad hoc ClickHouse queries: time series as a graph or a table, trace searches and traces,
- * and profiles. Logs are explored with the log explorer, which runs the log queries of every datasource.
+ * ClickHouseExplorer runs ad hoc ClickHouse queries: time series as a graph or a table, logs, trace searches and
+ * traces, and profiles. Its schema tab browses the tables, the columns and the values a datasource holds, which the
+ * queries are written from.
  */
 export function ClickHouseExplorer(): ReactElement {
   const { data, setData } = useExplorerManagerContext<ClickHouseExplorerQueryParams>();

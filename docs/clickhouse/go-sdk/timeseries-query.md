@@ -68,6 +68,23 @@ timeseries.MinStep(time.Minute)
 
 Define the lower bound of the interval of the query, which is the value of the `$__interval_s` family of macros. See [Min step](../queries.md#min-step).
 
+#### QueryBuilder
+
+```golang
+import querybuilder "github.com/perses/plugins/clickhouse/sdk/go/query/builder"
+import timeseries "github.com/perses/plugins/clickhouse/sdk/go/query/time-series"
+
+timeseries.QueryBuilder(querybuilder.Spec{
+	Table:      "otel_traces",
+	TimeColumn: "Timestamp",
+	Filters: []querybuilder.Filter{
+		{Column: "ServiceName", Operator: querybuilder.OperatorEqual, Value: "checkout"},
+	},
+})
+```
+
+Define the state of the [query builder](../queries.md#query-builder) that wrote the query, so that the builder of the query editor can edit the query again. It does not change what runs: the query is the statement that runs. See [Query builder](../model.md#query-builder).
+
 ## Example
 
 ```golang

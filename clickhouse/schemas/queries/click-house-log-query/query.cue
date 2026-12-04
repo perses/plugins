@@ -22,4 +22,6 @@ kind: "ClickHouseLogQuery"
 spec: close({
 	ds.#selector
 	query: strings.MinRunes(1)
+	// State of the query builder, when it wrote the query: it lets the builder edit the query again.
+	builder?: ds.#queryBuilder
 })

@@ -16,6 +16,7 @@ package timeseries
 import (
 	"github.com/perses/perses/go-sdk/datasource"
 	"github.com/perses/perses/go-sdk/query"
+	querybuilder "github.com/perses/plugins/clickhouse/sdk/go/query/builder"
 	"github.com/perses/spec/go/common"
 	"github.com/perses/spec/go/plugin"
 )
@@ -28,6 +29,7 @@ type PluginSpec struct {
 	SeriesNameFormat string               `json:"seriesNameFormat,omitempty" yaml:"seriesNameFormat,omitempty"`
 	ExemplarQuery    string               `json:"exemplarQuery,omitempty" yaml:"exemplarQuery,omitempty"`
 	MinStep          common.Duration      `json:"minStep,omitempty" yaml:"minStep,omitempty"`
+	QueryBuilder     *querybuilder.Spec   `json:"builder,omitempty" yaml:"builder,omitempty"`
 }
 
 type Option func(plugin *Builder) error

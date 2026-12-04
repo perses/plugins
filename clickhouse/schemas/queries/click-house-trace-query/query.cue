@@ -30,4 +30,6 @@ spec: close({
 	table?: =~"^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)?$"
 	// Maximum number of traces returned by a search. Defaults to 20.
 	limit?: int & >=1
+	// State of the query builder, when it wrote the query: it lets the builder edit the query again.
+	builder?: ds.#queryBuilder
 })

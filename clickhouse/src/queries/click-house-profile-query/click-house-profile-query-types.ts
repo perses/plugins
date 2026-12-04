@@ -12,5 +12,9 @@
 // limitations under the License.
 
 import type { ClickHouseQuerySpec } from '../../model/execute-query';
+import type { ClickHouseQueryBuilderSpec } from '../../query-builder/query-builder-types';
 
-export type ClickHouseProfileQuerySpec = ClickHouseQuerySpec;
+export interface ClickHouseProfileQuerySpec extends ClickHouseQuerySpec {
+  /** State of the query builder, when it wrote the query. The query is the statement that runs. */
+  builder?: ClickHouseQueryBuilderSpec;
+}

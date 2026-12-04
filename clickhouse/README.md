@@ -6,6 +6,8 @@ The queries read any table. They know the tables written by the ClickHouse expor
 
 See the [documentation](https://github.com/perses/plugins/blob/main/docs/clickhouse/README.md) of the plugins, and [Writing queries](https://github.com/perses/plugins/blob/main/docs/clickhouse/queries.md) for the macros, the variables and the columns each query expects.
 
+Queries are written as SQL, or with the query builder of the editors. The Schema tab of the explorer browses the tables, the columns and the values of a datasource. Both read `system.tables` and `system.columns`, and a sample of the rows of the tables: they show what the ClickHouse user of the datasource may read.
+
 ## Datasource setup
 
 ### ClickHouse

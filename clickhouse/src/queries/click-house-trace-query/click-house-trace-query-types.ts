@@ -12,6 +12,7 @@
 // limitations under the License.
 
 import type { ClickHouseQuerySpec } from '../../model/execute-query';
+import type { ClickHouseQueryBuilderSpec } from '../../query-builder/query-builder-types';
 
 /** Table of the spans written by the ClickHouse exporter of the OpenTelemetry Collector. */
 export const DEFAULT_TRACE_TABLE = 'otel_traces';
@@ -27,4 +28,6 @@ export interface ClickHouseTraceQuerySpec extends ClickHouseQuerySpec {
   table?: string;
   /** Maximum number of traces returned by a search. Defaults to 20. */
   limit?: number;
+  /** State of the query builder, when it wrote the search query. The query is the statement that runs. */
+  builder?: ClickHouseQueryBuilderSpec;
 }

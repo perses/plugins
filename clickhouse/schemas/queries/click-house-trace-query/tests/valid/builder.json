@@ -1,0 +1,23 @@
+{
+  "kind": "ClickHouseTraceQuery",
+  "spec": {
+    "query": "SELECT TraceId, Timestamp\nFROM otel.otel_traces\nWHERE $__timeFilter(Timestamp)\n  AND ServiceName = 'checkout'\n  AND Duration / 1e6 > '500'",
+    "table": "otel.otel_traces",
+    "builder": {
+      "table": "otel.otel_traces",
+      "timeColumn": "Timestamp",
+      "filters": [
+        {
+          "column": "ServiceName",
+          "operator": "=",
+          "value": "checkout"
+        },
+        {
+          "column": "Duration / 1e6",
+          "operator": ">",
+          "value": "500"
+        }
+      ]
+    }
+  }
+}

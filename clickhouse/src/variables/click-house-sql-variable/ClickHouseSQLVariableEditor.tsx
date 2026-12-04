@@ -15,8 +15,7 @@ import { Stack } from '@mui/material';
 import type { OptionsEditorProps } from '@perses-dev/plugin-system';
 import type { ReactElement } from 'react';
 
-import { ClickHouseDatasourceSelect, QueryExamples, SQLField } from '../../components';
-import { VARIABLE_EXAMPLES } from '../../components/query-examples';
+import { ClickHouseDatasourceSelect, QueryHelp, SQLField } from '../../components';
 import type { ClickHouseSQLVariableSpec } from './click-house-sql-variable-types';
 
 type ClickHouseSQLVariableEditorProps = OptionsEditorProps<ClickHouseSQLVariableSpec>;
@@ -38,7 +37,10 @@ export function ClickHouseSQLVariableEditor(props: ClickHouseSQLVariableEditorPr
         placeholder="Enter a ClickHouse SQL query returning the values of the variable"
         isReadonly={isReadonly}
       />
-      <QueryExamples examples={VARIABLE_EXAMPLES} />
+      <QueryHelp
+        kind="variable"
+        onUseExample={isReadonly ? undefined : (query): void => onChange({ ...value, query })}
+      />
     </Stack>
   );
 }

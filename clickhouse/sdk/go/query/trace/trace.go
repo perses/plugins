@@ -16,16 +16,18 @@ package trace
 import (
 	"github.com/perses/perses/go-sdk/datasource"
 	"github.com/perses/perses/go-sdk/query"
+	querybuilder "github.com/perses/plugins/clickhouse/sdk/go/query/builder"
 	"github.com/perses/spec/go/plugin"
 )
 
 const PluginKind = "ClickHouseTraceQuery"
 
 type PluginSpec struct {
-	Datasource *datasource.Selector `json:"datasource,omitempty" yaml:"datasource,omitempty"`
-	Query      string               `json:"query" yaml:"query"`
-	Table      string               `json:"table,omitempty" yaml:"table,omitempty"`
-	Limit      *int                 `json:"limit,omitempty" yaml:"limit,omitempty"`
+	Datasource   *datasource.Selector `json:"datasource,omitempty" yaml:"datasource,omitempty"`
+	Query        string               `json:"query" yaml:"query"`
+	Table        string               `json:"table,omitempty" yaml:"table,omitempty"`
+	Limit        *int                 `json:"limit,omitempty" yaml:"limit,omitempty"`
+	QueryBuilder *querybuilder.Spec   `json:"builder,omitempty" yaml:"builder,omitempty"`
 }
 
 type Option func(plugin *Builder) error

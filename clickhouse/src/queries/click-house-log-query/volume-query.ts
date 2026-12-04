@@ -11,7 +11,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import type { QueryDefinition } from '@perses-dev/spec';
+
 import { asSubquery, quoteIdentifier, selectedColumns, stripOrderAndLimit } from '../../model/sql';
+import { buildLogVolumeQuery, buildQuery } from '../../query-builder/build-query';
+import type { ClickHouseLogQuerySpec } from './click-house-log-query-types';
 import { LOG_LEVEL_COLUMNS, LOG_TIME_COLUMNS } from './logs';
 
 // Columns of the logs table of the OpenTelemetry Collector, assumed to be the ones a `SELECT *` returns.
@@ -62,4 +66,28 @@ export function buildVolumeQuery(logQuery: string): string | undefined {
     `GROUP BY ${level === undefined ? 'time' : 'time, level'}`,
     'ORDER BY time',
   ].join('\n');
+}
+
+/**
+ * createVolumeQuery returns the time series query counting the logs of a log query over time, or null when the log
+ * query is empty or can not be rewritten.
+ */
+export function createVolumeQuery(spec: Partial<ClickHouseLogQuerySpec>): QueryDefinition | null {
+  if (!spec.query?.trim()) return null;
+  const { builder } = spec;
+  // The builder knows the time and the level of the logs it reads: its query is not guessed from the statement.
+  const query =
+    builder !== undefined && buildQuery('logs', builder) === spec.query
+      ? buildLogVolumeQuery(builder)
+      : buildVolumeQuery(spec.query);
+  if (query === undefined) return null;
+  return {
+    kind: 'TimeSeriesQuery',
+    spec: {
+      plugin: {
+        kind: 'ClickHouseTimeSeriesQuery',
+        spec: { datasource: spec.datasource, query, seriesNameFormat: '{{level}}' },
+      },
+    },
+  };
 }

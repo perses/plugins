@@ -16,14 +16,16 @@ package profile
 import (
 	"github.com/perses/perses/go-sdk/datasource"
 	"github.com/perses/perses/go-sdk/query"
+	querybuilder "github.com/perses/plugins/clickhouse/sdk/go/query/builder"
 	"github.com/perses/spec/go/plugin"
 )
 
 const PluginKind = "ClickHouseProfileQuery"
 
 type PluginSpec struct {
-	Datasource *datasource.Selector `json:"datasource,omitempty" yaml:"datasource,omitempty"`
-	Query      string               `json:"query" yaml:"query"`
+	Datasource   *datasource.Selector `json:"datasource,omitempty" yaml:"datasource,omitempty"`
+	Query        string               `json:"query" yaml:"query"`
+	QueryBuilder *querybuilder.Spec   `json:"builder,omitempty" yaml:"builder,omitempty"`
 }
 
 type Option func(plugin *Builder) error
