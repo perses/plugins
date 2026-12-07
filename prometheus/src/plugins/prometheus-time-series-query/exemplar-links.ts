@@ -26,6 +26,9 @@ export const TRACE_ID_VARIABLE = 'traceId';
 // Matches ${traceId}, ${traceId:format} and $traceId.
 const TRACE_ID_REGEX = /\$\{traceId(?::([a-zA-Z]+))?\}|\$traceId\b/g;
 
+// Matches the short form $traceId only.
+const SHORT_TRACE_ID_REGEX = /\$traceId\b/g;
+
 /**
  * A link attached to an exemplar. Mirrors `ExemplarLink` of @perses-dev/spec, which is only
  * available from v0.4.0: import it from there once this package depends on that version.
@@ -62,7 +65,9 @@ export function prepareExemplarLinks(
     .filter((link) => link.url !== '' && link.traceIDLabel !== '')
     .map((link) => ({
       name: link.name ? replaceVariables(link.name, variables) : undefined,
-      url: replaceVariables(link.url, variables),
+      // The dashboard variables are replaced as substrings, so a variable such as $trace would also
+      // replace the start of $traceId. The braced form ${traceId} cannot be matched that way.
+      url: replaceVariables(link.url.replace(SHORT_TRACE_ID_REGEX, '${' + TRACE_ID_VARIABLE + '}'), variables),
       traceIDLabel: link.traceIDLabel,
     }));
 }

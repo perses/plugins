@@ -86,6 +86,14 @@ describe('exemplar links', () => {
     ]);
   });
 
+  it('keeps the short trace ID placeholder intact when a dashboard variable name is a prefix of it', () => {
+    const link = { url: 'https://traces.example.com/trace/$traceId?source=$trace', traceIDLabel: 'trace_id' };
+    const variableState: VariableStateMap = { trace: { value: 'prod', loading: false } };
+    expect(build([link], { trace_id: 'abc123' }, variableState)).toEqual([
+      { url: 'https://traces.example.com/trace/abc123?source=prod' },
+    ]);
+  });
+
   it('does not interpolate variables contained in the trace ID itself', () => {
     const link = { url: 'https://traces.example.com/${traceId:raw}', traceIDLabel: 'trace_id' };
     const variableState: VariableStateMap = { env: { value: 'prod', loading: false } };
