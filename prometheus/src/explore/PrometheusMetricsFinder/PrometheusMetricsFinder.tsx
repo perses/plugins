@@ -67,20 +67,26 @@ export function SettingsMenu({ value, onChange }: SettingsMenuProps): ReactEleme
         <CogIcon />
       </IconButton>
       <Menu id="finder-settings-menu" anchorEl={anchorEl} open={open} onClose={handleClose}>
-        <MenuItem onClick={(e) => e.preventDefault()}>
+        <MenuItem>
           <FormControlLabel
-            control={<Checkbox />}
+            control={
+              <Checkbox
+                checked={value.isMetadataEnabled}
+                onChange={(e) => onChange({ ...value, isMetadataEnabled: e.target.checked })}
+              />
+            }
             label="Enable Metadata"
-            checked={value.isMetadataEnabled}
-            onClick={() => onChange({ ...value, isMetadataEnabled: !value.isMetadataEnabled })}
           />
         </MenuItem>
-        <MenuItem onClick={(e) => e.preventDefault()}>
+        <MenuItem>
           <FormControlLabel
-            control={<Checkbox />}
+            control={
+              <Checkbox
+                checked={value.isPanelEnabled}
+                onChange={(e) => onChange({ ...value, isPanelEnabled: e.target.checked })}
+              />
+            }
             label="Enable Time Series Chart"
-            checked={value.isPanelEnabled}
-            onClick={() => onChange({ ...value, isPanelEnabled: !value.isPanelEnabled })}
           />
         </MenuItem>
       </Menu>
