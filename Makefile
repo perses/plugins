@@ -51,9 +51,14 @@ build:
 	$(GO) run ./scripts/build-plugins/build-plugins.go
 
 .PHONY: test
-test:
+test: test-plugins
 	@echo ">> Run all tests"
 	$(GO) test -count=1 -v ./...
+
+.PHONY: test-plugins
+test-plugins:
+	@echo ">> Run Go tests of all plugins"
+	$(GO) run ./scripts/test-go-plugins/test-go-plugins.go
 
 .PHONY: checklicense
 checklicense:
