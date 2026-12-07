@@ -43,10 +43,9 @@ See also technical docs related to this plugin:
 ## Trace Query (`TrinoTraceQuery`)
 
 The Trino trace query reads spans stored in a Trino table, for example OpenTelemetry spans exported to Iceberg or Hive.
-Rows are grouped by `trace_id` into search results for the TraceTable and ScatterChart panels. When the result holds a
-single `trace_id`, it returns only the full trace for the TracingGanttChart panel (a search that matches exactly one trace is shown as that
-trace, so TraceTable and ScatterChart see no search results for it). Use `{start}` and `{end}` to filter
-on the dashboard time range.
+Rows are grouped by `trace_id` into search results for the TraceTable and ScatterChart panels. A query with a `WHERE` or
+`AND` condition on `trace_id =` whose result holds a single `trace_id` returns only the full trace, for the
+TracingGanttChart panel. Use `{start}` and `{end}` to filter on the dashboard time range.
 
 See also technical docs related to this plugin:
 

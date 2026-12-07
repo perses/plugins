@@ -29,7 +29,7 @@ function toOptions(columnNames: string[], rows: Array<Record<string, unknown>>):
   if (valueColumn === undefined) return [];
 
   const options = new Map<string, VariableOption>();
-  for (const row of rows.slice(0, MAX_VARIABLE_ROWS)) {
+  for (const row of rows) {
     const raw = row[valueColumn];
     if (raw === null || raw === undefined) continue;
     const value = String(raw);

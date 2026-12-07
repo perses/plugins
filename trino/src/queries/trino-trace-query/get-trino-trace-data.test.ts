@@ -17,8 +17,7 @@ import type { Mock } from 'vitest';
 
 import type { TrinoColumn, TrinoQueryParams, TrinoQueryResponse, TrinoRow } from '../../model/trino-client';
 import { MAX_ROWS } from '../../model/trino-client';
-import { buildSearchResult, groupByTrace } from './get-trino-trace-data';
-import { parseSpans } from './trino-span-rows';
+import { isTraceLookupSQL } from './get-trino-trace-data';
 import { TrinoTraceQuery } from './TrinoTraceQuery';
 
 const queryMock: Mock<(params: TrinoQueryParams) => Promise<TrinoQueryResponse>> = vi.fn();
@@ -61,11 +60,16 @@ async function runRaw(response: TrinoQueryResponse, query = 'SELECT 1', ctx = cr
   return TrinoTraceQuery.getTraceData({ query }, ctx);
 }
 
-// Adds the search results a single-trace result leaves out, so tests can check them too.
-async function run(response: TrinoQueryResponse, query = 'SELECT 1', ctx = createContext()): Promise<TraceData> {
-  const result = await runRaw(response, query, ctx);
-  const search = buildSearchResult(groupByTrace(parseSpans(response).spans));
-  return { ...result, searchResult: result.searchResult ?? search };
+const LOOKUP_SQL = "SELECT * FROM spans WHERE trace_id = 'a'";
+
+// lookup runs a trace id lookup, which returns the full trace for a single-trace result.
+async function lookup(response: TrinoQueryResponse): Promise<TraceData> {
+  return runRaw(response, LOOKUP_SQL);
+}
+
+// search runs a query without a trace_id condition, which always returns search results.
+async function search(response: TrinoQueryResponse): Promise<TraceData> {
+  return runRaw(response, 'SELECT 1');
 }
 
 // A trimmed copy of what Trino 484 returned for the single trace example with PARAMETRIC_DATETIME.
@@ -158,8 +162,8 @@ describe('TrinoTraceQuery', () => {
     expect(TrinoTraceQuery.createInitialOptions()).toEqual({ query: '' });
   });
 
-  it('returns an empty search result for an empty query without querying', async () => {
-    expect(await TrinoTraceQuery.getTraceData({ query: ' ' }, createContext())).toEqual({ searchResult: [] });
+  it('returns no data for an empty query without querying', async () => {
+    expect(await TrinoTraceQuery.getTraceData({ query: ' ' }, createContext())).toEqual({});
     expect(queryMock).not.toHaveBeenCalled();
   });
 
@@ -189,18 +193,27 @@ describe('TrinoTraceQuery', () => {
   });
 
   it('leaves the time placeholders when there is no time range', async () => {
-    await run(respond([]), 'SELECT {start}', createContext(false));
+    await runRaw(respond([]), 'SELECT {start}', createContext(false));
     expect(queryMock.mock.calls[0]![0].query).toBe('SELECT {start}');
   });
 
-  it('returns only the full trace, without search results, for a real single-trace result', async () => {
-    const raw = await runRaw(REAL_DETAIL);
-    expect(raw.searchResult).toBeUndefined();
-    expect(raw.trace).toBeDefined();
+  it.each([
+    ['WHERE trace_id = from_hex(${trace_id:sqlstring})', true],
+    ["where s.start_time > now() and S.TRACE_ID='a'", true],
+    ["SELECT * FROM spans s JOIN recent r ON s.trace_id = r.trace_id WHERE s.service_name = 'web'", false],
+    ["SELECT * FROM spans WHERE trace_id IN ('a', 'b')", false],
+    ['SELECT 1', false],
+  ])('detects a trace id lookup in %s', (query, expected) => {
+    expect(isTraceLookupSQL(query)).toBe(expected);
+  });
 
-    const result = await run(REAL_DETAIL);
+  it('returns only the full trace for a trace id lookup of a real single-trace result', async () => {
+    const result = await lookup(REAL_DETAIL);
+    expect(result.searchResult).toBeUndefined();
+    expect(result.trace).toBeDefined();
 
-    expect(result.searchResult).toEqual([
+    expect((await search(REAL_DETAIL)).trace).toBeUndefined();
+    expect((await search(REAL_DETAIL)).searchResult).toEqual([
       {
         traceId: '5b8efff798038103d269b633813fc60c',
         startTimeUnixMs: Date.parse('2026-11-22T14:38:35.811Z'),
@@ -237,9 +250,8 @@ describe('TrinoTraceQuery', () => {
   });
 
   it('converts varbinary ids to hex and parses JSON attributes for a real result', async () => {
-    const result = await run(REAL_VARBINARY);
-
-    expect(result.searchResult![0]!.traceId).toBe('5b8efff798038103d269b633813fc60c');
+    expect((await search(REAL_VARBINARY)).searchResult![0]!.traceId).toBe('5b8efff798038103d269b633813fc60c');
+    const result = await lookup(REAL_VARBINARY);
     const spans = result.trace!.resourceSpans.flatMap((r) => r.scopeSpans.flatMap((s) => s.spans));
     expect(spans.map((s) => [s.spanId, s.parentSpanId])).toEqual([
       ['eee19b7ec3c1b174', undefined],
@@ -251,8 +263,8 @@ describe('TrinoTraceQuery', () => {
     ]);
   });
 
-  it('groups several traces into search results, newest first, without a full trace', async () => {
-    const result = await run(
+  it('groups several traces into search results, newest first, without a full trace, even for a lookup', async () => {
+    const result = await lookup(
       respond([
         {
           trace_id: 'a',
@@ -309,7 +321,7 @@ describe('TrinoTraceQuery', () => {
   });
 
   it('uses the earliest span as the root when every span has a parent', async () => {
-    const result = await run(
+    const result = await search(
       respond([
         {
           trace_id: 'a',
@@ -336,7 +348,8 @@ describe('TrinoTraceQuery', () => {
   });
 
   it('defaults the service and span names when the columns are absent', async () => {
-    const result = await run(respond([{ trace_id: 'a', span_id: '1', start_time: '2025-01-01 00:00:00' }]));
+    const result = await search(respond([{ trace_id: 'a', span_id: '1', start_time: '2025-01-01 00:00:00' }]));
+    expect(result.trace).toBeUndefined();
     expect(result.searchResult![0]).toMatchObject({
       rootServiceName: 'unknown',
       rootTraceName: '(unknown span)',
@@ -350,7 +363,7 @@ describe('TrinoTraceQuery', () => {
     ['duration_ns as a string', { duration_ns: '4000000' }, 4],
     ['neither', {}, 0],
   ])('computes the span end from %s', async (_name, extra, durationMs) => {
-    const result = await run(
+    const result = await search(
       respond([
         {
           trace_id: 'a',
@@ -370,7 +383,7 @@ describe('TrinoTraceQuery', () => {
     ['timestamp(9) with time zone', '2025-01-01 01:00:00.123456789 Europe/Paris', '1735689600123456789'],
     ['epoch milliseconds', 1735689600123, '1735689600123000000'],
   ])('keeps the precision of %s start times', async (_name, value, nanos) => {
-    const result = await run(respond([{ trace_id: 'a', span_id: '1', start_time: value }]));
+    const result = await lookup(respond([{ trace_id: 'a', span_id: '1', start_time: value }]));
     expect(result.trace!.resourceSpans[0]!.scopeSpans[0]!.spans[0]!.startTimeUnixNano).toBe(nanos);
   });
 
@@ -383,18 +396,16 @@ describe('TrinoTraceQuery', () => {
     [1, 'STATUS_CODE_OK', undefined],
     ['UNSET', 'STATUS_CODE_UNSET', undefined],
   ])('reads the status %s', async (status, code, errorCount) => {
-    const result = await run(
-      respond([
-        {
-          trace_id: 'a',
-          span_id: '1',
-          start_time: '2025-01-01 00:00:00',
-          span_status_code: status,
-        },
-      ]),
-    );
-    expect(result.trace!.resourceSpans[0]!.scopeSpans[0]!.spans[0]!.status?.code).toBe(code);
-    expect(result.searchResult![0]!.serviceStats.unknown!.errorCount).toBe(errorCount);
+    const response = respond([
+      {
+        trace_id: 'a',
+        span_id: '1',
+        start_time: '2025-01-01 00:00:00',
+        span_status_code: status,
+      },
+    ]);
+    expect((await lookup(response)).trace!.resourceSpans[0]!.scopeSpans[0]!.spans[0]!.status?.code).toBe(code);
+    expect((await search(response)).searchResult![0]!.serviceStats.unknown!.errorCount).toBe(errorCount);
   });
 
   it.each([
@@ -415,7 +426,7 @@ describe('TrinoTraceQuery', () => {
     ['null', null, []],
     ['an empty string', '', []],
   ])('reads attributes given as %s', async (_name, attributes, expected) => {
-    const result = await run(
+    const result = await lookup(
       respond([
         {
           trace_id: 'a',
@@ -429,8 +440,7 @@ describe('TrinoTraceQuery', () => {
   });
 
   it('accepts GreptimeDB column names in any letter case', async () => {
-    const result = await run(
-      respond([
+    const response = respond([
         {
           TRACE_ID: 'a',
           Span_Id: '1',
@@ -445,14 +455,13 @@ describe('TrinoTraceQuery', () => {
           scope_version: '1.0',
           span_kind: 'CLIENT',
         },
-      ]),
-    );
+      ]);
 
-    expect(result.searchResult![0]).toMatchObject({
+    expect((await search(response)).searchResult![0]).toMatchObject({
       durationMs: 5,
       rootServiceName: 'svc',
     });
-    const resourceSpan = result.trace!.resourceSpans[0]!;
+    const resourceSpan = (await lookup(response)).trace!.resourceSpans[0]!;
     expect(resourceSpan.resource?.attributes).toEqual([
       { key: 'service.name', value: { stringValue: 'svc' } },
       { key: 'host.name', value: { stringValue: 'h1' } },
@@ -467,7 +476,7 @@ describe('TrinoTraceQuery', () => {
   });
 
   it('skips rows with a null id or an unparseable start and says so', async () => {
-    const result = await run(
+    const result = await search(
       respond([
         { trace_id: 'a', span_id: '1', start_time: '2025-01-01 00:00:00' },
         { trace_id: null, span_id: '2', start_time: '2025-01-01 00:00:00' },
@@ -489,15 +498,21 @@ describe('TrinoTraceQuery', () => {
     ['span_id', respond([{ trace_id: '1', start_time: 'x' }], varchar('trace_id', 'start_time'))],
     ['start_time or timestamp', respond([{ trace_id: '1', span_id: '2' }], varchar('trace_id', 'span_id'))],
   ])('fails with a clear error when %s is missing', async (missing, response) => {
-    await expect(run(response)).rejects.toThrow(`missing the required column(s): ${missing}`);
+    await expect(runRaw(response)).rejects.toThrow(`missing the required column(s): ${missing}`);
   });
 
-  it('returns no traces for a result without columns', async () => {
-    expect((await run(respond([]))).searchResult).toEqual([]);
+  it.each([
+    ['search', search],
+    ['lookup', lookup],
+  ])('returns neither a trace nor search results for an empty %s, so panels show no data', async (_name, runQuery) => {
+    const result = await runQuery(respond([]));
+    expect(result).not.toHaveProperty('searchResult');
+    expect(result).not.toHaveProperty('trace');
+    expect(result.metadata?.executedQueryString).toBeDefined();
   });
 
   it('warns and flags more results when the result was truncated', async () => {
-    const result = await run(
+    const result = await search(
       respond([{ trace_id: 'a', span_id: '1', start_time: '2025-01-01 00:00:00' }], undefined, { truncated: true }),
     );
     expect(result.metadata).toMatchObject({
@@ -513,7 +528,7 @@ describe('TrinoTraceQuery', () => {
 
   it('keeps hostile service names out of Object.prototype', async () => {
     const row = { trace_id: 'a', span_id: '1', start_time: '2025-01-01 00:00:00', status_code: 'ERROR' };
-    const result = await run(
+    const result = await search(
       respond([
         { ...row, service_name: '__proto__' },
         { ...row, span_id: '2', service_name: 'constructor' },
@@ -538,12 +553,12 @@ describe('TrinoTraceQuery', () => {
       duration_ms: 1500,
       duration_nano: 9_000_000_000,
     };
-    const withEnd = await run(respond([{ ...base, end_time: '2025-01-01 00:00:03' }]));
-    const span = withEnd.trace!.resourceSpans[0]!.scopeSpans[0]!.spans[0]!;
+    const withEnd = respond([{ ...base, end_time: '2025-01-01 00:00:03' }]);
+    const span = (await lookup(withEnd)).trace!.resourceSpans[0]!.scopeSpans[0]!.spans[0]!;
     expect(span.startTimeUnixNano).toBe('1735689600000000000');
-    expect(withEnd.searchResult![0]!.durationMs).toBe(3000);
+    expect((await search(withEnd)).searchResult![0]!.durationMs).toBe(3000);
 
-    const withoutEnd = await run(respond([base]));
+    const withoutEnd = await search(respond([base]));
     expect(withoutEnd.searchResult![0]!.durationMs).toBe(1500);
   });
 
@@ -558,25 +573,23 @@ describe('TrinoTraceQuery', () => {
     ['weird', 'SPAN_KIND_UNSPECIFIED'],
     ['SPAN_KIND_WEIRD', 'SPAN_KIND_UNSPECIFIED'],
   ])('normalises span_kind %s to %s', async (kind, expected) => {
-    const result = await run(
+    const result = await lookup(
       respond([{ trace_id: 'a', span_id: '1', start_time: '2025-01-01 00:00:00', span_kind: kind }]),
     );
     expect(result.trace!.resourceSpans[0]!.scopeSpans[0]!.spans[0]!.kind).toBe(expected);
   });
 
   it('keeps a varbinary id as text when it is not valid base64', async () => {
-    const result = await run(
-      respond(
-        [{ trace_id: 'not base64!', span_id: 'AQI=', start_time: '2025-01-01 00:00:00' }],
-        [
-          { name: 'trace_id', type: 'varbinary' },
-          { name: 'span_id', type: 'varbinary' },
-          { name: 'start_time', type: 'timestamp' },
-        ],
-      ),
+    const response = respond(
+      [{ trace_id: 'not base64!', span_id: 'AQI=', start_time: '2025-01-01 00:00:00' }],
+      [
+        { name: 'trace_id', type: 'varbinary' },
+        { name: 'span_id', type: 'varbinary' },
+        { name: 'start_time', type: 'timestamp' },
+      ],
     );
-    expect(result.searchResult![0]!.traceId).toBe('not base64!');
-    expect(result.trace!.resourceSpans[0]!.scopeSpans[0]!.spans[0]!.spanId).toBe('0102');
+    expect((await search(response)).searchResult![0]!.traceId).toBe('not base64!');
+    expect((await lookup(response)).trace!.resourceSpans[0]!.scopeSpans[0]!.spans[0]!.spanId).toBe('0102');
   });
 
   it('uses the datasource selector from the spec', async () => {
@@ -588,7 +601,7 @@ describe('TrinoTraceQuery', () => {
   });
 
   it.each(['status_message', 'span_status_message'])('reads %s into the status message', async (column) => {
-    const result = await run(
+    const result = await lookup(
       respond([
         { trace_id: 'a', span_id: '1', start_time: '2025-01-01 00:00:00', status_code: 'ERROR', [column]: 'boom' },
       ]),

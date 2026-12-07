@@ -221,9 +221,10 @@ Columns are matched case-insensitively:
 | `span_kind`, `scope_name`, `scope_version`                                         | no       | Span kind and instrumentation scope. The kind is a number 0-5, a bare name such as `SERVER`, or `SPAN_KIND_SERVER`; anything else is `SPAN_KIND_UNSPECIFIED`. |
 | `span_attributes.*`, `resource_attributes.*`                                       | no       | One span or resource attribute per column, as in the GreptimeDB trace query.                                                                                  |
 
-Rows without a `trace_id`, `span_id` or parseable start time are skipped with a warning. A result with exactly one
-distinct `trace_id` returns only the full trace, for the TracingGanttChart panel, like a Tempo trace id lookup. A search
-that matches exactly one trace is shown as that trace, so TraceTable and ScatterChart see no search results for it.
+Rows without a `trace_id`, `span_id` or parseable start time are skipped with a warning. A trace id lookup, a query
+with a `WHERE` or `AND` condition on `trace_id =` (such as `WHERE trace_id = from_hex(...)`), whose result holds exactly
+one distinct `trace_id` returns only the full trace, for the TracingGanttChart panel, like a Tempo trace id lookup. Any
+other result with traces returns search results, and an empty result returns neither, so panels show no data.
 
 !!! note
     Trino only sends `timestamp(9)` values with their nanoseconds to clients that ask for them. The trace query asks with

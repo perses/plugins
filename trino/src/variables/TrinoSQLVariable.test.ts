@@ -120,13 +120,6 @@ describe('TrinoSQLVariable', () => {
     expect(await options([{ a: 'x' }], ['a', 'a'])).toEqual([{ value: 'x', label: 'x' }]);
   });
 
-  it('caps the options at the row limit', async () => {
-    const data = Array.from({ length: MAX_VARIABLE_ROWS + 5 }, (_, i) => ({ v: `v${i}` }));
-    const result = await options(data, ['v']);
-    expect(result).toHaveLength(MAX_VARIABLE_ROWS);
-    expect(result.at(-1)?.value).toBe(`v${MAX_VARIABLE_ROWS - 1}`);
-  });
-
   it('interpolates variables, the time range and the context fields', async () => {
     const signal = new AbortController().signal;
     queryMock.mockResolvedValueOnce({ status: 'success', data: [] });

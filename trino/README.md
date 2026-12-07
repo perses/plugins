@@ -112,9 +112,9 @@ rows but no value column; log panels do not display these warnings yet.
 `timestamp(9)` values keep their nanoseconds (see the proxy note above), numeric times are epoch milliseconds as in the
 other queries, and `varbinary` id columns are converted to lowercase hex. `to_hex()` returns uppercase, so wrap it in
 `lower()` when you select ids as text. Rows are grouped by `trace_id` into search results for the TraceTable and
-ScatterChart panels. When the result holds a single `trace_id`, the query returns only the full trace for the
-TracingGanttChart panel. A search that matches exactly one trace is shown as that trace, so TraceTable and ScatterChart see no search
-results for it. `{start}` and `{end}` work as in the time series query. Rows without a trace id, span id or
+ScatterChart panels. A trace id lookup, a query with a `WHERE` or `AND` condition on `trace_id =`, whose result holds a
+single `trace_id` returns only the full trace for the TracingGanttChart panel. An empty result returns neither, so
+panels show no data. `{start}` and `{end}` work as in the time series query. Rows without a trace id, span id or
 parseable start time are skipped with a warning.
 
 Search many traces (all spans of the 100 latest traces of a service in the time range; spans of a picked trace that

@@ -55,7 +55,7 @@ FROM iceberg.otel.spans s
 JOIN recent r ON s.trace_id = r.trace_id
 WHERE s.start_time BETWEEN TIMESTAMP '{start}' AND TIMESTAMP '{end}'
 ORDER BY s.start_time DESC
--- Single trace (for a TracingGanttChart): a result with one trace_id returns only the full trace.
+-- Single trace (for a TracingGanttChart): a trace_id = condition with one trace_id in the result returns only the full trace.
 SELECT
   lower(to_hex(trace_id)) AS trace_id,
   lower(to_hex(span_id)) AS span_id,

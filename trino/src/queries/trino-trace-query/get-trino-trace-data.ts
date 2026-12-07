@@ -110,13 +110,18 @@ function buildTrace(spans: TrinoSpan[]): otlptracev1.TracesData {
 }
 
 /** getTrinoTraceData runs the query and returns search results, or only the full trace for a single trace_id. */
+/** isTraceLookupSQL reports whether the SQL filters on one trace with a `WHERE` or `AND` `trace_id =` condition. */
+export function isTraceLookupSQL(query: string): boolean {
+  return /\b(?:where|and)\s+(?:\w+\.)?trace_id\s*=/i.test(query);
+}
+
 export const getTrinoTraceData: TraceQueryPlugin<TrinoTraceQuerySpec>['getTraceData'] = async (
   spec,
   context,
   abortSignal,
 ) => {
   if (spec.query === undefined || spec.query === null || spec.query.trim() === '') {
-    return { searchResult: [] };
+    return {};
   }
 
   const client = (await context.datasourceStore.getDatasourceClient(
@@ -148,7 +153,8 @@ export const getTrinoTraceData: TraceQueryPlugin<TrinoTraceQuerySpec>['getTraceD
     ...(notices.length > 0 && { notices }),
     ...(response.truncated && { hasMoreResults: true }),
   };
-  // The TracingGanttChart refuses a result with search results, so one trace_id returns only the trace.
-  if (traces.size === 1) return { trace: buildTrace(spans), metadata };
+  // The TracingGanttChart refuses any searchResult, even an empty one.
+  if (traces.size === 0) return { metadata };
+  if (traces.size === 1 && isTraceLookupSQL(executedQueryString)) return { trace: buildTrace(spans), metadata };
   return { searchResult: buildSearchResult(traces), metadata };
 };
