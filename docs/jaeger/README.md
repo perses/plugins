@@ -9,7 +9,7 @@ The Jaeger package includes two plugins that provide support for [Jaeger](https:
 
 ## Datasource (`JaegerDatasource`)
 
-The Jaeger datasource enables connection between Perses and your Jaeger instance. The trace query calls the Jaeger query API v3 through it: `/api/v3/traces` to search the traces and to get a trace by ID, and `/api/v3/services` and `/api/v3/operations` to suggest the services and the operations in the query editor.
+The Jaeger datasource enables connection between Perses and your Jaeger instance. The trace query calls the Jaeger query API v3 through it: `/api/v3/traces` to search the traces, `/api/v3/traces/{traceId}` to get a trace by ID, and `/api/v3/services` and `/api/v3/operations` to suggest the services and the operations in the query editor.
 
 It supports the [proxy](https://perses.dev/perses/docs/concepts/proxy/) feature of Perses that allows to restrict the access to your data source. The proxy configuration prefilled by the datasource editor allows the endpoints used by the plugin:
 
