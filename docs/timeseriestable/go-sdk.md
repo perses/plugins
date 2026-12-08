@@ -29,7 +29,8 @@ import (
 	timeseriestable "github.com/perses/plugins/timeseriestable/sdk/go"
 )
 
-timeseriestable.Format(common.Format{Unit: &common.DecimalUnit, DecimalPlaces: 2})
+unit := common.DecimalUnit
+timeseriestable.Format(common.Format{Unit: &unit, DecimalPlaces: 2})
 ```
 
 Define the format of the values. Without format, the values are displayed as returned by the query.
@@ -47,11 +48,12 @@ import (
 )
 
 func main() {
+	unit := common.DecimalUnit
 	dashboard.New("Time Series Table Dashboard",
 		dashboard.AddPanel("Time Series Data",
 			panel.New(
 				timeseriestable.Chart(
-					timeseriestable.Format(common.Format{Unit: &common.DecimalUnit, DecimalPlaces: 2}),
+					timeseriestable.Format(common.Format{Unit: &unit, DecimalPlaces: 2}),
 				),
 			),
 		),
