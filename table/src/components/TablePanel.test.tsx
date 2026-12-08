@@ -726,6 +726,40 @@ describe('TablePanel', () => {
     );
 
     it(
+      'filtering Value 2 column to default null text keeps ns-b and hides ns-a when no display text is set',
+      async () => {
+        const optionsWithDefaultNullText: TableOptions = {
+          ...MULTI_QUERY_TABLE_OPTIONS,
+          cellSettings: [{ condition: { kind: 'Misc', spec: { value: 'null' } } }],
+        };
+        renderMultiQueryPanel([MOCK_MULTI_QUERY_DATA_Q1, MOCK_MULTI_QUERY_DATA_Q2], optionsWithDefaultNullText);
+
+        expect(await screen.findByRole('cell', { name: 'ns-a' })).toBeInTheDocument();
+        expect(await screen.findByRole('cell', { name: 'ns-b' })).toBeInTheDocument();
+
+        // ns-b value #2 is null → rendered as "null" (the default misc display text)
+        const nullCells = await screen.findAllByRole('cell', { name: 'null' });
+        expect(nullCells.length).toBeGreaterThanOrEqual(1);
+
+        // Filter Value 2 column (index 2) to "null"
+        const filterButtons = screen.getAllByRole('button', { name: 'filter column' });
+        await userEvent.click(filterButtons[2]!);
+
+        const nullCheckbox = await screen.findByRole('checkbox', { name: 'null' });
+        await userEvent.click(nullCheckbox);
+
+        await userEvent.keyboard('{Escape}');
+
+        await waitFor(() => {
+          expect(screen.queryByRole('cell', { name: 'ns-a' })).not.toBeInTheDocument();
+        });
+        expect(screen.getByRole('cell', { name: 'ns-b' })).toBeInTheDocument();
+        expect(screen.getByRole('cell', { name: '200' })).toBeInTheDocument();
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
       'filtering Value 2 column to N/A keeps ns-b and hides ns-a',
       async () => {
         renderMultiQueryPanel([MOCK_MULTI_QUERY_DATA_Q1, MOCK_MULTI_QUERY_DATA_Q2], MULTI_QUERY_TABLE_OPTIONS);

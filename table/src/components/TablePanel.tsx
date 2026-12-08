@@ -310,7 +310,7 @@ function buildFilteringConfig(
       filterValue: FilterableValue[],
     ): boolean => {
       const cellConfig = cellConfigs[`${row.index}_${columnId}`];
-      const val = row.getValue(columnId);
+      const val = row.getValue(columnId) ?? cellConfig?.text;
 
       return isFilterableValue(val) && filterValue.includes(toDisplayValue(val, cellConfig));
     },
