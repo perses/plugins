@@ -12,8 +12,11 @@
 // limitations under the License.
 
 import { stubClient, stubResponse } from '../test/stubs';
-import type { ColumnInfo, TimeScope } from './schema';
+import type { ColumnInfo, TableInfo, TimeScope } from './schema';
 import {
+  listRollupValues,
+  rollupTableOf,
+  rollupValuesQuery,
   columnExpression,
   detectSignal,
   detectTimeColumn,
@@ -295,5 +298,66 @@ describe('schema queries', () => {
       ].join('\n'),
     );
     expect(sampleQuery({ database: 'geo', name: 'cities' }, 10)).toBe('SELECT * FROM `geo`.`cities`\nLIMIT 10');
+  });
+});
+
+function rollupInfo(database: string, name: string, isInDefaultDatabase: boolean): TableInfo {
+  return {
+    database,
+    name,
+    engine: 'SummingMergeTree',
+    comment: '',
+    sortingKey: '',
+    isInDefaultDatabase,
+  };
+}
+
+describe('rollup tables', () => {
+  it('finds the table in which ClickStack counts the values of a table', () => {
+    const tables = [
+      rollupInfo('default', 'otel_logs_kv_rollup_15m', true),
+      rollupInfo('otel', 'otel_traces_kv_rollup_15m', false),
+    ];
+    expect(rollupTableOf(tables, { name: 'otel_logs' })).toEqual({
+      database: 'default',
+      name: 'otel_logs_kv_rollup_15m',
+    });
+    expect(rollupTableOf(tables, { database: 'otel', name: 'otel_traces' })).toEqual({
+      database: 'otel',
+      name: 'otel_traces_kv_rollup_15m',
+    });
+    expect(rollupTableOf(tables, { name: 'otel_traces' })).toBeUndefined();
+  });
+
+  it('reads the values of a column or of a key of a map from a rollup table', async () => {
+    const rollup = { database: 'default', name: 'otel_logs_kv_rollup_15m' };
+    expect(rollupValuesQuery(rollup, 'ServiceName', TIME)).toBe(
+      [
+        'SELECT Value AS value, sum(count) AS rows',
+        'FROM `default`.`otel_logs_kv_rollup_15m`',
+        "WHERE ColumnIdentifier = 'NativeColumn' AND Key = 'ServiceName' AND Timestamp >= toStartOfFifteenMinutes(toDateTime(1796378400)) AND Timestamp <= toDateTime(1796382001)",
+        'GROUP BY value',
+        'ORDER BY rows DESC, value',
+        'LIMIT 100',
+      ].join('\n'),
+    );
+    expect(rollupValuesQuery(rollup, "LogAttributes['user.id']")).toContain(
+      "WHERE ColumnIdentifier = 'LogAttributes' AND Key = 'user.id'",
+    );
+    // An expression is not counted by the rollup.
+    expect(rollupValuesQuery(rollup, 'lower(Body)')).toBeUndefined();
+
+    const client = stubClient(() =>
+      stubResponse(
+        [
+          ['value', 'String'],
+          ['rows', 'UInt64'],
+        ],
+        [['cart', '12']],
+      ),
+    );
+    expect(await listRollupValues(client, rollup, 'ServiceName')).toEqual([{ value: 'cart', rows: 12 }]);
+    expect(await listRollupValues(client, rollup, 'lower(Body)')).toEqual([]);
+    expect(client.statements()).toHaveLength(1);
   });
 });

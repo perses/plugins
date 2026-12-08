@@ -21,6 +21,7 @@ import { getTraceData } from './get-click-house-trace-data';
 export const ClickHouseTraceQuery: TraceQueryPlugin<ClickHouseTraceQuerySpec> = {
   getTraceData,
   OptionsEditorComponent: ClickHouseTraceQueryEditor,
-  createInitialOptions: () => ({ query: '' }),
+  // A new query is written with the builder, which can be left for SQL.
+  createInitialOptions: () => ({ query: '', builder: { table: '' } }),
   dependsOn: (spec) => queryDependencies(spec.datasource, spec.query),
 };

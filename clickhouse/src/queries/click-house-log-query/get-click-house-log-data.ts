@@ -29,7 +29,12 @@ export const getClickHouseLogData: LogQueryPlugin<ClickHouseLogQuerySpec>['getLo
 
   const result = await executeQuery(
     spec,
-    { datasourceStore: context.datasourceStore, variableState: context.variableState, timeRange },
+    {
+      datasourceStore: context.datasourceStore,
+      variableState: context.variableState,
+      timeRange,
+      comment: 'perses:logs',
+    },
     abortSignal,
   );
   const { logs, notices } = buildLogs(result);

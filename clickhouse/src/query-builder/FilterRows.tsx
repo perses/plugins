@@ -37,6 +37,7 @@ const OPERATOR_LABELS: Record<FilterOperator, string> = {
   contains: 'contains',
   'not contains': 'does not contain',
   matches: 'matches regex',
+  'not matches': 'does not match regex',
 };
 
 const NEW_FILTER: QueryBuilderFilter = { column: '', operator: '=', value: '' };

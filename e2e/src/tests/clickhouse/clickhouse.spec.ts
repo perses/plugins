@@ -206,6 +206,32 @@ test.describe('ClickHouse plugin', () => {
     await expect(page.getByRole('row').nth(3)).toContainText('payment');
   });
 
+  test('filters the logs on a value of their fields', async ({ page }) => {
+    const statements = await mockClickHouse(page);
+    const query = {
+      kind: 'LogQuery',
+      spec: {
+        plugin: {
+          kind: 'ClickHouseLogQuery',
+          spec: {
+            query:
+              'SELECT Timestamp, Body, SeverityText, ServiceName\nFROM otel_logs\nWHERE $__timeFilter(Timestamp)\nORDER BY Timestamp DESC\nLIMIT 1000',
+          },
+        },
+      },
+    };
+    await page.goto(`${EXPLORER}&data=${encodeURIComponent(JSON.stringify({ tab: 'logs', logQueries: [query] }))}`);
+
+    // The fields of the logs are listed beside them, with their values.
+    await expect(page.getByText('Among the 2 logs of the query.')).toBeVisible();
+    await page.getByRole('button', { name: 'Filter out SeverityText = INFO' }).click();
+
+    // The filter is written by the builder, and the logs are read again.
+    await expect
+      .poll(() => statements.some((sql) => /^SELECT Timestamp, Body.*AND SeverityText != 'INFO'/s.test(sql)))
+      .toBe(true);
+  });
+
   test('browses the schema of a datasource and queries a table with the query builder', async ({ page }) => {
     const statements = await mockClickHouse(page);
 

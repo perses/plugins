@@ -24,6 +24,8 @@ export interface RowKeys {
   keys: number[];
   /** Forgets the key of a row that is being removed, so that the next rows keep theirs. */
   removeKey: (index: number) => void;
+  /** Moves the key of a row that is being moved, so that it keeps its key, and so its inputs. */
+  moveKey: (from: number, to: number) => void;
 }
 
 /**
@@ -49,5 +51,14 @@ export function useRowKeys(count: number): RowKeys {
     setState((current) => ({ ...current, keys: current.keys.filter((_key, position) => position !== index) }));
   };
 
-  return { keys, removeKey };
+  const moveKey = (from: number, to: number): void => {
+    setState((current) => {
+      const moved = [...current.keys];
+      const [key] = moved.splice(from, 1);
+      if (key !== undefined) moved.splice(to, 0, key);
+      return { ...current, keys: moved };
+    });
+  };
+
+  return { keys, removeKey, moveKey };
 }

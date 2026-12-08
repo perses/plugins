@@ -31,6 +31,34 @@ const mocks = vi.hoisted(() => ({
   editors: [] as Array<{ queryTypes: string[]; queries: QueryDefinition[] }>,
   views: [] as Array<QueryView | undefined>,
   tables: [] as Array<{ queries: QueryDefinition[]; runs: number }>,
+  // The statements of the queries of the panels.
+  volumeQueries: [] as string[],
+  warningSnackbar: vi.fn(),
+}));
+
+// The datasource has the OpenTelemetry tables.
+vi.mock('../model/use-schema', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useSchemaSource: (): unknown => ({ selector: { kind: 'ClickHouseDatasource' }, client: undefined }),
+}));
+
+vi.mock('@perses-dev/components', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useSnackbar: (): unknown => ({ warningSnackbar: mocks.warningSnackbar }),
+}));
+
+vi.mock('./traces/TraceComparison', () => ({
+  TraceComparison: ({ onFilter }: { onFilter: (attribute: string, value: string) => void }): ReactElement => (
+    <button onClick={() => onFilter('SpanAttributes.http.route', '/api/cart')}>Compared value</button>
+  ),
+}));
+
+// The logs and their insights are tested on their own.
+vi.mock('./logs/LogsResults', () => ({
+  LogsResults: (): null => {
+    mocks.panels.push('LogsResults');
+    return null;
+  },
 }));
 
 vi.mock('./QueryResultTable', () => ({
@@ -49,8 +77,11 @@ vi.mock('@perses-dev/explore', () => ({
 }));
 
 vi.mock('@perses-dev/dashboards', () => ({
-  Panel: ({ definition }: { definition: { spec: { plugin: { kind: string } } } }): null => {
+  Panel: ({ definition }: { definition: { spec: { plugin: { kind: string }; queries: QueryDefinition[] } } }): null => {
     mocks.panels.push(definition.spec.plugin.kind);
+    for (const query of definition.spec.queries) {
+      mocks.volumeQueries.push(String((query.spec.plugin.spec as { query?: string }).query));
+    }
     return null;
   },
 }));
@@ -155,13 +186,26 @@ describe('ClickHouseExplorer', () => {
 
     mocks.data = { tab: 'logs', logQueries: [logQuery('SELECT Timestamp, Body FROM otel_logs LIMIT 100')] };
     rerender(<ClickHouseExplorer />);
-    expect(mocks.panels).toEqual(['TimeSeriesChart', 'LogsTable']);
+    expect(mocks.panels).toEqual(['TimeSeriesChart', 'LogsResults']);
 
     // A query whose logs can not be counted is listed without its volume.
     mocks.panels = [];
     mocks.data = { tab: 'logs', logQueries: [logQuery('SELECT message FROM app_logs')] };
     rerender(<ClickHouseExplorer />);
-    expect(mocks.panels).toEqual(['LogsTable']);
+    expect(mocks.panels).toEqual(['LogsResults']);
+  });
+
+  it('splits the volume of the logs by an expression, until the split is removed', () => {
+    mocks.data = {
+      tab: 'logs',
+      logQueries: [logQuery('SELECT Timestamp, Body, ServiceName FROM otel_logs LIMIT 100')],
+      logVolumeBy: 'ServiceName',
+    };
+    render(<ClickHouseExplorer />);
+    expect(mocks.volumeQueries.at(-1)).toContain("ifNull(toString(ServiceName), '')");
+
+    fireEvent.click(screen.getByTestId('CancelIcon'));
+    expect(mocks.setData).toHaveBeenLastCalledWith(expect.objectContaining({ logVolumeBy: undefined }));
   });
 
   it('runs the log queries, keeping the ones of the other tabs', () => {
@@ -231,6 +275,40 @@ describe('ClickHouseExplorer', () => {
 
     expect(mocks.panels).toEqual(['TracingGanttChart']);
     expect(mocks.editors.at(-1)?.queries).toEqual([traceQuery('5b8efff798038103d269b633813fc60c')]);
+  });
+
+  it('lists the logs of the trace displayed', () => {
+    mocks.data = { tab: 'traces', traceQueries: [traceQuery('5B8EFFF798038103D269B633813FC60C')] };
+    render(<ClickHouseExplorer />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Logs of this trace' }));
+    const saved = mocks.setData.mock.lastCall?.[0] as ClickHouseExplorerQueryParams;
+    expect(saved.tab).toBe('logs');
+    expect(saved.logQueries?.[0]?.spec.plugin.spec).toMatchObject({
+      query: expect.stringContaining("AND TraceId = '5b8efff798038103d269b633813fc60c'"),
+    });
+  });
+
+  it('compares the spans of a search, and keeps the spans of a value', () => {
+    const search = traceQuery('SELECT TraceId, Timestamp FROM otel_traces WHERE $__timeFilter(Timestamp)');
+    mocks.data = { tab: 'traces', traceQueries: [search] };
+    render(<ClickHouseExplorer />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Compare' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Compared value' }));
+    const saved = mocks.setData.mock.lastCall?.[0] as ClickHouseExplorerQueryParams;
+    expect(saved.traceQueries?.[0]?.spec.plugin.spec).toMatchObject({
+      query: expect.stringContaining("AND SpanAttributes['http.route'] = '/api/cart'"),
+    });
+  });
+
+  it('tells when a search the builder can not write can not be filtered', () => {
+    mocks.data = { tab: 'traces', traceQueries: [traceQuery('SELECT TraceId, Timestamp FROM a JOIN b ON a.x = b.x')] };
+    render(<ClickHouseExplorer />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Compare' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Compared value' }));
+    expect(mocks.warningSnackbar).toHaveBeenCalled();
   });
 
   it('draws the profile once a query is written', () => {

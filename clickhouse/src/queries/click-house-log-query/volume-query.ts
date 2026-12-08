@@ -31,14 +31,14 @@ function pickColumn(names: string[], candidates: readonly string[]): string | un
 }
 
 /**
- * buildVolumeQuery derives, from a log query, the time series query counting its logs over time, split by level
- * when the logs have one. The log query is counted without its `ORDER BY` and `LIMIT` clauses: the volume is the one
+ * buildVolumeQuery derives, from a log query, the time series query counting its logs over time, split by the values
+ * of an expression of its columns, or else by level when the logs have one. The log query is counted without its `ORDER BY` and `LIMIT` clauses: the volume is the one
  * of all the matching logs, not only of the ones displayed.
  *
  * It returns undefined when the log query can not be rewritten: its time column is not found, or it can not be
  * stripped from its limit.
  */
-export function buildVolumeQuery(logQuery: string): string | undefined {
+export function buildVolumeQuery(logQuery: string, groupBy?: string): string | undefined {
   const statement = stripOrderAndLimit(logQuery);
   const selected = statement === undefined ? undefined : selectedColumns(statement);
   if (statement === undefined || selected === undefined) return undefined;
@@ -53,7 +53,11 @@ export function buildVolumeQuery(logQuery: string): string | undefined {
   const level = pickColumn(selected.names, LOG_LEVEL_COLUMNS) ?? behindWildcard(OTEL_LEVEL_COLUMN);
 
   const columns = [`$__timeInterval(${quoteIdentifier(time)}) AS time`];
-  if (level !== undefined) {
+  if (groupBy?.trim()) {
+    // An expression of the columns of the log query: its values are left as they are.
+    const text = `ifNull(toString(${groupBy.trim()}), '')`;
+    columns.push(`if(${text} = '', 'unknown', ${text}) AS level`);
+  } else if (level !== undefined) {
     // Lower case, so that the logs of services writing their levels differently, e.g. ERROR and error, add up. A
     // missing level of a Nullable column is an unknown one too.
     const text = `lower(ifNull(toString(${quoteIdentifier(level)}), ''))`;
@@ -63,23 +67,23 @@ export function buildVolumeQuery(logQuery: string): string | undefined {
   return [
     `SELECT ${columns.join(', ')}`,
     `FROM ${asSubquery(statement)}`,
-    `GROUP BY ${level === undefined ? 'time' : 'time, level'}`,
+    `GROUP BY ${level === undefined && !groupBy?.trim() ? 'time' : 'time, level'}`,
     'ORDER BY time',
   ].join('\n');
 }
 
 /**
- * createVolumeQuery returns the time series query counting the logs of a log query over time, or null when the log
- * query is empty or can not be rewritten.
+ * createVolumeQuery returns the time series query counting the logs of a log query over time, split by the values of
+ * an expression or by level, or null when the log query is empty or can not be rewritten.
  */
-export function createVolumeQuery(spec: Partial<ClickHouseLogQuerySpec>): QueryDefinition | null {
+export function createVolumeQuery(spec: Partial<ClickHouseLogQuerySpec>, groupBy?: string): QueryDefinition | null {
   if (!spec.query?.trim()) return null;
   const { builder } = spec;
   // The builder knows the time and the level of the logs it reads: its query is not guessed from the statement.
   const query =
     builder !== undefined && buildQuery('logs', builder) === spec.query
-      ? buildLogVolumeQuery(builder)
-      : buildVolumeQuery(spec.query);
+      ? buildLogVolumeQuery(builder, groupBy)
+      : buildVolumeQuery(spec.query, groupBy);
   if (query === undefined) return null;
   return {
     kind: 'TimeSeriesQuery',

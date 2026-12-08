@@ -22,7 +22,8 @@ import { createVolumeQuery } from './volume-query';
 export const ClickHouseLogQuery: LogQueryPlugin<ClickHouseLogQuerySpec> = {
   getLogData: getClickHouseLogData,
   OptionsEditorComponent: ClickHouseLogQueryEditor,
-  createInitialOptions: () => ({ query: '' }),
+  // A new query is written with the builder, which can be left for SQL.
+  createInitialOptions: () => ({ query: '', builder: { table: '' } }),
   dependsOn: (spec) => queryDependencies(spec.datasource, spec.query),
   createVolumeQuery: (spec) => createVolumeQuery(spec),
 };

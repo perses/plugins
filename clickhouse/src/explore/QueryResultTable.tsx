@@ -159,6 +159,7 @@ export function QueryResultTables({ queries, height, runs }: QueryResultTablesPr
             datasourceStore,
             variableState,
             timeRange: absoluteTimeRange,
+            comment: 'perses:explorer-table',
           },
           signal,
         ),

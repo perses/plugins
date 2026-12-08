@@ -37,6 +37,7 @@ export const getTimeSeriesData: TimeSeriesQueryPlugin<ClickHouseTimeSeriesQueryS
     timeRange,
     suggestedStepMs: context.suggestedStepMs,
     minStepMs: getMinStepMs(spec.minStep, variableState),
+    comment: 'perses:time-series',
   };
 
   // Exemplars are points in time: they have no place in the single value of an instant query.

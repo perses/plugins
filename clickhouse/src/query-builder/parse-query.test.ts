@@ -12,7 +12,7 @@
 // limitations under the License.
 
 import { buildQuery } from './build-query';
-import { isSameStatement, parseQuery, resultLabels } from './parse-query';
+import { formatSql, isSameStatement, parseQuery, resultLabels } from './parse-query';
 import type { ClickHouseQueryBuilderSpec, QueryBuilderKind } from './query-builder-types';
 
 function parsed(kind: QueryBuilderKind, sql: string): ClickHouseQueryBuilderSpec {
@@ -34,6 +34,7 @@ const FILTERS: ClickHouseQueryBuilderSpec['filters'] = [
   { column: 'SpanName', operator: 'not contains', value: "50%_x's" },
   { column: 'SpanName', operator: 'contains', value: 'cart' },
   { column: 'SpanName', operator: 'matches', value: '^GET .*' },
+  { column: 'SpanName', operator: 'not matches', value: '[$]HOME .*?' },
   { column: "ResourceAttributes['service.name']", operator: '!=', value: 'nope' },
   { column: 'StatusCode', operator: 'not in', value: 'Error, $codes' },
   { column: 'ServiceName', operator: '!=', value: '$excluded' },
@@ -245,5 +246,59 @@ describe('resultLabels', () => {
         FROM otel_traces GROUP BY time, ServiceName, method, \`k8s.pod\``),
     ).toEqual(['ServiceName', 'method', 'k8s.pod']);
     expect(resultLabels('not a query')).toEqual([]);
+  });
+});
+
+describe('formatSql', () => {
+  it('lays a statement out as the builder writes it', () => {
+    expect(
+      formatSql(
+        'select $__timeInterval(Timestamp) as time, ServiceName, count() as n from otel_traces where $__timeFilter(Timestamp) and ServiceName in (${service:sqlstring}) and Duration between 1 and 2 group by time, ServiceName order by time',
+      ),
+    ).toBe(
+      [
+        'SELECT',
+        '  $__timeInterval(Timestamp) AS time,',
+        '  ServiceName,',
+        '  count() AS n',
+        'FROM otel_traces',
+        'WHERE $__timeFilter(Timestamp)',
+        '  AND ServiceName IN (${service:sqlstring})',
+        '  AND Duration BETWEEN 1 AND 2',
+        'GROUP BY time, ServiceName',
+        'ORDER BY time',
+      ].join('\n'),
+    );
+  });
+
+  it('writes what the builder writes as it is, and keeps the comments and the texts', () => {
+    const written = buildQuery('time-series', {
+      table: 'otel_traces',
+      timeColumn: 'Timestamp',
+      filters: [{ column: 'SpanName', operator: 'contains', value: 'select from where' }],
+      groupBy: ['ServiceName'],
+    });
+    expect(formatSql(written)).toBe(written);
+    expect(formatSql("-- top\nselect a from t -- why\nwhere b = 'and or' /* end */")).toBe(
+      "-- top\nSELECT a\nFROM t -- why\nWHERE b = 'and or' /* end */",
+    );
+  });
+
+  it('lays out subqueries, but not the arguments of the functions after them', () => {
+    expect(formatSql('select a from (select a, b from t where x and y) where any(c) and f(d, e)')).toBe(
+      [
+        'SELECT a',
+        'FROM (SELECT',
+        '    a,',
+        '    b',
+        '  FROM t',
+        '  WHERE x',
+        '    AND y)',
+        'WHERE any(c)',
+        '  AND f(d, e)',
+      ].join('\n'),
+    );
+    // A statement that can not be read is left as it is.
+    expect(formatSql("select 'unclosed")).toBe("select 'unclosed");
   });
 });

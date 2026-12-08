@@ -348,6 +348,36 @@ describe('QueryField', () => {
     expect(onChange).toHaveBeenLastCalledWith(sql, { table: '' });
   });
 
+  it('starts a new query in the builder, on the OpenTelemetry table of the query', async () => {
+    renderField({ initial: { query: '', builder: { table: '' } } });
+
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    expect(onChange.mock.lastCall?.[1]).toMatchObject({ table: 'otel_logs', timeColumn: 'Timestamp' });
+    expect(screen.getByRole('button', { name: 'Builder' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('starts a new time series query with the settings of the editor', () => {
+    renderField({
+      kind: 'time-series',
+      helpKind: 'table',
+      initialBuilder: { format: 'table' },
+      initial: { query: '', builder: { table: '' } },
+    });
+    expect(onChange).toHaveBeenLastCalledWith('', { table: '', format: 'table' });
+  });
+
+  it('leaves a query of the builder that has a table as it is', () => {
+    renderField({ initial: { query: LOGS_QUERY, builder: LOGS_BUILDER } });
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('lays out the SQL written by hand', () => {
+    renderField({ initial: { query: 'select a, b from t where x = 1 and y = 2' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Format' }));
+    expect(onChange).toHaveBeenLastCalledWith('SELECT\n  a,\n  b\nFROM t\nWHERE x = 1\n  AND y = 2', undefined);
+  });
+
   it('can not be edited when it is read-only', () => {
     renderField({ initial: { query: LOGS_QUERY, builder: LOGS_BUILDER }, isReadonly: true });
 

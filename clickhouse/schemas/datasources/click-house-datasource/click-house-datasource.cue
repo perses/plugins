@@ -27,6 +27,31 @@ spec: {
 	// Database the unqualified table names of the queries are read from.
 	// Defaults to "default".
 	database?: string
+
+	// ClickHouse settings sent with every query, e.g. max_execution_time to bound how long a query runs.
+	// They can not replace the settings the plugin relies on, such as readonly.
+	settings?: [=~"^[A-Za-z_][A-Za-z0-9_]*$"]: string | number | bool
+
+	// Where the logs are, and the role of their columns. Each setting defaults to the logs table of the ClickHouse
+	// exporter of the OpenTelemetry Collector.
+	logs?: close({
+		// Table of the logs: "table" or "database.table". Defaults to "otel_logs".
+		table?: string
+		// Column holding the time of a log. Defaults to "Timestamp".
+		timeColumn?: string
+		// Column holding the line of a log. Defaults to "Body".
+		bodyColumn?: string
+		// Column holding the service that wrote a log. Defaults to "ServiceName".
+		serviceColumn?: string
+		// Column holding the ID of the trace a log was written in. Defaults to "TraceId".
+		traceIdColumn?: string
+	})
+
+	// Where the traces are: a table in the schema of the ClickHouse exporter of the OpenTelemetry Collector.
+	traces?: close({
+		// Table of the spans: "table" or "database.table". Defaults to "otel_traces".
+		table?: string
+	})
 }
 
 #selector: common.#datasourceSelector & {_kind: #kind}

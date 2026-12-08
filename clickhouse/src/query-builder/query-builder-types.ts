@@ -26,11 +26,12 @@ export const FILTER_OPERATORS = [
   'contains',
   'not contains',
   'matches',
+  'not matches',
 ] as const;
 
 /**
  * Comparison of a filter. `in` and `not in` take a list of values separated by commas, `contains` looks for a text
- * whatever its case, and `matches` takes a regular expression.
+ * whatever its case, and `matches` and `not matches` take a regular expression.
  */
 export type FilterOperator = (typeof FILTER_OPERATORS)[number];
 
@@ -99,4 +100,9 @@ export interface ClickHouseQueryBuilderSpec {
   columns?: string[];
   /** Maximum number of rows: of logs, or of the groups of a table. */
   limit?: number;
+  /**
+   * Time series queries: the exemplar query of the spec is written by the builder. The exemplars are the rows with
+   * the highest value of each interval, with their trace, such as the slowest spans for a percentile of a duration.
+   */
+  exemplars?: boolean;
 }

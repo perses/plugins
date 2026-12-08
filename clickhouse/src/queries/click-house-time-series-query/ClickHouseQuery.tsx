@@ -21,7 +21,8 @@ import { getTimeSeriesData } from './get-click-house-data';
 export const ClickHouseTimeSeriesQuery: TimeSeriesQueryPlugin<ClickHouseTimeSeriesQuerySpec> = {
   getTimeSeriesData,
   OptionsEditorComponent: ClickHouseTimeSeriesQueryEditor,
-  createInitialOptions: () => ({ query: '' }),
+  // A new query is written with the builder, which can be left for SQL.
+  createInitialOptions: () => ({ query: '', builder: { table: '' } }),
   dependsOn: (spec) =>
     queryDependencies(spec.datasource, spec.query, spec.exemplarQuery, spec.seriesNameFormat, spec.minStep),
 };

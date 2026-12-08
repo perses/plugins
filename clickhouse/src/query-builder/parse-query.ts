@@ -345,7 +345,14 @@ function readCondition(statement: Statement, whole: Range): Condition {
       if (statement.isWord(index, word)) throw new Unsupported(`the builder does not write ${word}: ${text}`);
     }
   }
-  if (statement.isWord(range.from, 'NOT')) throw new Unsupported(`the builder does not write NOT: ${text}`);
+  if (statement.isWord(range.from, 'NOT')) {
+    const negated = statement.callArguments({ from: range.from + 1, to: range.to }, 'match');
+    const [column, pattern] = negated ?? [];
+    if (negated?.length !== 2 || !column || !pattern) throw new Unsupported(`the builder does not write NOT: ${text}`);
+    return {
+      filter: { column: statement.text(column), operator: 'not matches', value: readValue(statement, pattern) },
+    };
+  }
 
   // The condition on a variable, skipped when all of its values are selected, is the one the builder writes.
   const conditional = statement.callArguments(range, '$__conditionalAll');
@@ -773,4 +780,179 @@ export function resultLabels(sql: string): string[] {
   } catch {
     return [];
   }
+}
+
+// Words written in upper case by formatSql, unless they name a function, e.g. `any(x)`.
+const FORMAT_KEYWORDS = new Set([
+  'SELECT',
+  'FROM',
+  'WHERE',
+  'PREWHERE',
+  'GROUP',
+  'ORDER',
+  'BY',
+  'LIMIT',
+  'OFFSET',
+  'HAVING',
+  'SETTINGS',
+  'AND',
+  'OR',
+  'NOT',
+  'IN',
+  'AS',
+  'ON',
+  'USING',
+  'JOIN',
+  'LEFT',
+  'RIGHT',
+  'INNER',
+  'OUTER',
+  'FULL',
+  'CROSS',
+  'ARRAY',
+  'GLOBAL',
+  'DISTINCT',
+  'DESC',
+  'ASC',
+  'UNION',
+  'ALL',
+  'WITH',
+  'ILIKE',
+  'LIKE',
+  'BETWEEN',
+  'IS',
+  'NULL',
+  'CASE',
+  'WHEN',
+  'THEN',
+  'ELSE',
+  'END',
+  'INTERVAL',
+  'FORMAT',
+  'FINAL',
+  'SAMPLE',
+]);
+// Clauses starting a line, and the words starting a join.
+const FORMAT_CLAUSES = new Set([
+  'SELECT',
+  'FROM',
+  'WHERE',
+  'PREWHERE',
+  'HAVING',
+  'LIMIT',
+  'SETTINGS',
+  'UNION',
+  'WITH',
+  'FORMAT',
+]);
+const JOIN_WORDS = new Set([
+  'LEFT',
+  'RIGHT',
+  'INNER',
+  'FULL',
+  'CROSS',
+  'ARRAY',
+  'GLOBAL',
+  'ANY',
+  'ALL',
+  'ASOF',
+  'SEMI',
+  'ANTI',
+  'OUTER',
+  'JOIN',
+]);
+const CONDITION_CLAUSES = new Set(['WHERE', 'PREWHERE', 'HAVING']);
+
+/**
+ * formatSql lays a statement out as the builder writes it: a line per clause, a line per column when it selects
+ * several, and a line per condition. Its macros, variables, texts and comments are kept as they are, and the
+ * keywords are written in upper case. A statement that can not be read is returned as it is.
+ */
+export function formatSql(sql: string): string {
+  let statement: Statement;
+  try {
+    statement = new Statement(sql);
+  } catch {
+    return sql;
+  }
+  const { tokens, depths } = statement;
+  const word = (index: number): string => {
+    const token = tokens[index];
+    return token?.kind === 'word' ? token.text.toUpperCase() : '';
+  };
+  // Whether the clause starting at a token is followed, at its level, by a comma: its columns get a line each.
+  const hasSeveralItems = (from: number): boolean => {
+    for (let index = from + 1; index < tokens.length; index++) {
+      if (depths[index] !== depths[from]) continue;
+      if (tokens[index]?.text === ',') return true;
+      if (FORMAT_CLAUSES.has(word(index)) || word(index) === 'GROUP' || word(index) === 'ORDER') return false;
+    }
+    return false;
+  };
+  // The clause a token is in, by level of parentheses.
+  const clauses: string[] = [];
+  const multiline: boolean[] = [];
+  let isBetween = false;
+  let text = '';
+  for (let index = 0; index < tokens.length; index++) {
+    const token = tokens[index];
+    const previous = tokens[index - 1];
+    if (token === undefined) continue;
+    const depth = depths[index] ?? 0;
+    const current = word(index);
+    // A function call has no space before its parenthesis, unlike `IN (...)` or `FROM (...)`.
+    const next = tokens[index + 1];
+    const isCall = next?.text === '(' && next.start === token.end;
+    const startsJoin = JOIN_WORDS.has(current) && !JOIN_WORDS.has(word(index - 1)) && !isCall;
+    const isClause =
+      !isCall &&
+      (FORMAT_CLAUSES.has(current) ||
+        ((current === 'GROUP' || current === 'ORDER') && word(index + 1) === 'BY') ||
+        startsJoin);
+    const gap = previous === undefined ? '' : sql.slice(previous.end, token.start);
+    const clause = clauses[depth] ?? '';
+    // Only the top level of a statement, and of each subquery, is laid out.
+    const isSubquery = depth > 0 && clauses[depth] !== undefined;
+    const isLaidOut = depth === 0 || isSubquery;
+    const indent = '  '.repeat(depth);
+
+    if (/--|\/\*/.test(gap)) {
+      text += gap;
+    } else if (isLaidOut && isClause && previous !== undefined && previous.text !== '(') {
+      text += `\n${indent}`;
+    } else if (isLaidOut && CONDITION_CLAUSES.has(clause) && (current === 'AND' || current === 'OR') && !isBetween) {
+      text += `\n${indent}  `;
+    } else if (isLaidOut && multiline[depth] && clause === 'SELECT' && previous?.text === ',') {
+      text += `\n${indent}  `;
+    } else if (
+      isLaidOut &&
+      multiline[depth] &&
+      clause === 'SELECT' &&
+      (word(index - 1) === 'SELECT' || word(index - 1) === 'DISTINCT')
+    ) {
+      text += `\n${indent}  `;
+    } else if (gap !== '') {
+      text += ' ';
+    }
+
+    if (current === 'AND' && isBetween) isBetween = false;
+    if (current === 'BETWEEN') isBetween = true;
+    if (isClause && !startsJoin) {
+      clauses[depth] = current;
+      multiline[depth] = current === 'SELECT' && hasSeveralItems(index);
+      if (current === 'SELECT') clauses.length = depth + 1;
+    } else if (startsJoin) {
+      clauses[depth] = 'JOIN';
+    }
+    text += current !== '' && FORMAT_KEYWORDS.has(current) && !isCall ? current : token.text;
+    // What is inside new parentheses is not in the clause of the ones closed before.
+    if (token.text === '(') {
+      clauses.length = Math.min(clauses.length, depth + 1);
+      multiline.length = Math.min(multiline.length, depth + 1);
+    }
+  }
+  // The comments before the first word and after the last one are kept too.
+  const head = sql.slice(0, tokens[0]?.start ?? 0);
+  const tail = sql.slice(tokens.at(-1)?.end ?? sql.length);
+  return `${/--|\/\*/.test(head) ? head : ''}${text}${/--|\/\*/.test(tail) ? tail.trimEnd() : ''}`;
 }

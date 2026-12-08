@@ -17,10 +17,11 @@ import { isValidTraceId } from '@perses-dev/spec';
 
 import { ClickHouseError } from '../../model/click-house-client';
 import type { ClickHouseQueryContext } from '../../model/execute-query';
-import { prepareQuery, runStatement, truncationNotices } from '../../model/execute-query';
+import { getClickHouseClient, prepareQuery, runStatement, truncationNotices } from '../../model/execute-query';
 import { interpolateVariables } from '../../model/interpolation';
+import { telemetryOf } from '../../model/telemetry';
 import type { ClickHouseTraceQuerySpec } from './click-house-trace-query-types';
-import { DEFAULT_SEARCH_LIMIT, DEFAULT_TRACE_TABLE } from './click-house-trace-query-types';
+import { DEFAULT_SEARCH_LIMIT } from './click-house-trace-query-types';
 import { buildTrace } from './otlp';
 import { buildSearchResult, readMatchedTraces } from './search';
 import { buildMatchQuery, buildSummaryQuery, buildTraceQuery } from './trace-sql';
@@ -39,7 +40,9 @@ export const getTraceData: TraceQueryPlugin<ClickHouseTraceQuerySpec>['getTraceD
   }
 
   const { datasourceStore, variableState } = context;
-  const table = spec.table || DEFAULT_TRACE_TABLE;
+  const statementContext = { datasourceStore, variableState, comment: 'perses:traces' };
+  // The table of the query, or else the one of the traces of its datasource.
+  const table = spec.table || telemetryOf(await getClickHouseClient(spec.datasource, statementContext)).traces.table;
 
   // As for the other trace datasources, a trace ID asks for the trace and anything else is a search.
   const traceId = interpolateVariables(spec.query, variableState).trim();
@@ -51,7 +54,7 @@ export const getTraceData: TraceQueryPlugin<ClickHouseTraceQuerySpec>['getTraceD
     // The exporter stores trace IDs as 32 lower case hexadecimal digits.
     const normalizedTraceId = traceId.toLowerCase().padStart(TRACE_ID_LENGTH, '0');
     const statement = buildTraceQuery(table, normalizedTraceId);
-    const result = await runStatement(spec.datasource, statement, context, abortSignal);
+    const result = await runStatement(spec.datasource, statement, statementContext, abortSignal);
     if (result.rows.length === 0) {
       throw new Error(`Trace ${normalizedTraceId} was not found in ${table}.`);
     }
@@ -62,12 +65,15 @@ export const getTraceData: TraceQueryPlugin<ClickHouseTraceQuerySpec>['getTraceD
     };
   }
 
-  const queryContext: ClickHouseQueryContext = { datasourceStore, variableState, timeRange: context.absoluteTimeRange };
+  const queryContext: ClickHouseQueryContext = { ...statementContext, timeRange: context.absoluteTimeRange };
   const limit = spec.limit ?? DEFAULT_SEARCH_LIMIT;
   const matchStatement = buildMatchQuery(prepareQuery(spec.query, queryContext).sql, limit);
   let matched;
   try {
-    matched = readMatchedTraces(await runStatement(spec.datasource, matchStatement, context, abortSignal), limit);
+    matched = readMatchedTraces(
+      await runStatement(spec.datasource, matchStatement, statementContext, abortSignal),
+      limit,
+    );
   } catch (error) {
     if (error instanceof ClickHouseError && error.code === UNKNOWN_IDENTIFIER) {
       throw new Error(
@@ -84,7 +90,12 @@ export const getTraceData: TraceQueryPlugin<ClickHouseTraceQuerySpec>['getTraceD
   }
 
   // The traces are summarized from all their spans, not only from the ones matched by the search.
-  const summary = await runStatement(spec.datasource, buildSummaryQuery(table, traceIds), context, abortSignal);
+  const summary = await runStatement(
+    spec.datasource,
+    buildSummaryQuery(table, traceIds),
+    statementContext,
+    abortSignal,
+  );
   const notices: Notice[] = hasMoreResults
     ? [
         {

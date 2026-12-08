@@ -9,6 +9,7 @@ Every ClickHouse plugin runs a SQL statement. This page describes what the plugi
 - Table names without a database are read from the database of the [datasource](./model.md#clickhousedatasource), which is `default` unless the datasource names another one.
 - At most 100 000 rows are read. A panel warns when the result of its query was cut.
 - The error of a failed query is the one of ClickHouse.
+- A query carries a `log_comment` naming the feature that runs it, e.g. `perses:time-series`, `perses:logs` or `perses:schema`, so that `system.query_log` tells their cost. ClickHouse settings can be added to every query of a [datasource](./model.md#clickhousedatasource), e.g. `max_execution_time`.
 
 ## Finding the tables and the columns
 
@@ -18,7 +19,7 @@ The **Schema** tab of the ClickHouse explorer, in the Explore page of Perses, br
 - The columns of a table, with their type and whether they are part of its sorting or partition key. A column unfolds to list its most frequent values. A `Map` column, such as the attributes of the OpenTelemetry tables, lists its keys, and a key the values found for it.
 - The most recent rows of a table.
 
-The values and the rows are read from the time range of the explorer when the table has a `DateTime` column. Values are counted on the first 100 000 rows of the time range, so that browsing a large table stays fast: they are the usual values, not all of them.
+The values and the rows are read from the time range of the explorer when the table has a `DateTime` column. Values are counted on the first 100 000 rows of the time range, so that browsing a large table stays fast: they are the usual values, not all of them. When ClickStack counts the values of the columns of a table in a rollup table, such as `otel_logs_kv_rollup_15m`, they are read from it instead.
 
 The buttons above the columns open the other tabs of the explorer with a first query on the table, written by the query builder: a trace search, the rows as logs, a graph over time or a table.
 
@@ -26,13 +27,14 @@ Only the tables the ClickHouse user of the datasource may read are listed: they 
 
 The query editors suggest the same names while a query is typed. Ctrl+Space shows the suggestions at any point of a statement:
 
+- A **Format** button lays out a statement written as SQL as the builder writes it: a line per clause and per condition, its macros, variables and comments kept.
 - The SQL editors suggest the tables after `FROM` and `JOIN`, the keys of a `Map` column after `column['`, the macros and the variables of the dashboard after `$`, and otherwise the columns of the tables the statement reads, the SQL keywords and the usual functions.
 - The trace table suggests the tables of the datasource, the ones holding spans first. The series name format suggests `{{label}}` for the label columns of the query, and the min step the usual intervals and the variables of the dashboard.
 - The fields of the [query builder](#query-builder) suggest the tables, the columns, the keys and the values of the datasource.
 
 ## Query builder
 
-The editors of the time series, log, trace and profile queries write their statement either as **SQL** or with the **Builder**: a button above the query switches between them. The builder is optional. It writes plain SQL, displayed under it: switching to SQL keeps this statement, which can then be edited by hand.
+The editors of the time series, log, trace and profile queries write their statement either as **SQL** or with the **Builder**: a button above the query switches between them. A new query starts in the builder, on the OpenTelemetry table of the query when the datasource has one: the builder is optional. It writes plain SQL, displayed under it: switching to SQL keeps this statement, which can then be edited by hand.
 
 Switching back to the builder reads the SQL into the builder when the builder can write a query with the same table, conditions, values and groups. The query it writes may differ in its spaces, in the names and the order of its columns, and in the clauses it always writes: the sorting of the rows, and the limit of the logs. A message then offers to restore the SQL. When the builder can not write the query, for example a join, a subquery, conditions joined with `OR`, or a value computed from several functions, the editor stays on SQL and tells why: a new query can still be started in the builder.
 
@@ -55,7 +57,7 @@ A column is a column of the table, a key of one of its `Map` columns, as in `Spa
 - A sum, an average, a min, a max or a percentile suggests the numeric columns and the keys holding numbers. A key of a map of texts, like the attributes of OpenTelemetry, is converted to a number, as in `toFloat64OrNull(SpanAttributes['http.response.status_code'])`.
 - Group by suggests the texts with few values first, such as `ServiceName`, then the attributes of the rows, then the ones of their resource and scope. Times, and the measures of the metric tables, make no groups.
 
-The value of a filter is written as a string literal, whatever the type of its column: ClickHouse compares numbers and dates with string literals. A value that is a variable, such as `$service`, matches every selected value of the variable: with `=`, the filter is skipped when all the values are selected, with [`$__conditionalAll`](#time-range-and-interval). The `in` and `not in` operators take several values, separated by commas, `contains` looks for a text whatever its case, and `matches` takes a [regular expression](https://clickhouse.com/docs/sql-reference/functions/string-search-functions#match).
+The value of a filter is written as a string literal, whatever the type of its column: ClickHouse compares numbers and dates with string literals. A value that is a variable, such as `$service`, matches every selected value of the variable: with `=`, the filter is skipped when all the values are selected, with [`$__conditionalAll`](#time-range-and-interval). The `in` and `not in` operators take several values, separated by commas, `contains` looks for a text whatever its case, and `matches` and `not matches` take a [regular expression](https://clickhouse.com/docs/sql-reference/functions/string-search-functions#match).
 
 For example, the rate and the latency of the requests of the selected services, by HTTP method:
 
@@ -79,7 +81,27 @@ GROUP BY time, ServiceName, `http.method`
 ORDER BY time
 ```
 
-The builder covers the common queries. Write SQL for the other ones: the rate of a counter metric, histograms, joins, exemplars, or a trace read from its ID.
+**Show exemplars** makes the builder write the exemplar query of a time series query too: for each interval, the two rows with the highest value of its first value computed from a column, such as the slowest spans for the P95 of `Duration / 1e6`, at most 300, drawn on their series with a link to their trace. The table has to have the `TraceId` and `SpanId` columns of the OpenTelemetry traces. For the query above:
+
+```sql
+SELECT
+  Timestamp AS time,
+  ServiceName,
+  SpanAttributes['http.method'] AS `http.method`,
+  Duration / 1e6 AS value,
+  'p95_ms' AS __name__,
+  TraceId AS trace_id,
+  SpanId AS span_id
+FROM otel_traces
+WHERE $__timeFilter(Timestamp)
+  AND SpanKind = 'Server'
+  AND $__conditionalAll(ServiceName IN (${service:sqlstring}), $service)
+ORDER BY value DESC
+LIMIT 2 BY $__timeInterval(Timestamp)
+LIMIT 300
+```
+
+The builder covers the common queries. Write SQL for the other ones: the rate of a counter metric, histograms, joins, or a trace read from its ID.
 
 The state of the builder is saved with the query, in the [`builder`](./model.md#query-builder) field of its spec, so that a saved query opens in the builder again.
 

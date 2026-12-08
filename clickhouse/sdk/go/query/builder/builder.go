@@ -41,8 +41,9 @@ const (
 	// OperatorContains and OperatorNotContains look for a text, whatever its case.
 	OperatorContains    Operator = "contains"
 	OperatorNotContains Operator = "not contains"
-	// OperatorMatches takes a regular expression.
-	OperatorMatches Operator = "matches"
+	// OperatorMatches and OperatorNotMatches take a regular expression.
+	OperatorMatches    Operator = "matches"
+	OperatorNotMatches Operator = "not matches"
 )
 
 // Function adding up the rows of an interval.
@@ -97,4 +98,7 @@ type Spec struct {
 	Columns []string `json:"columns,omitempty" yaml:"columns,omitempty"`
 	// Limit is the maximum number of rows: of logs, or of the groups of a table.
 	Limit int `json:"limit,omitempty" yaml:"limit,omitempty"`
+	// Exemplars tells that the exemplar query of a time series query is written by the builder: the rows with the
+	// highest value of each interval, with their trace, e.g. the slowest spans for a percentile of their duration.
+	Exemplars bool `json:"exemplars,omitempty" yaml:"exemplars,omitempty"`
 }

@@ -83,6 +83,7 @@ export const getAnnotationData: AnnotationPlugin<ClickHouseSQLAnnotationSpec>['g
       datasourceStore: context.datasourceStore,
       variableState: context.variableState,
       timeRange: context.absoluteTimeRange,
+      comment: 'perses:annotation',
     },
     abortSignal,
   );

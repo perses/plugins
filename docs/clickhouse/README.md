@@ -13,6 +13,13 @@ See [Writing queries](./queries.md) for the macros, the variables and the column
 
 The ClickHouse datasource connects Perses to the HTTP interface of a ClickHouse server. It supports the [proxy](https://perses.dev/perses/docs/concepts/proxy/) feature of Perses, which is the recommended setup: the credentials of the ClickHouse user stay in a Perses Secret. Queries are sent as read-only, but only the grants of the ClickHouse user are a guarantee: connect with a read-only user.
 
+The datasource can also:
+
+- send ClickHouse settings with every query, e.g. `max_execution_time` to stop the queries running for too long;
+- tell where its logs and traces are, and which columns hold the time, the line, the service and the trace ID of a log, when they are not the tables of the OpenTelemetry Collector. The explorer reads the logs around a log, the logs of a trace and the trace of a log from them, and trace queries read their spans from its traces table by default.
+
+Every query carries a `log_comment` naming the feature that runs it, e.g. `perses:logs` or `perses:schema`: `system.query_log` tells the cost of each one.
+
 See also technical docs related to this plugin:
 
 - [Data model](./model.md#clickhousedatasource)
@@ -83,8 +90,14 @@ See also technical docs related to this plugin:
 The ClickHouse explorer runs ad hoc queries from the Explore page of Perses, in one tab per kind of result:
 
 - **Graph** and **Table**: time series queries, as a graph or as a table. The table shows the result as ClickHouse returns it: its columns in the order and with the names of the `SELECT`, and its rows in the order of the query. A click on the header of a column sorts the rows.
-- **Logs**: log queries, under the volume of their logs over time.
-- **Traces**: trace searches, and the trace opened from a search or from its ID.
+- **Logs**: log queries, under the volume of their logs over time. Beside the logs:
+  - **Fields** lists the values of their fields, the most frequent first. A value is kept or left out of the logs by adding a filter to the queries, and a field splits the volume of the logs.
+  - **Patterns** groups the lines of the logs by pattern, the parts that differ from one log to the next replaced by `<*>`. A pattern is kept or left out by adding a filter matching it to the queries.
+  - **Hide fields and patterns** gives the logs the whole width. The browser remembers it.
+  - Each log shows the logs written 30 s around it by its service, and the trace it was written in.
+
+  Filters are written by the [query builder](./queries.md#query-builder): they are added to the queries it can write.
+- **Traces**: trace searches, and the trace opened from a search or from its ID. A trace lists its logs. **Compare** tells what sets the slowest 10% of the spans of a search, or its spans in error, apart from its other spans: the values of their attributes that are more frequent among them, which can be added to the search as filters.
 - **Profiles**: profile queries, as a flame graph.
 - **Schema**: the databases, the tables, the columns and the values a datasource holds, to find what to query. See [Finding the tables and the columns](./queries.md#finding-the-tables-and-the-columns).
 

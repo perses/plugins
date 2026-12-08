@@ -11,8 +11,15 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { Box, Stack, Tab, Tabs } from '@mui/material';
-import { ErrorAlert, ErrorBoundary, LoadingOverlay, NoDataOverlay, useTimeZone } from '@perses-dev/components';
+import { Box, Button, Chip, Stack, Tab, Tabs, ToggleButton, ToggleButtonGroup } from '@mui/material';
+import {
+  ErrorAlert,
+  ErrorBoundary,
+  LoadingOverlay,
+  NoDataOverlay,
+  useSnackbar,
+  useTimeZone,
+} from '@perses-dev/components';
 import { Panel } from '@perses-dev/dashboards';
 import { useExplorerManagerContext } from '@perses-dev/explore';
 import {
@@ -25,19 +32,27 @@ import {
 import type { QueryDefinition, QueryPluginType } from '@perses-dev/spec';
 import { isValidTraceId } from '@perses-dev/spec';
 import isEqual from 'lodash/isEqual';
+import TextBoxSearchIcon from 'mdi-material-ui/TextBoxSearchOutline';
 import type { ReactElement } from 'react';
 import { useState } from 'react';
 import { useResizeObserver } from 'use-resize-observer';
 
 import { QueryViewContext } from '../components/query-view';
+import { telemetryOf } from '../model/telemetry';
+import { useSchemaSource } from '../model/use-schema';
 import type { ClickHouseLogQuerySpec } from '../queries/click-house-log-query/click-house-log-query-types';
 import { createVolumeQuery } from '../queries/click-house-log-query/volume-query';
 import type { ClickHouseProfileQuerySpec } from '../queries/click-house-profile-query/click-house-profile-query-types';
 import type { ClickHouseTraceQuerySpec } from '../queries/click-house-trace-query/click-house-trace-query-types';
 import type { ClickHouseExplorerQueryParams } from './links';
 import { linkToSpan, linkToTrace, TRACE_QUERY_KIND } from './links';
+import { traceLogsQuery } from './logs/log-actions';
+import { LogsResults } from './logs/LogsResults';
+import { withFilter, withSpec } from './query-filters';
 import { QueryResultTables } from './QueryResultTable';
 import { SchemaExplorer } from './schema/SchemaExplorer';
+import { attributeExpression } from './traces/compare-query';
+import { TraceComparison } from './traces/TraceComparison';
 
 type ExplorerTab = 'graph' | 'table' | 'logs' | 'traces' | 'profiles' | 'schema';
 
@@ -68,7 +83,6 @@ const PROFILE_QUERY_PLUGINS = ['ClickHouseProfileQuery'];
 
 const PANEL_OPTIONS = { hideHeader: true };
 const GRAPH_SPEC = { legend: { position: 'bottom', mode: 'list' } };
-const LOGS_TABLE_SPEC = {};
 const VOLUME_SPEC = {
   legend: { position: 'bottom', mode: 'list' },
   visual: { display: 'bar', stack: 'all' },
@@ -171,10 +185,13 @@ function TimeSeriesExplorer({ view }: { view: 'graph' | 'table' }): ReactElement
   );
 }
 
-/** getVolumeQueries returns the queries counting the logs of log queries over time, for the ones that have one. */
-export function getVolumeQueries(queries: QueryDefinition[]): QueryDefinition[] {
+/**
+ * getVolumeQueries returns the queries counting the logs of log queries over time, for the ones that have one, split
+ * by the values of an expression or else by level.
+ */
+export function getVolumeQueries(queries: QueryDefinition[], groupBy?: string): QueryDefinition[] {
   return queries
-    .map((query) => createVolumeQuery(query.spec.plugin.spec as Partial<ClickHouseLogQuerySpec>))
+    .map((query) => createVolumeQuery(query.spec.plugin.spec as Partial<ClickHouseLogQuerySpec>, groupBy))
     .filter((query) => query !== null);
 }
 
@@ -182,7 +199,7 @@ function LogsExplorer(): ReactElement {
   const { data, setData } = useExplorerManagerContext<ClickHouseExplorerQueryParams>();
   const queries = data.logQueries ?? NO_QUERIES;
   const { drafts, setDrafts, run } = useQueryDrafts(queries, (next) => setData({ ...data, logQueries: next }));
-  const volumeQueries = getVolumeQueries(queries);
+  const volumeQueries = getVolumeQueries(queries, data.logVolumeBy);
   // The table of the logs has nothing to list before a query is written.
   const hasQuery = queries.some((query) =>
     (query.spec.plugin.spec as Partial<ClickHouseLogQuerySpec> | undefined)?.query?.trim(),
@@ -197,6 +214,14 @@ function LogsExplorer(): ReactElement {
         onChange={setDrafts}
         onQueryRun={run}
       />
+      {data.logVolumeBy ? (
+        <Chip
+          size="small"
+          label={`Volume split by ${data.logVolumeBy}`}
+          onDelete={() => setData({ ...data, logVolumeBy: undefined })}
+          sx={{ alignSelf: 'flex-start' }}
+        />
+      ) : null}
       {volumeQueries.length > 0 ? (
         <Box height={VOLUME_PANEL_HEIGHT}>
           <DataQueriesProvider definitions={volumeQueries} options={{ mode: 'range' }}>
@@ -214,19 +239,7 @@ function LogsExplorer(): ReactElement {
           </DataQueriesProvider>
         </Box>
       ) : null}
-      {hasQuery ? (
-        <Box height={PANEL_HEIGHT}>
-          <DataQueriesProvider definitions={queries}>
-            <Panel
-              panelOptions={PANEL_OPTIONS}
-              definition={{
-                kind: 'Panel',
-                spec: { queries, display: { name: '' }, plugin: { kind: 'LogsTable', spec: LOGS_TABLE_SPEC } },
-              }}
-            />
-          </DataQueriesProvider>
-        </Box>
-      ) : null}
+      {hasQuery ? <LogsResults queries={queries} height={PANEL_HEIGHT} /> : null}
     </Stack>
   );
 }
@@ -310,9 +323,31 @@ function TracesExplorer(): ReactElement {
     // The selected span belongs to the trace that was displayed.
     setData({ ...data, traceQueries: next, spanId: undefined }),
   );
-  const firstQuery = (queries[0]?.spec.plugin.spec as Partial<ClickHouseTraceQuerySpec> | undefined)?.query;
+  const firstSpec = (queries[0]?.spec.plugin.spec ?? {}) as Partial<ClickHouseTraceQuerySpec>;
+  const firstQuery = firstSpec.query?.trim() ?? '';
   // As for the trace query: a trace ID displays the trace, anything else is a search.
-  const isSingleTrace = isValidTraceId(firstQuery?.trim() ?? '');
+  const isSingleTrace = isValidTraceId(firstQuery);
+  const [view, setView] = useState<'traces' | 'compare'>('traces');
+  const isComparing = view === 'compare' && !isSingleTrace && firstQuery !== '';
+  const telemetry = telemetryOf(useSchemaSource(firstSpec.datasource).client);
+  const { warningSnackbar } = useSnackbar();
+
+  // Keeps the spans of a value an attribute, by adding a filter to the search.
+  const handleFilter = (attribute: string, value: string): void => {
+    const first = queries[0];
+    const filtered =
+      first &&
+      withFilter(
+        'traces',
+        { ...firstSpec, query: firstQuery },
+        { column: attributeExpression(attribute), operator: '=', value },
+      );
+    if (!first || !filtered) {
+      warningSnackbar('This filter can not be added to the search: the builder can not write it. Add it in SQL.');
+      return;
+    }
+    setData({ ...data, traceQueries: [withSpec(first, filtered), ...queries.slice(1)], spanId: undefined });
+  };
 
   return (
     <Stack gap={2}>
@@ -323,16 +358,51 @@ function TracesExplorer(): ReactElement {
         onChange={setDrafts}
         onQueryRun={run}
       />
+      {isSingleTrace ? (
+        <Button
+          size="small"
+          variant="outlined"
+          startIcon={<TextBoxSearchIcon />}
+          sx={{ alignSelf: 'flex-start' }}
+          onClick={() =>
+            setData({
+              ...data,
+              tab: 'logs',
+              logQueries: [traceLogsQuery(firstQuery.toLowerCase(), telemetry, firstSpec.datasource)],
+            })
+          }
+        >
+          Logs of this trace
+        </Button>
+      ) : null}
+      {!isSingleTrace && firstQuery !== '' ? (
+        <ToggleButtonGroup
+          exclusive
+          size="small"
+          color="primary"
+          aria-label="Results of the search"
+          value={view}
+          onChange={(_event, next: 'traces' | 'compare' | null) => next && setView(next)}
+          sx={{ alignSelf: 'flex-start' }}
+        >
+          <ToggleButton value="traces">Traces</ToggleButton>
+          <ToggleButton value="compare">Compare</ToggleButton>
+        </ToggleButtonGroup>
+      ) : null}
       <ErrorBoundary FallbackComponent={ErrorAlert} resetKeys={[queries]}>
-        <DataQueriesProvider definitions={queries}>
-          <Box height={PANEL_HEIGHT}>
-            {isSingleTrace ? (
-              <TracePanel queries={queries} spanId={data.spanId} />
-            ) : (
-              <TraceSearchResults queries={queries} />
-            )}
-          </Box>
-        </DataQueriesProvider>
+        {isComparing ? (
+          <TraceComparison spec={firstSpec} height={PANEL_HEIGHT} onFilter={handleFilter} />
+        ) : (
+          <DataQueriesProvider definitions={queries}>
+            <Box height={PANEL_HEIGHT}>
+              {isSingleTrace ? (
+                <TracePanel queries={queries} spanId={data.spanId} />
+              ) : (
+                <TraceSearchResults queries={queries} />
+              )}
+            </Box>
+          </DataQueriesProvider>
+        )}
       </ErrorBoundary>
     </Stack>
   );

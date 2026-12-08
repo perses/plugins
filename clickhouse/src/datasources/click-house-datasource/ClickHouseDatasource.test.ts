@@ -48,6 +48,20 @@ describe('ClickHouseDatasource.createClient', () => {
     expect(new URL(String(mockFetch.mock.calls[0]?.[0])).searchParams.get('database')).toBe('default');
   });
 
+  it('sends the settings of the datasource, and tells where its logs and traces are', async () => {
+    const mockFetch = vi.fn<typeof fetch>(async () => new Response('["a"]\n["UInt8"]\n[1]\n', { status: 200 }));
+    const client = ClickHouseDatasource.createClient(
+      { settings: { max_execution_time: 30 }, logs: { table: 'app.logs' }, traces: { table: 'app.spans' } },
+      { proxyUrl: '/proxy/globaldatasources/ch', fetch: mockFetch },
+    );
+
+    await client.query({ query: 'SELECT 1 AS a' });
+
+    expect(new URL(String(mockFetch.mock.calls[0]?.[0])).searchParams.get('max_execution_time')).toBe('30');
+    expect(client.telemetry.logs).toMatchObject({ table: 'app.logs', bodyColumn: 'Body' });
+    expect(client.telemetry.traces.table).toBe('app.spans');
+  });
+
   it('fails without a URL', () => {
     expect(() => ClickHouseDatasource.createClient({}, {})).toThrow(/No URL specified/);
   });

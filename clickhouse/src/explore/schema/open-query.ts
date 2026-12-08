@@ -16,7 +16,6 @@ import type { QueryDefinition, QueryPluginType } from '@perses-dev/spec';
 import type { ClickHouseDatasourceSelectValue } from '../../model/click-house-selectors';
 import type { ColumnInfo } from '../../model/schema';
 import { detectSignal, detectTimeColumn } from '../../model/schema';
-import { DEFAULT_TRACE_TABLE } from '../../queries/click-house-trace-query/click-house-trace-query-types';
 import { buildQuery } from '../../query-builder/build-query';
 import { createBuilder } from '../../query-builder/presets';
 import type { QueryBuilderKind } from '../../query-builder/query-builder-types';
@@ -94,8 +93,8 @@ export function openTableQuery(
           ...(datasource !== undefined && { datasource }),
           query: buildQuery(builderKind, builder),
           builder,
-          // The traces found are read from the table they are searched in.
-          ...(tab === 'traces' && table !== DEFAULT_TRACE_TABLE && { table }),
+          // The traces found are read from the table they are searched in, whatever the one of the datasource.
+          ...(tab === 'traces' && { table }),
         },
       },
     },

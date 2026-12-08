@@ -16,7 +16,7 @@ import { useEvent } from '@perses-dev/plugin-system';
 import type { QueryClient } from '@tanstack/react-query';
 import { useQueryClient } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import type { QueryHelpKind } from '../components/query-help';
 import { QueryHelp } from '../components/QueryHelp';
@@ -27,7 +27,7 @@ import { detectSignal, guessSignal, parseTableName, tableQueryName } from '../mo
 import type { SchemaSource } from '../model/use-schema';
 import { columnsQueryOptions, tablesQueryOptions, useSchemaSource } from '../model/use-schema';
 import { buildQuery } from './build-query';
-import { isSameStatement, parseQuery } from './parse-query';
+import { formatSql, isSameStatement, parseQuery } from './parse-query';
 import { createBuilder, KIND_SIGNALS } from './presets';
 import type { ClickHouseQueryBuilderSpec, QueryBuilderKind } from './query-builder-types';
 import { QueryBuilder } from './QueryBuilder';
@@ -95,6 +95,11 @@ async function findBuilder(
   return tryCandidate(0);
 }
 
+// A builder that has nothing selected yet: the one a new query starts with.
+function isEmptyBuilder(builder: ClickHouseQueryBuilderSpec): boolean {
+  return builder.table === '' && Object.keys(builder).every((key) => key === 'table' || key === 'format');
+}
+
 /**
  * QueryField edits the statement of a query, either as SQL or with the query builder: a button switches between
  * them. The builder is optional: the statement it writes is the SQL of the query. Going back to the builder reads the
@@ -118,8 +123,33 @@ export function QueryField(props: QueryFieldProps): ReactElement {
   // The table is looked for in the datasource first: the builder only starts if the query is still to write.
   const applyBuilder = useEvent((found: ClickHouseQueryBuilderSpec): void => {
     setIsStarting(false);
-    if (builder === undefined && query.trim() === '') onChange(buildQuery(kind, found), found);
+    if ((builder === undefined || isEmptyBuilder(builder)) && query.trim() === '') {
+      onChange(buildQuery(kind, found), found);
+    }
   });
+
+  // A new query starts in the builder, without a table: once the datasource is loaded, the builder reads the
+  // OpenTelemetry table of the query, with the settings of the editor, as when the builder is selected.
+  const hasStarted = useRef(false);
+  const startNewBuilder = useEvent((client: SchemaSource['client']): void => {
+    if (hasStarted.current || isReadonly || builder === undefined || !isEmptyBuilder(builder) || query.trim() !== '') {
+      return;
+    }
+    const initial: ClickHouseQueryBuilderSpec = { ...initialBuilder, ...builder };
+    if (KIND_SIGNALS[kind] === undefined) {
+      hasStarted.current = true;
+      // Time series are read from any table: only the settings of the editor apply.
+      if (Object.keys(initialBuilder ?? {}).some((key) => !(key in builder))) onChange(query, initial);
+      return;
+    }
+    if (client === undefined) return;
+    hasStarted.current = true;
+    setIsStarting(true);
+    findBuilder(queryClient, source, kind, initial)
+      .catch(() => initial)
+      .then(applyBuilder);
+  });
+  useEffect(() => startNewBuilder(source.client), [source.client, startNewBuilder]);
 
   const startBuilder = (): void => {
     const initial: ClickHouseQueryBuilderSpec = { table: '', ...initialBuilder };
@@ -171,7 +201,17 @@ export function QueryField(props: QueryFieldProps): ReactElement {
   return (
     <Stack spacing={1}>
       <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1}>
-        <InputLabel sx={{ fontWeight: 500, color: 'text.primary' }}>{label}</InputLabel>
+        <InputLabel sx={{ fontWeight: 500, color: 'text.primary', flex: 1 }}>{label}</InputLabel>
+        {/* The builder lays out the statement it writes itself. */}
+        {builder === undefined && !isReadonly && query.trim() !== '' ? (
+          <Button
+            size="small"
+            onClick={() => onChange(formatSql(query), undefined)}
+            sx={{ textTransform: 'none', py: 0.25 }}
+          >
+            Format
+          </Button>
+        ) : null}
         <ToggleButtonGroup
           exclusive
           size="small"

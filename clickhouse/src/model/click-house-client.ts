@@ -14,6 +14,7 @@
 import type { FetchFn, RequestHeaders } from '@perses-dev/client';
 
 import type { ClickHouseColumn } from './click-house-types';
+import type { ClickHouseTelemetry } from './telemetry';
 import { buildUrl } from './url';
 
 /**
@@ -44,6 +45,11 @@ export interface ClickHouseQueryParams {
   query: string;
   /** Database the unqualified table names are read from. Defaults to the one of the datasource. */
   database?: string;
+  /**
+   * What runs the query, e.g. `perses:logs`. It is the `log_comment` of the query, which `system.query_log` records:
+   * the cost of the queries can be told by feature.
+   */
+  comment?: string;
   signal?: AbortSignal;
 }
 
@@ -74,12 +80,19 @@ export interface ClickHouseClientOptions {
   method?: 'GET' | 'POST';
   /** Asks ClickHouse for CORS headers. Needed when the browser calls it directly, without the Perses proxy. */
   cors?: boolean;
+  /**
+   * Settings sent with every query, e.g. `max_execution_time`. They can not replace the ones the client relies on,
+   * such as `readonly` or the row limit.
+   */
+  settings?: Record<string, string | number | boolean>;
 }
 
 export interface ClickHouseClient {
   query: (params: ClickHouseQueryParams, headers?: RequestHeaders) => Promise<ClickHouseQueryResponse>;
   /** Reports whether ClickHouse answers. It never throws. */
   healthCheck: () => Promise<boolean>;
+  /** Where the telemetry of the datasource is: its logs and traces tables, and the role of their columns. */
+  telemetry?: ClickHouseTelemetry;
 }
 
 /** Error returned by ClickHouse, with its error code when the message carries one. */
@@ -101,6 +114,9 @@ const WAIT_END_OF_QUERY = 'wait_end_of_query';
 
 // Settings sent along with a query. A user restricted with `readonly = 1` can not change any, and a settings profile
 // can forbid some: the client then stops sending the ones ClickHouse rejects.
+const COMMENT = 'log_comment';
+const SETTING_NAME = /^[A-Za-z_]\w*$/;
+
 const QUERY_SETTINGS: readonly Setting[] = [
   ['date_time_output_format', 'iso'],
   ['output_format_json_quote_64bit_integers', '1'],
@@ -259,17 +275,23 @@ export function createClickHouseClient(options: ClickHouseClientOptions): ClickH
     ...QUERY_SETTINGS,
     ...(cors ? ([['add_http_cors_header', '1']] as const) : []),
   ];
+  // The settings of the datasource come after the ones of the client, which they can not replace.
+  const reserved = new Set([GUARD, COMMENT, 'add_http_cors_header', ...settings.map(([name]) => name)]);
+  for (const [name, value] of Object.entries(options.settings ?? {})) {
+    if (SETTING_NAME.test(name) && !reserved.has(name)) settings.push([name, String(value)]);
+  }
   // What ClickHouse taught about the user sending the queries: the one of their headers.
   function stateOf(headers: RequestHeaders | undefined): SettingsState {
     return getSettingsState(`${method} ${datasourceUrl} ${JSON.stringify(headers ?? {})}`);
   }
 
   // The settings to send with a query, given what ClickHouse refused so far.
-  function allowedSettings(state: SettingsState): Setting[] {
+  function allowedSettings(state: SettingsState, params: ClickHouseQueryParams): Setting[] {
     const level = readOnlyLevel(state);
     // A user that can not change any setting (`readonly = 1`).
     if (level === 1) return [];
-    return settings.filter(([name]) => !state.rejected.has(name) && !(name === GUARD && level >= 1));
+    const all: Setting[] = params.comment ? [...settings, [COMMENT, params.comment]] : settings;
+    return all.filter(([name]) => !state.rejected.has(name) && !(name === GUARD && level >= 1));
   }
 
   async function send(
@@ -354,7 +376,7 @@ export function createClickHouseClient(options: ClickHouseClientOptions): ClickH
     headers: RequestHeaders | undefined,
   ): Promise<Response> {
     const state = stateOf(headers);
-    const sent = allowedSettings(state);
+    const sent = allowedSettings(state, params);
     try {
       return await send(params, headers, sent);
     } catch (error) {
@@ -362,7 +384,7 @@ export function createClickHouseClient(options: ClickHouseClientOptions): ClickH
       const message = errorText(error);
       if (await dropRefusedSetting(state, message, sent, headers)) {
         // Each attempt must send fewer settings, or the query would be refused forever.
-        if (allowedSettings(state).length < sent.length) return sendWithAllowedSettings(params, headers);
+        if (allowedSettings(state, params).length < sent.length) return sendWithAllowedSettings(params, headers);
       }
       throw toClickHouseError(message, error);
     }

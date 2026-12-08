@@ -55,7 +55,12 @@ export const getProfileData: ProfileQueryPlugin<ClickHouseProfileQuerySpec>['get
   const now = Date.now();
   const timeRange = context.absoluteTimeRange ?? { start: new Date(now - DEFAULT_RANGE_MS), end: new Date(now) };
   // Profile queries are not given the dashboard variables: only the macros are replaced.
-  const queryContext = { datasourceStore: context.datasourceStore, variableState: {}, timeRange };
+  const queryContext = {
+    datasourceStore: context.datasourceStore,
+    variableState: {},
+    timeRange,
+    comment: 'perses:profiles',
+  };
   const { sql } = prepareQuery(spec.query, queryContext);
   const stepSeconds = getIntervalMs(timeRange, undefined) / 1000;
   const flameStatement = buildFlameQuery(sql);

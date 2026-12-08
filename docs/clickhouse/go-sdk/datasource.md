@@ -47,6 +47,36 @@ datasource.Database("otel")
 
 Define the database the table names without a database are read from. By default, it is the database named `default`.
 
+#### Setting
+
+```golang
+import "github.com/perses/plugins/clickhouse/sdk/go/datasource"
+
+datasource.Setting("max_execution_time", 30)
+```
+
+Add a ClickHouse setting sent with every query. The value is a string, a number or a boolean. Settings can not replace the ones the plugin relies on, such as `readonly`.
+
+#### Logs table
+
+```golang
+import "github.com/perses/plugins/clickhouse/sdk/go/datasource"
+
+datasource.LogsTable(datasource.Logs{Table: "app.logs", BodyColumn: "message"})
+```
+
+Tell where the logs are, and the role of their columns: `Table`, `TimeColumn`, `BodyColumn`, `ServiceColumn` and `TraceIDColumn`. An empty setting is the one of the logs table of the ClickHouse exporter of the OpenTelemetry Collector.
+
+#### Traces table
+
+```golang
+import "github.com/perses/plugins/clickhouse/sdk/go/datasource"
+
+datasource.TracesTable("app.spans")
+```
+
+Set the table of the spans, in the schema of the ClickHouse exporter of the OpenTelemetry Collector. It defaults to `otel_traces`.
+
 ## Example
 
 ```golang

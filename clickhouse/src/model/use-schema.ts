@@ -14,13 +14,23 @@
 import { useDatasourceClient, useDatasourceSelectValueToSelector, useTimeRange } from '@perses-dev/plugin-system';
 import type { DatasourceSelector } from '@perses-dev/spec';
 import type { UseQueryOptions, UseQueryResult } from '@tanstack/react-query';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import type { ClickHouseClient, ClickHouseQueryResponse } from './click-house-client';
 import type { ClickHouseDatasourceSelectValue } from './click-house-selectors';
 import { CLICKHOUSE_DATASOURCE_KIND, DEFAULT_CLICKHOUSE } from './click-house-selectors';
 import type { ColumnInfo, MapKey, TableInfo, TableRef, TimeScope, ValueCount } from './schema';
-import { isMapType, listColumns, listMapKeys, listTables, listValues, sampleQuery } from './schema';
+import {
+  isMapType,
+  listColumns,
+  listMapKeys,
+  listRollupValues,
+  listTables,
+  listValues,
+  rollupTableOf,
+  sampleQuery,
+  SCHEMA_COMMENT,
+} from './schema';
 
 // The schema of a database rarely changes while a query is written.
 const SCHEMA_STALE_TIME = 5 * 60 * 1000;
@@ -176,6 +186,7 @@ export function useValues(
   conditions: string[] = [],
 ): UseQueryResult<ValueCount[], Error> {
   const { client, selector } = source;
+  const queryClient = useQueryClient();
   return useQuery({
     queryKey: [
       KEY,
@@ -187,10 +198,20 @@ export function useValues(
       timeScopeKey(time),
       conditions,
     ],
-    queryFn: ({ signal }) =>
-      withConditions(conditions, signal, (applied) =>
+    queryFn: async ({ signal }) => {
+      // The values counted in advance by ClickStack are read first: they are not filtered by the other fields.
+      if (conditions.length === 0) {
+        const tables = await queryClient.fetchQuery(tablesQueryOptions(source)).catch(() => []);
+        const rollup = rollupTableOf(tables, loaded(table));
+        const counted = rollup
+          ? await listRollupValues(loaded(client), rollup, loaded(expression), time, signal).catch(() => [])
+          : [];
+        if (counted.length > 0) return counted;
+      }
+      return withConditions(conditions, signal, (applied) =>
         listValues(loaded(client), loaded(table), loaded(expression), time, signal, applied),
-      ),
+      );
+    },
     enabled: enabled && client !== undefined && table !== undefined && Boolean(expression),
     staleTime: VALUES_STALE_TIME,
     retry: false,
@@ -207,7 +228,8 @@ export function useSampleRows(
   const { client, selector } = source;
   return useQuery({
     queryKey: [KEY, 'sample', selector, table?.database ?? null, table?.name ?? null, limit, timeScopeKey(time)],
-    queryFn: ({ signal }) => loaded(client).query({ query: sampleQuery(loaded(table), limit, time), signal }),
+    queryFn: ({ signal }) =>
+      loaded(client).query({ query: sampleQuery(loaded(table), limit, time), signal, comment: SCHEMA_COMMENT }),
     enabled: client !== undefined && table !== undefined,
     staleTime: VALUES_STALE_TIME,
     retry: false,

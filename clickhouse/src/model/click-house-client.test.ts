@@ -98,6 +98,42 @@ describe('createClickHouseClient', () => {
     expect(calledUrl(fetchMock).searchParams.has('query')).toBe(false);
   });
 
+  it('sends the settings of the datasource, without replacing its own, and the comment of the query', async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => result([['a'], ['UInt8']]));
+    const client = createClickHouseClient({
+      datasourceUrl: datasourceUrl(),
+      fetch: fetchMock,
+      settings: { max_execution_time: 30, use_query_cache: true, readonly: 0, max_result_rows: 5, 'bad name': 1 },
+    });
+
+    await client.query({ query: 'SELECT 1 AS a', comment: 'perses:logs' });
+
+    const params = Object.fromEntries(calledUrl(fetchMock).searchParams);
+    expect(params).toMatchObject({
+      max_execution_time: '30',
+      use_query_cache: 'true',
+      log_comment: 'perses:logs',
+      readonly: '2',
+      max_result_rows: String(MAX_ROWS + 1),
+    });
+    expect(params).not.toHaveProperty('bad name');
+  });
+
+  it('stops sending the comment of the queries when ClickHouse refuses it', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        failure('Code: 452. DB::Exception: Setting log_comment should not be changed. (SETTING_CONSTRAINT_VIOLATION)'),
+      )
+      .mockResolvedValue(result([['a'], ['UInt8']]));
+    const client = createClickHouseClient({ datasourceUrl: datasourceUrl(), fetch: fetchMock });
+
+    await client.query({ query: 'SELECT 1 AS a', comment: 'perses:logs' });
+
+    expect(calledUrl(fetchMock, 0).searchParams.get('log_comment')).toBe('perses:logs');
+    expect(calledUrl(fetchMock, 1).searchParams.has('log_comment')).toBe(false);
+  });
+
   it('sends queries in the URL with GET, which ClickHouse runs read-only', async () => {
     const fetchMock = vi.fn<typeof fetch>(async () => result([['a'], ['UInt8']]));
     const client = createClickHouseClient({ datasourceUrl: datasourceUrl(), method: 'GET', fetch: fetchMock });

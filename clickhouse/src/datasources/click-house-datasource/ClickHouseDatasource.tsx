@@ -15,6 +15,7 @@ import type { DatasourcePlugin } from '@perses-dev/plugin-system';
 import type { BuiltinVariableDefinition } from '@perses-dev/spec';
 
 import { createClickHouseClient } from '../../model/click-house-client';
+import { resolveTelemetry } from '../../model/telemetry';
 import { getQueryMethod, HEALTH_CHECK_PATH } from './allowed-endpoints';
 import type { ClickHouseDatasourceSpec, ClickHouseDatasourceClient } from './click-house-datasource-types';
 import { ClickHouseDatasourceEditor } from './ClickHouseDatasourceEditor';
@@ -26,7 +27,7 @@ const createClient: DatasourcePlugin<ClickHouseDatasourceSpec, ClickHouseDatasou
   spec,
   options,
 ) => {
-  const { directUrl, proxy, database } = spec;
+  const { directUrl, proxy, database, settings } = spec;
   const { proxyUrl, fetch: customFetch } = options;
 
   const datasourceUrl = directUrl ?? proxyUrl;
@@ -44,6 +45,7 @@ const createClient: DatasourcePlugin<ClickHouseDatasourceSpec, ClickHouseDatasou
     fetch: customFetch,
     method: directUrl === undefined ? getQueryMethod(proxy?.spec.allowedEndpoints) : 'POST',
     cors: directUrl !== undefined,
+    settings,
   });
 
   return {
@@ -51,6 +53,7 @@ const createClient: DatasourcePlugin<ClickHouseDatasourceSpec, ClickHouseDatasou
       datasourceUrl,
       database: queryDatabase,
     },
+    telemetry: resolveTelemetry(spec),
     ...client,
   };
 };

@@ -17,6 +17,7 @@ import type { ReactElement } from 'react';
 
 import { ClickHouseDatasourceSelect, DraftTextField } from '../../components';
 import { isTableName } from '../../model/sql';
+import { telemetryOf } from '../../model/telemetry';
 import { useSchemaSource, useTables } from '../../model/use-schema';
 import { withQuery } from '../../query-builder/build-query';
 import { tableOptions } from '../../query-builder/builder-schema';
@@ -24,7 +25,7 @@ import type { ClickHouseQueryBuilderSpec } from '../../query-builder/query-build
 import { QueryField } from '../../query-builder/QueryField';
 import { SuggestInput } from '../../query-builder/SuggestInput';
 import type { ClickHouseTraceQuerySpec } from './click-house-trace-query-types';
-import { DEFAULT_SEARCH_LIMIT, DEFAULT_TRACE_TABLE } from './click-house-trace-query-types';
+import { DEFAULT_SEARCH_LIMIT } from './click-house-trace-query-types';
 
 type ClickHouseTraceQueryEditorProps = OptionsEditorProps<ClickHouseTraceQuerySpec>;
 
@@ -36,7 +37,10 @@ export function ClickHouseTraceQueryEditor(props: ClickHouseTraceQueryEditorProp
   const isTableValid = value.table === undefined || isTableName(value.table);
   const isTraceId = value.builder === undefined && SINGLE_WORD.test(value.query?.trim() ?? '');
   // The tables of the datasource are suggested, the ones of spans first.
-  const tables = useTables(useSchemaSource(value.datasource));
+  const source = useSchemaSource(value.datasource);
+  const tables = useTables(source);
+  // The traces table of the datasource is the one of the queries that do not name another one.
+  const defaultTable = telemetryOf(source.client).traces.table;
 
   const handleLimitChange = (text: string): void => {
     const limit = Number(text);
@@ -47,7 +51,7 @@ export function ClickHouseTraceQueryEditor(props: ClickHouseTraceQueryEditorProp
     const next = withQuery(value, query, builder);
     // The traces found are read from the table they are searched in: the one of the builder.
     if (builder !== undefined && isTableName(builder.table)) {
-      if (builder.table === DEFAULT_TRACE_TABLE) {
+      if (builder.table === defaultTable) {
         // The default table is not written in the spec.
         delete next.table;
       } else {
@@ -84,7 +88,7 @@ export function ClickHouseTraceQueryEditor(props: ClickHouseTraceQueryEditorProp
             options={tableOptions(tables.data ?? [], 'traces')}
             isLoading={tables.isFetching}
             onChange={(table) => onChange({ ...value, table: table.trim() || undefined })}
-            placeholder={DEFAULT_TRACE_TABLE}
+            placeholder={defaultTable}
             error={!isTableValid}
             helperText={
               isTableValid

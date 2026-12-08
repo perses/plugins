@@ -22,6 +22,24 @@ spec:
   # The database the table names without a database are read from.
   # By default, it is the database named `default`.
   database: <string> # Optional
+
+  # ClickHouse settings sent with every query, e.g. `max_execution_time: 30`.
+  # They can not replace the settings the plugin relies on, such as `readonly`.
+  settings: # Optional
+    <string>: <string | number | boolean>
+
+  # Where the logs are, and the role of their columns. Each setting defaults to the logs table of the
+  # ClickHouse exporter of the OpenTelemetry Collector.
+  logs: # Optional
+    table: <string> # Optional, defaults to "otel_logs"
+    timeColumn: <string> # Optional, defaults to "Timestamp"
+    bodyColumn: <string> # Optional, defaults to "Body"
+    serviceColumn: <string> # Optional, defaults to "ServiceName"
+    traceIdColumn: <string> # Optional, defaults to "TraceId"
+
+  # Where the traces are: a table in the schema of the ClickHouse exporter of the OpenTelemetry Collector.
+  traces: # Optional
+    table: <string> # Optional, defaults to "otel_traces"
 ```
 
 Queries are sent with `POST` on the root path of the HTTP interface, and the connection test calls `GET /ping`: these are the two endpoints a proxy has to allow. A proxy that only allows `GET` on the root path still works: queries are then sent in the URL, which limits their size. Until it allows `GET ^/ping$` too, the connection test of such a datasource fails, and its editor says so.
@@ -479,7 +497,7 @@ timeColumn: <string> # Optional
 filters: # Optional
   - # The column, or an expression such as `SpanAttributes['http.method']`.
     column: <string>
-    operator: <enum = "=" | "!=" | "<" | "<=" | ">" | ">=" | "in" | "not in" | "contains" | "not contains" | "matches">
+    operator: <enum = "=" | "!=" | "<" | "<=" | ">" | ">=" | "in" | "not in" | "contains" | "not contains" | "matches" | "not matches">
     # The value, written as a string literal. A variable, such as `$service`, matches each of its selected values: with `=`, the filter is skipped when all are selected.
     value: <string>
 
@@ -505,6 +523,10 @@ columns: # Optional
 
 # The maximum number of rows: of logs, or of the groups of a table.
 limit: <int> # Optional
+
+# Time series queries: the exemplar query is written by the builder. The exemplars are the rows with the highest
+# value of each interval, with their trace, e.g. the slowest spans for a percentile of their duration.
+exemplars: <boolean> # Optional
 ```
 
 ### ClickStack Datasource selector

@@ -53,3 +53,23 @@ func TestClickHouseSpecMarshalsDirectURLOnly(t *testing.T) {
 		t.Fatalf("got %s, want %s", got, want)
 	}
 }
+
+func TestClickHouseSpecMarshalsSettingsAndTelemetry(t *testing.T) {
+	builder, err := datasource.New("clickhouse", ClickHouse(
+		DirectURL("http://localhost:8123"),
+		Setting("max_execution_time", 30),
+		LogsTable(Logs{Table: "app.logs", BodyColumn: "message"}),
+		TracesTable("app.spans"),
+	))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := json.Marshal(builder.Spec.Plugin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"kind":"ClickHouseDatasource","spec":{"directUrl":"http://localhost:8123","settings":{"max_execution_time":30},"logs":{"table":"app.logs","bodyColumn":"message"},"traces":{"table":"app.spans"}}}`
+	if string(got) != want {
+		t.Fatalf("got %s, want %s", got, want)
+	}
+}

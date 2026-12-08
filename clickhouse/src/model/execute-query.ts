@@ -71,6 +71,8 @@ export interface ClickHouseQueryContext {
   suggestedStepMs?: number;
   /** Lower bound of the interval of the query, in milliseconds. */
   minStepMs?: number;
+  /** What runs the query, recorded in `system.query_log` as its `log_comment`, e.g. `perses:logs`. */
+  comment?: string;
 }
 
 export interface ExecutedQuery extends ClickHouseQueryResponse {
@@ -142,11 +144,11 @@ export function getClickHouseClient(
 export async function runStatement(
   datasource: ClickHouseDatasourceSelectValue | undefined,
   sql: string,
-  context: Pick<ClickHouseQueryContext, 'datasourceStore' | 'variableState'>,
+  context: Pick<ClickHouseQueryContext, 'datasourceStore' | 'variableState' | 'comment'>,
   signal?: AbortSignal,
 ): Promise<ClickHouseQueryResponse> {
   const client = await getClickHouseClient(datasource, context);
-  return client.query({ query: sql, signal });
+  return client.query({ query: sql, signal, comment: context.comment });
 }
 
 /** executeQuery prepares a query, as written by the user, and runs it on its datasource. */

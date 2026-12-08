@@ -18,13 +18,17 @@ import type { ReactElement } from 'react';
 import type { QueryView } from '../components/query-view';
 import { QueryViewContext } from '../components/query-view';
 import type * as UseSchemaModule from '../model/use-schema';
+import { buildQuery } from '../query-builder/build-query';
+import type { ClickHouseQueryBuilderSpec } from '../query-builder/query-builder-types';
 import { OTEL_TABLES, stubSchemaClient, stubSchemaSource } from '../test/stubs';
 import { ClickHouseLogQueryEditor } from './click-house-log-query/ClickHouseLogQueryEditor';
 import { ClickHouseProfileQueryEditor } from './click-house-profile-query/ClickHouseProfileQueryEditor';
+import type { ClickHouseTimeSeriesQuerySpec } from './click-house-time-series-query/click-house-query-types';
 import {
   ClickHouseTimeSeriesQueryEditor,
   seriesNameOptions,
 } from './click-house-time-series-query/ClickHouseQueryEditor';
+import { withBuilderExemplars } from './click-house-time-series-query/ExemplarBuilder';
 import { ClickHouseTraceQueryEditor } from './click-house-trace-query/ClickHouseTraceQueryEditor';
 
 vi.mock('../model/use-schema', async (importOriginal) => {
@@ -231,5 +235,73 @@ describe('suggestions of the trace editor', () => {
     );
     fireEvent.mouseDown(screen.getByLabelText('Trace Table'));
     expect(await screen.findByRole('option', { name: /^otel_traces/ })).toBeInTheDocument();
+  });
+});
+
+describe('exemplars of the builder', () => {
+  const builder: ClickHouseQueryBuilderSpec = {
+    table: 'otel_traces',
+    timeColumn: 'Timestamp',
+    aggregations: [{ function: 'p95', column: 'Duration / 1e6' }],
+    groupBy: ['ServiceName'],
+  };
+
+  beforeEach(() => {
+    onChange.mockClear();
+  });
+
+  it('writes the exemplar query of a query of the builder', async () => {
+    renderEditor(
+      <ClickHouseTimeSeriesQueryEditor
+        value={{ query: buildQuery('time-series', builder), builder }}
+        onChange={onChange}
+      />,
+      'graph',
+    );
+    // The SQL of the exemplars is only edited by hand when the main query is.
+    expect(screen.queryByLabelText('Exemplar Query (optional)')).not.toBeInTheDocument();
+    const toggle = screen.getByRole('checkbox', { name: 'Show exemplars' });
+    await waitFor(() => expect(toggle).toBeEnabled());
+
+    fireEvent.click(toggle);
+    expect(onChange.mock.lastCall?.[0]).toMatchObject({
+      builder: { ...builder, exemplars: true },
+      exemplarQuery: expect.stringContaining('Duration / 1e6 AS value'),
+    });
+  });
+
+  it('can not show the exemplars of a count', () => {
+    const counted = { ...builder, aggregations: [{ function: 'count' as const }] };
+    renderEditor(
+      <ClickHouseTimeSeriesQueryEditor
+        value={{ query: buildQuery('time-series', counted), builder: counted }}
+        onChange={onChange}
+      />,
+      'graph',
+    );
+    expect(screen.getByRole('checkbox', { name: 'Show exemplars' })).toBeDisabled();
+    expect(screen.getByText(/such as the P95 of Duration \/ 1e6/)).toBeInTheDocument();
+  });
+
+  it('keeps the exemplar query in step with the builder, and edits one written by hand as SQL', () => {
+    const on: ClickHouseQueryBuilderSpec = { ...builder, exemplars: true };
+    const previous: ClickHouseTimeSeriesQuerySpec = {
+      query: buildQuery('time-series', on),
+      builder: on,
+      exemplarQuery: 'old',
+    };
+    // A builder writing its exemplars rewrites them.
+    const grouped = { ...on, groupBy: ['SpanName'] };
+    expect(withBuilderExemplars({ ...previous, builder: grouped }, previous).exemplarQuery).toContain('SpanName');
+    // A new table turns the exemplars off: their query is removed.
+    expect(withBuilderExemplars({ ...previous, builder: { table: 'otel_logs' } }, previous)).not.toHaveProperty(
+      'exemplarQuery',
+    );
+    // An exemplar query written by hand is left as it is.
+    const byHand = { query: 'SELECT 1', builder, exemplarQuery: 'SELECT 2' };
+    expect(withBuilderExemplars(byHand, byHand).exemplarQuery).toBe('SELECT 2');
+
+    renderEditor(<ClickHouseTimeSeriesQueryEditor value={byHand} onChange={onChange} />, 'graph');
+    expect(screen.getByLabelText('Exemplar Query (optional)')).toHaveValue('SELECT 2');
   });
 });

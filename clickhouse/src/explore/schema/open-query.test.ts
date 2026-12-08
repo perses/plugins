@@ -102,10 +102,10 @@ describe('openTableQuery', () => {
       query: 'SELECT TraceId, Timestamp\nFROM archive.otel_traces\nWHERE $__timeFilter(Timestamp)',
       table: 'archive.otel_traces',
     });
-    // The default table is not written in the spec.
+    // The table is written even when it is the OpenTelemetry one: the datasource may read its traces from another.
     expect(
       openTableQuery(data, 'traces', 'otel_traces', columnsOf('otel_traces'), undefined).traceQueries?.[0]?.spec.plugin
         .spec,
-    ).not.toHaveProperty('table');
+    ).toHaveProperty('table', 'otel_traces');
   });
 });

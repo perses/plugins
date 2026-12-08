@@ -33,7 +33,9 @@
           "operator": "=",
           "value": ""
         }
-      ]
-    }
+      ],
+      "exemplars": true
+    },
+    "exemplarQuery": "SELECT Timestamp AS time, ServiceName, Duration / 1e6 AS value, TraceId AS trace_id, SpanId AS span_id\nFROM otel_traces\nWHERE $__timeFilter(Timestamp)\nORDER BY value DESC\nLIMIT 2 BY $__timeInterval(Timestamp)\nLIMIT 300"
   }
 }

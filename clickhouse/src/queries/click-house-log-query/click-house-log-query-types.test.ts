@@ -46,9 +46,9 @@ describe('ClickHouseLogQuery', () => {
     expect(variables).toEqual(['foo', 'bar']);
   });
 
-  it('should create initial options with empty query', () => {
+  it('should create initial options with an empty query written by the builder', () => {
     const initialOptions = ClickHouseLogQuery.createInitialOptions();
-    expect(initialOptions).toEqual({ query: '' });
+    expect(initialOptions).toEqual({ query: '', builder: { table: '' } });
   });
 
   it('should run query with interpolated time range', async () => {

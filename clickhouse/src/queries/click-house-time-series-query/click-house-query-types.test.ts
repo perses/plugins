@@ -57,9 +57,9 @@ describe('ClickHouseTimeSeriesQuery', () => {
     expect(variables).toEqual(['ds', 'foo', 'bar', 'service', 'env', 'resolution']);
   });
 
-  it('should create initial options with empty query', () => {
+  it('should create initial options with an empty query written by the builder', () => {
     const initialOptions = ClickHouseTimeSeriesQuery.createInitialOptions();
-    expect(initialOptions).toEqual({ query: '' });
+    expect(initialOptions).toEqual({ query: '', builder: { table: '' } });
   });
 
   it('should run the query with its macros, time range placeholders and variables replaced', async () => {

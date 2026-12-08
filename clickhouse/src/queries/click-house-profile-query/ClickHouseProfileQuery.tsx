@@ -20,5 +20,6 @@ import { getProfileData } from './get-click-house-profile-data';
 export const ClickHouseProfileQuery: ProfileQueryPlugin<ClickHouseProfileQuerySpec> = {
   getProfileData,
   OptionsEditorComponent: ClickHouseProfileQueryEditor,
-  createInitialOptions: () => ({ query: '' }),
+  // A new query is written with the builder, which can be left for SQL.
+  createInitialOptions: () => ({ query: '', builder: { table: '' } }),
 };

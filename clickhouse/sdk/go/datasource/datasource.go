@@ -40,10 +40,37 @@ func create(options ...Option) (Builder, error) {
 	return *builder, nil
 }
 
+// Logs tells where the logs are, and the role of their columns. An empty setting is the one of the logs table of the
+// ClickHouse exporter of the OpenTelemetry Collector.
+type Logs struct {
+	// Table of the logs: "table" or "database.table". Defaults to "otel_logs".
+	Table string `json:"table,omitempty" yaml:"table,omitempty"`
+	// Column holding the time of a log. Defaults to "Timestamp".
+	TimeColumn string `json:"timeColumn,omitempty" yaml:"timeColumn,omitempty"`
+	// Column holding the line of a log. Defaults to "Body".
+	BodyColumn string `json:"bodyColumn,omitempty" yaml:"bodyColumn,omitempty"`
+	// Column holding the service that wrote a log. Defaults to "ServiceName".
+	ServiceColumn string `json:"serviceColumn,omitempty" yaml:"serviceColumn,omitempty"`
+	// Column holding the ID of the trace a log was written in. Defaults to "TraceId".
+	TraceIDColumn string `json:"traceIdColumn,omitempty" yaml:"traceIdColumn,omitempty"`
+}
+
+// Traces tells where the traces are: a table in the schema of the ClickHouse exporter of the OpenTelemetry Collector.
+type Traces struct {
+	// Table of the spans: "table" or "database.table". Defaults to "otel_traces".
+	Table string `json:"table,omitempty" yaml:"table,omitempty"`
+}
+
 type Builder struct {
 	datasourceSpec.HTTPDatasourceSpec `json:",inline" yaml:",inline"`
 	// Database the unqualified table names of the queries are read from.
 	Database string `json:"database,omitempty" yaml:"database,omitempty"`
+	// ClickHouse settings sent with every query, e.g. max_execution_time.
+	Settings map[string]any `json:"settings,omitempty" yaml:"settings,omitempty"`
+	// Where the logs are, and the role of their columns.
+	Logs *Logs `json:"logs,omitempty" yaml:"logs,omitempty"`
+	// Where the traces are.
+	Traces *Traces `json:"traces,omitempty" yaml:"traces,omitempty"`
 }
 
 func ClickHouse(options ...Option) datasource.Option {

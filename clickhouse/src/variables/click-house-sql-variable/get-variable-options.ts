@@ -50,7 +50,12 @@ export const getVariableOptions: VariablePlugin<ClickHouseSQLVariableSpec>['getV
   }
   const result = await executeQuery(
     spec,
-    { datasourceStore: context.datasourceStore, variableState: context.variables, timeRange: context.timeRange },
+    {
+      datasourceStore: context.datasourceStore,
+      variableState: context.variables,
+      timeRange: context.timeRange,
+      comment: 'perses:variable',
+    },
     abortSignal,
   );
   return { data: buildVariableOptions(result) };

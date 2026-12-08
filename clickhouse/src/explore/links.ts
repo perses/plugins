@@ -27,6 +27,8 @@ export interface ClickHouseExplorerQueryParams {
   /** Time series queries of the graph and of the table. */
   queries?: QueryDefinition[];
   logQueries?: QueryDefinition[];
+  /** Expression the volume of the logs is split by: their level by default. */
+  logVolumeBy?: string;
   traceQueries?: QueryDefinition[];
   profileQueries?: QueryDefinition[];
   /** Span to select in the trace. */

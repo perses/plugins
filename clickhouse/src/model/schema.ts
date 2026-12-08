@@ -23,6 +23,8 @@ const SYSTEM_DATABASES = ['system', 'INFORMATION_SCHEMA', 'information_schema'];
 const MAX_TABLES = 5000;
 /** Number of rows the keys and the values of a column are read from: enough to suggest the usual ones. */
 const SAMPLE_ROWS = 100_000;
+/** The `log_comment` of the queries reading the schema of a datasource and suggesting its values. */
+export const SCHEMA_COMMENT = 'perses:schema';
 const MAX_KEYS = 500;
 const MAX_VALUES = 100;
 const PLAIN_IDENTIFIER = /^[A-Za-z_]\w*$/;
@@ -192,7 +194,7 @@ export function tablesQuery(): string {
 
 /** listTables returns the tables a datasource can read, the ones of its database first. */
 export async function listTables(client: ClickHouseClient, signal?: AbortSignal): Promise<TableInfo[]> {
-  const response = await client.query({ query: tablesQuery(), signal });
+  const response = await client.query({ query: tablesQuery(), signal, comment: SCHEMA_COMMENT });
   // In the order of the columns of the query.
   return response.rows.map(([database, name, engine, rows, bytes, comment, sortingKey, isDefault]) => ({
     database: toText(database),
@@ -223,7 +225,7 @@ export async function listColumns(
   table: TableRef,
   signal?: AbortSignal,
 ): Promise<ColumnInfo[]> {
-  const response = await client.query({ query: columnsQuery(table), signal });
+  const response = await client.query({ query: columnsQuery(table), signal, comment: SCHEMA_COMMENT });
   return response.rows.map(([name, type, comment, isInSortingKey, isInPartitionKey]) => ({
     name: toText(name),
     type: toText(type),
@@ -265,7 +267,11 @@ export async function listMapKeys(
   conditions?: string[],
 ): Promise<MapKey[]> {
   if (columns.length === 0) return [];
-  const response = await client.query({ query: mapKeysQuery(table, columns, time, conditions), signal });
+  const response = await client.query({
+    query: mapKeysQuery(table, columns, time, conditions),
+    signal,
+    comment: SCHEMA_COMMENT,
+  });
   // In the order of the columns of the query.
   return response.rows.map(([column, key, _rows, isNumeric]) => ({
     column: toText(column),
@@ -297,7 +303,11 @@ export async function listValues(
   signal?: AbortSignal,
   conditions?: string[],
 ): Promise<ValueCount[]> {
-  const response = await client.query({ query: valuesQuery(table, expression, time, conditions), signal });
+  const response = await client.query({
+    query: valuesQuery(table, expression, time, conditions),
+    signal,
+    comment: SCHEMA_COMMENT,
+  });
   return response.rows.map((row) => ({ value: toText(row[0]), rows: toNumber(row[1]) ?? 0 }));
 }
 
@@ -311,4 +321,65 @@ export function sampleQuery(table: TableRef, limit: number, time?: TimeScope): s
   ]
     .filter((line) => line !== '')
     .join('\n');
+}
+
+// Suffix of the tables in which ClickStack counts the values of the columns of a table, by quarter of an hour.
+const ROLLUP_SUFFIX = '_kv_rollup_15m';
+// A column, or the key of a map column, as the rollup tables of ClickStack identify them.
+const PLAIN_COLUMN = /^`?([A-Za-z_][\w.]*)`?$/;
+const MAP_KEY_OF = /^`?([A-Za-z_]\w*)`?\s*\[\s*'((?:[^'\\]|\\.)*)'\s*\]$/;
+
+/**
+ * rollupTableOf returns the table in which ClickStack counts the values of the columns of a table, e.g.
+ * `otel_logs_kv_rollup_15m` for `otel_logs`, when the datasource has one.
+ */
+export function rollupTableOf(tables: TableInfo[], table: TableRef): TableRef | undefined {
+  const name = `${table.name}${ROLLUP_SUFFIX}`;
+  const rollup = tables.find(
+    (candidate) =>
+      candidate.name === name &&
+      (table.database === undefined ? candidate.isInDefaultDatabase : candidate.database === table.database),
+  );
+  return rollup && { database: rollup.database, name: rollup.name };
+}
+
+/**
+ * rollupValuesQuery lists the values of a column, or of a key of a map column, the most frequent ones first, from a
+ * rollup table of ClickStack: they are counted in advance, rather than on a sample of the rows. It returns undefined
+ * for an expression the rollup can not count.
+ */
+export function rollupValuesQuery(rollup: TableRef, expression: string, time?: TimeScope): string | undefined {
+  const mapKey = MAP_KEY_OF.exec(expression.trim());
+  const column = mapKey ? undefined : PLAIN_COLUMN.exec(expression.trim())?.[1];
+  if (!mapKey && column === undefined) return undefined;
+  const identifier = mapKey ? (mapKey[1] ?? '') : 'NativeColumn';
+  const key = mapKey ? (mapKey[2] ?? '').replace(/\\(.)/g, '$1') : (column ?? '');
+  const conditions = [`ColumnIdentifier = ${quoteString(identifier)}`, `Key = ${quoteString(key)}`];
+  if (time) {
+    const start = Math.floor(time.range.start.getTime() / 1000);
+    const end = Math.ceil(time.range.end.getTime() / 1000);
+    conditions.push(`Timestamp >= toStartOfFifteenMinutes(toDateTime(${start}))`, `Timestamp <= toDateTime(${end})`);
+  }
+  return [
+    'SELECT Value AS value, sum(count) AS rows',
+    `FROM ${tableSource(rollup)}`,
+    `WHERE ${conditions.join(' AND ')}`,
+    'GROUP BY value',
+    'ORDER BY rows DESC, value',
+    `LIMIT ${MAX_VALUES}`,
+  ].join('\n');
+}
+
+/** listRollupValues returns the values of an expression counted by a rollup table, or none it does not count. */
+export async function listRollupValues(
+  client: ClickHouseClient,
+  rollup: TableRef,
+  expression: string,
+  time?: TimeScope,
+  signal?: AbortSignal,
+): Promise<ValueCount[]> {
+  const query = rollupValuesQuery(rollup, expression, time);
+  if (query === undefined) return [];
+  const response = await client.query({ query, signal, comment: SCHEMA_COMMENT });
+  return response.rows.map((row) => ({ value: toText(row[0]), rows: toNumber(row[1]) ?? 0 }));
 }

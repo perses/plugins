@@ -12,6 +12,8 @@
 // limitations under the License.
 
 import { Button, IconButton, InputLabel, MenuItem, Stack, TextField } from '@mui/material';
+import ArrowDownIcon from 'mdi-material-ui/ArrowDown';
+import ArrowUpIcon from 'mdi-material-ui/ArrowUp';
 import CloseIcon from 'mdi-material-ui/Close';
 import PlusIcon from 'mdi-material-ui/Plus';
 import type { ReactElement } from 'react';
@@ -52,10 +54,15 @@ interface AggregationRowProps {
   onChange: (next: QueryBuilderAggregation) => void;
   /** Undefined for the only value of a query, which can not be removed. */
   onRemove: (() => void) | undefined;
+  /** Move the value before, or after, the next one. Undefined for the only value of a query. */
+  onMove: ((offset: -1 | 1) => void) | undefined;
+  isFirst: boolean;
+  isLast: boolean;
   isReadonly?: boolean;
 }
 
-function AggregationRow({ aggregation, schema, onChange, onRemove, isReadonly }: AggregationRowProps): ReactElement {
+function AggregationRow(props: AggregationRowProps): ReactElement {
+  const { aggregation, schema, onChange, onRemove, onMove, isFirst, isLast, isReadonly } = props;
   const hasColumn = needsColumn(aggregation.function);
   const isIncomplete = hasColumn && !aggregation.column?.trim();
 
@@ -108,6 +115,17 @@ function AggregationRow({ aggregation, schema, onChange, onRemove, isReadonly }:
         isReadonly={isReadonly}
         sx={{ flex: '1 1 40%' }}
       />
+      {isReadonly || onMove === undefined ? null : (
+        // The order of the values is the one of the columns of the result: a table is sorted by its first value.
+        <Stack direction="row" sx={{ mt: 0.5, flexShrink: 0 }}>
+          <IconButton aria-label="Move value up" size="small" disabled={isFirst} onClick={() => onMove(-1)}>
+            <ArrowUpIcon fontSize="small" />
+          </IconButton>
+          <IconButton aria-label="Move value down" size="small" disabled={isLast} onClick={() => onMove(1)}>
+            <ArrowDownIcon fontSize="small" />
+          </IconButton>
+        </Stack>
+      )}
       {isReadonly || onRemove === undefined ? null : (
         <IconButton aria-label="Remove value" size="small" onClick={onRemove} sx={{ mt: 0.5 }}>
           <CloseIcon fontSize="small" />
@@ -128,11 +146,21 @@ export interface AggregationRowsProps {
 export function AggregationRows({ aggregations, schema, onChange, isReadonly }: AggregationRowsProps): ReactElement {
   // A query always has a value: the number of rows when none is set.
   const rows = aggregations.length > 0 ? aggregations : [NEW_AGGREGATION];
-  const { keys, removeKey } = useRowKeys(rows.length);
+  const { keys, removeKey, moveKey } = useRowKeys(rows.length);
 
   const handleRemove = (index: number): void => {
     removeKey(index);
     onChange(rows.filter((_current, position) => position !== index));
+  };
+
+  const handleMove = (index: number, offset: -1 | 1): void => {
+    const target = index + offset;
+    if (target < 0 || target >= rows.length) return;
+    moveKey(index, target);
+    const moved = [...rows];
+    const [aggregation] = moved.splice(index, 1);
+    if (aggregation !== undefined) moved.splice(target, 0, aggregation);
+    onChange(moved);
   };
 
   return (
@@ -145,6 +173,9 @@ export function AggregationRows({ aggregations, schema, onChange, isReadonly }: 
           schema={schema}
           onChange={(next) => onChange(rows.map((current, position) => (position === index ? next : current)))}
           onRemove={rows.length > 1 ? (): void => handleRemove(index) : undefined}
+          onMove={rows.length > 1 ? (offset): void => handleMove(index, offset) : undefined}
+          isFirst={index === 0}
+          isLast={index === rows.length - 1}
           isReadonly={isReadonly}
         />
       ))}

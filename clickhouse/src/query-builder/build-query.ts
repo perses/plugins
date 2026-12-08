@@ -138,6 +138,8 @@ export function filterCondition(filter: QueryBuilderFilter): string | undefined 
       return `${column} NOT ILIKE ${containsPattern(value)}`;
     case 'matches':
       return `match(${column}, ${literal(value)})`;
+    case 'not matches':
+      return `NOT match(${column}, ${literal(value)})`;
     default:
       return `${column} ${operator} ${literal(value)}`;
   }
@@ -168,6 +170,8 @@ interface SelectedExpression {
   select: string;
   /** The name the other clauses refer to the expression with. */
   name: string;
+  /** The value of the builder the expression computes. */
+  aggregation?: QueryBuilderAggregation;
 }
 
 /**
@@ -267,7 +271,7 @@ function selectAggregations(
     const call = aggregationCall(aggregation, rate);
     if (call === undefined) continue;
     const name = columnExpression(names.unique(aggregation.alias?.trim() || defaultAlias(aggregation)));
-    selected.push({ select: `${call} AS ${name}`, name });
+    selected.push({ select: `${call} AS ${name}`, name, aggregation });
   }
   if (selected.length > 0) return selected;
   const name = names.unique('count');
@@ -278,9 +282,15 @@ function conditions(builder: ClickHouseQueryBuilderSpec): string[] {
   return (builder.filters ?? []).map(filterCondition).filter((condition) => condition !== undefined);
 }
 
+/** builderConditions returns the conditions the rows of a builder query meet: its time range and its filters. */
+export function builderConditions(builder: ClickHouseQueryBuilderSpec, time: string): string[] {
+  return [...(time === '' ? [] : [`$__timeFilter(${time})`]), ...conditions(builder)];
+}
+
 function whereClause(builder: ClickHouseQueryBuilderSpec, time: string): string[] {
-  const all = [...(time === '' ? [] : [`$__timeFilter(${time})`]), ...conditions(builder)];
-  return all.map((condition, index) => (index === 0 ? `WHERE ${condition}` : `  AND ${condition}`));
+  return builderConditions(builder, time).map((condition, index) =>
+    index === 0 ? `WHERE ${condition}` : `  AND ${condition}`,
+  );
 }
 
 function selectClause(expressions: string[]): string[] {
@@ -290,7 +300,18 @@ function selectClause(expressions: string[]): string[] {
   ];
 }
 
-function buildTimeSeriesQuery(builder: ClickHouseQueryBuilderSpec, time: string): string {
+interface SeriesLayout {
+  isTable: boolean;
+  names: ResultNames;
+  /** Name of the intervals. */
+  timeName: string;
+  groups: SelectedExpression[];
+  aggregations: SelectedExpression[];
+}
+
+// The columns of the result of a time series query, and their names. The exemplars of the query name their columns
+// the same way, so that they are told which series they belong to.
+function seriesLayout(builder: ClickHouseQueryBuilderSpec, time: string): SeriesLayout {
   // Without a time column, the rows can not be put in intervals: the result is a table.
   const isTable = builder.format === 'table' || time === '';
   const groupExpressions = nonEmpty(builder.groupBy);
@@ -312,6 +333,11 @@ function buildTimeSeriesQuery(builder: ClickHouseQueryBuilderSpec, time: string)
       : 'count() / $__interval_s',
     names,
   );
+  return { isTable, names, timeName, groups, aggregations };
+}
+
+function buildTimeSeriesQuery(builder: ClickHouseQueryBuilderSpec, time: string): string {
+  const { isTable, timeName, groups, aggregations } = seriesLayout(builder, time);
   const groupNamesList = groups.map((group) => group.name);
   const lines = [
     ...selectClause([
@@ -369,14 +395,67 @@ function buildProfileQuery(builder: ClickHouseQueryBuilderSpec, time: string): s
   ].join('\n');
 }
 
+// Values whose exemplars are rows of the table: one of the values the rows of an interval are summed up by.
+const EXEMPLAR_FUNCTIONS = new Set<QueryBuilderAggregation['function']>([
+  'avg',
+  'min',
+  'max',
+  'p50',
+  'p90',
+  'p95',
+  'p99',
+]);
+// Exemplars per interval, and in all: the rows with the highest values.
+const EXEMPLARS_PER_INTERVAL = 2;
+const MAX_EXEMPLARS = 300;
+
+/**
+ * buildExemplarQuery writes the exemplar query of a time series query of the builder: for each interval, the rows
+ * with the highest value of the first value computed from a column, such as the slowest spans for a percentile of
+ * their duration, with the trace and the span they come from. Their columns are named like the ones of the series,
+ * so that each exemplar is drawn on its series. It returns undefined when the query has no such value, or is a table.
+ *
+ * The rows are read with their `TraceId` and `SpanId` columns: the table has to have them, as the traces of the
+ * OpenTelemetry Collector do.
+ */
+export function buildExemplarQuery(builder: ClickHouseQueryBuilderSpec): string | undefined {
+  const time = builder.timeColumn?.trim() ?? '';
+  if (!isTableName(builder.table) || time === '' || builder.format === 'table') return undefined;
+  const { names, timeName, groups, aggregations } = seriesLayout(builder, time);
+  const selected = aggregations.find(
+    ({ aggregation }) => aggregation && EXEMPLAR_FUNCTIONS.has(aggregation.function) && aggregation.column?.trim(),
+  );
+  const column = selected?.aggregation?.column?.trim();
+  if (selected === undefined || column === undefined || !names.isFree('value')) return undefined;
+  return [
+    ...selectClause([
+      `${time} AS ${timeName}`,
+      ...groups.map((group) => group.select),
+      `${column} AS value`,
+      // With several values, the series are told apart by the name of their value.
+      ...(aggregations.length > 1 ? [`${quoteString(unquoteIdentifier(selected.name))} AS __name__`] : []),
+      'TraceId AS trace_id',
+      'SpanId AS span_id',
+    ]),
+    `FROM ${builder.table}`,
+    ...whereClause(builder, time),
+    'ORDER BY value DESC',
+    `LIMIT ${EXEMPLARS_PER_INTERVAL} BY $__timeInterval(${time})`,
+    `LIMIT ${MAX_EXEMPLARS}`,
+  ].join('\n');
+}
+
 /**
  * buildLogVolumeQuery writes the statement counting the logs of a log query of the builder over time, split by
- * level when the query returns the level of the logs. It returns undefined when the logs have no time.
+ * the values of an expression of the table, or else by level when the query returns the level of the logs. It returns undefined when the logs have no time.
  */
-export function buildLogVolumeQuery(builder: ClickHouseQueryBuilderSpec): string | undefined {
+export function buildLogVolumeQuery(builder: ClickHouseQueryBuilderSpec, groupBy?: string): string | undefined {
   const time = builder.timeColumn?.trim() ?? '';
   if (!isTableName(builder.table) || time === '') return undefined;
-  const level = nonEmpty(builder.columns).find((column) => LOG_LEVEL_NAME.test(column));
+  const level = groupBy?.trim() || nonEmpty(builder.columns).find((column) => LOG_LEVEL_NAME.test(column));
+  // The levels are written in lower case, so that the ones of the services writing them differently add up: the
+  // values of another expression are left as they are.
+  const levelText = groupBy?.trim() ? `ifNull(toString(${level}), '')` : `lower(ifNull(toString(${level}), ''))`;
   // The logs are read in a subquery, with names of their own: the filters read the columns of the table.
   const lines = ['SELECT', `  $__timeInterval(__time) AS time,`];
   if (level !== undefined) {
@@ -386,7 +465,7 @@ export function buildLogVolumeQuery(builder: ClickHouseQueryBuilderSpec): string
   lines.push(
     '  count() AS logs',
     'FROM (',
-    `SELECT ${time} AS __time${level === undefined ? '' : `, lower(ifNull(toString(${level}), '')) AS __level`}`,
+    `SELECT ${time} AS __time${level === undefined ? '' : `, ${levelText} AS __level`}`,
     `FROM ${builder.table}`,
     ...whereClause(builder, time),
     ')',

@@ -33,12 +33,15 @@ package model
 	columns?: [...string]
 	// Maximum number of rows: of logs, or of the groups of a table.
 	limit?: int & >=1
+	// Time series queries: the exemplar query is written by the builder. The exemplars are the rows with the highest
+	// value of each interval, with their trace, e.g. the slowest spans for a percentile of their duration.
+	exemplars?: bool
 })
 
 #queryBuilderFilter: close({
 	// Column, or expression such as "SpanAttributes['http.method']", the filter compares.
 	column:   string
-	operator: "=" | "!=" | "<" | "<=" | ">" | ">=" | "in" | "not in" | "contains" | "not contains" | "matches"
+	operator: "=" | "!=" | "<" | "<=" | ">" | ">=" | "in" | "not in" | "contains" | "not contains" | "matches" | "not matches"
 	// Value the column is compared with, written as a string literal. A reference to a variable, e.g.
 	// "$service", matches every selected value of the variable.
 	value: string

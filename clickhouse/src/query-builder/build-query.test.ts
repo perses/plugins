@@ -11,7 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { buildLogVolumeQuery, buildQuery, filterCondition, withQuery } from './build-query';
+import { buildExemplarQuery, buildLogVolumeQuery, buildQuery, filterCondition, withQuery } from './build-query';
 import type { ClickHouseQueryBuilderSpec } from './query-builder-types';
 
 describe('buildQuery', () => {
@@ -420,5 +420,50 @@ describe('withQuery', () => {
       builder: { table: 'b' },
     });
     expect(withQuery(spec, 'SELECT 3', undefined)).toStrictEqual({ query: 'SELECT 3', minStep: '1m' });
+  });
+});
+
+describe('buildExemplarQuery', () => {
+  it('reads the rows with the highest value of each interval, named like the series', () => {
+    expect(
+      buildExemplarQuery({
+        table: 'otel_traces',
+        timeColumn: 'Timestamp',
+        aggregations: [{ function: 'rate' }, { function: 'p95', column: 'Duration / 1e6', alias: 'p95_ms' }],
+        groupBy: ['ServiceName', "SpanAttributes['http.route']"],
+        filters: [{ column: 'SpanKind', operator: '=', value: 'Server' }],
+      }),
+    ).toBe(
+      [
+        'SELECT',
+        '  Timestamp AS time,',
+        '  ServiceName,',
+        "  SpanAttributes['http.route'] AS `http.route`,",
+        '  Duration / 1e6 AS value,',
+        "  'p95_ms' AS __name__,",
+        '  TraceId AS trace_id,',
+        '  SpanId AS span_id',
+        'FROM otel_traces',
+        'WHERE $__timeFilter(Timestamp)',
+        "  AND SpanKind = 'Server'",
+        'ORDER BY value DESC',
+        'LIMIT 2 BY $__timeInterval(Timestamp)',
+        'LIMIT 300',
+      ].join('\n'),
+    );
+  });
+
+  it('writes none without a value computed from a column, or for a table', () => {
+    const builder = { table: 'otel_traces', timeColumn: 'Timestamp' };
+    expect(buildExemplarQuery({ ...builder, aggregations: [{ function: 'count' }] })).toBeUndefined();
+    expect(
+      buildExemplarQuery({ ...builder, aggregations: [{ function: 'count_distinct', column: 'TraceId' }] }),
+    ).toBeUndefined();
+    expect(
+      buildExemplarQuery({ ...builder, format: 'table', aggregations: [{ function: 'max', column: 'Duration' }] }),
+    ).toBeUndefined();
+    expect(
+      buildExemplarQuery({ table: 'otel_traces', aggregations: [{ function: 'max', column: 'Duration' }] }),
+    ).toBeUndefined();
   });
 });

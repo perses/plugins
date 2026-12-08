@@ -25,6 +25,7 @@ import { QueryField } from '../../query-builder/QueryField';
 import type { SuggestOption } from '../../query-builder/SuggestInput';
 import { SuggestInput } from '../../query-builder/SuggestInput';
 import type { ClickHouseTimeSeriesQuerySpec } from './click-house-query-types';
+import { ExemplarBuilder, withBuilderExemplars } from './ExemplarBuilder';
 
 type ClickHouseTimeSeriesQueryEditorProps = OptionsEditorProps<ClickHouseTimeSeriesQuerySpec>;
 
@@ -56,6 +57,9 @@ export function ClickHouseTimeSeriesQueryEditor(props: ClickHouseTimeSeriesQuery
   // graphs.
   const isGraphed = view !== 'table';
   const variables = useContext(VariableContext);
+  // The builder writes the exemplar query too, unless one was written by hand: it is then edited as SQL.
+  const { builder } = value;
+  const hasExemplarBuilder = builder !== undefined && (builder.exemplars === true || !value.exemplarQuery?.trim());
 
   return (
     <Stack spacing={1.5}>
@@ -76,7 +80,7 @@ export function ClickHouseTimeSeriesQueryEditor(props: ClickHouseTimeSeriesQuery
         datasource={value.datasource}
         query={value.query}
         builder={value.builder}
-        onChange={(query, builder) => onChange(withQuery(value, query, builder))}
+        onChange={(query, next) => onChange(withBuilderExemplars(withQuery(value, query, next), value))}
         initialBuilder={view === 'table' ? { format: 'table' } : undefined}
         isReadonly={isReadonly}
       />
@@ -104,21 +108,35 @@ export function ClickHouseTimeSeriesQueryEditor(props: ClickHouseTimeSeriesQuery
               sx={{ width: 280, flexShrink: 0 }}
             />
           </Stack>
-          <SQLField
-            label="Exemplar Query (optional)"
-            value={value.exemplarQuery}
-            onChange={(exemplarQuery) =>
-              onChange({ ...value, exemplarQuery: exemplarQuery.trim() ? exemplarQuery : undefined })
-            }
-            datasource={value.datasource}
-            placeholder="Enter a ClickHouse SQL query returning the exemplars of the series"
-            isReadonly={isReadonly}
-          />
-          <QueryHelp
-            kind="exemplars"
-            hideMacros
-            onUseExample={isReadonly ? undefined : (exemplarQuery): void => onChange({ ...value, exemplarQuery })}
-          />
+          {hasExemplarBuilder ? (
+            <ExemplarBuilder
+              builder={builder}
+              datasource={value.datasource}
+              isReadonly={isReadonly}
+              onChange={(nextBuilder, exemplarQuery) => {
+                const { exemplarQuery: _previous, ...rest } = value;
+                onChange({ ...rest, builder: nextBuilder, ...(exemplarQuery !== undefined && { exemplarQuery }) });
+              }}
+            />
+          ) : (
+            <>
+              <SQLField
+                label="Exemplar Query (optional)"
+                value={value.exemplarQuery}
+                onChange={(exemplarQuery) =>
+                  onChange({ ...value, exemplarQuery: exemplarQuery.trim() ? exemplarQuery : undefined })
+                }
+                datasource={value.datasource}
+                placeholder="Enter a ClickHouse SQL query returning the exemplars of the series"
+                isReadonly={isReadonly}
+              />
+              <QueryHelp
+                kind="exemplars"
+                hideMacros
+                onUseExample={isReadonly ? undefined : (exemplarQuery): void => onChange({ ...value, exemplarQuery })}
+              />
+            </>
+          )}
         </>
       ) : null}
     </Stack>
