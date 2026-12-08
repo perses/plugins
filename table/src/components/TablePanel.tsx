@@ -12,7 +12,7 @@
 // limitations under the License.
 
 import { Box, Typography } from '@mui/material';
-import type { FormatOptions, TableCellConfig, TableCellConfigs, TableColumnConfig } from '@perses-dev/components';
+import type { FormatOptions, TableCellConfigs, TableColumnConfig } from '@perses-dev/components';
 import { formatValue, Table, transformData, useChartsTheme, useSelection } from '@perses-dev/components';
 import { useSelectionItemActions } from '@perses-dev/dashboards';
 import type { ActionOptions, PanelData, PanelProps, VariableStateMap } from '@perses-dev/plugin-system';
@@ -269,14 +269,7 @@ function generateColumnConfig(
   };
 }
 
-function getDisplayValue(
-  val: FilterableValue,
-  format: FormatOptions | undefined,
-  cellConfig: TableCellConfig | undefined,
-): FilterableValue {
-  if (cellConfig?.text !== undefined) {
-    return cellConfig.text;
-  }
+function getDisplayValue(val: FilterableValue, format: FormatOptions | undefined): FilterableValue {
   if (typeof val === 'number' && format) {
     return formatValue(val, format);
   }
@@ -288,8 +281,7 @@ function buildFilteringConfig(
   format: FormatOptions | undefined,
   cellConfigs: TableCellConfigs,
 ): Pick<TableColumnConfig<Record<string, unknown>>, 'enableColumnFilter' | 'getUniqueValues' | 'filterFn'> {
-  const toDisplayValue = (val: FilterableValue, cellConfig: TableCellConfig | undefined): FilterableValue =>
-    getDisplayValue(val, format, cellConfig);
+  const toDisplayValue = (val: FilterableValue): FilterableValue => getDisplayValue(val, format);
 
   return {
     enableColumnFilter: true,
@@ -300,19 +292,19 @@ function buildFilteringConfig(
         return [];
       }
       if (isFilterableValue(val)) {
-        return [toDisplayValue(val, cellConfig)];
+        return [toDisplayValue(val)];
       }
       return [];
     },
     filterFn: (
-      row: { getValue: (id: string) => unknown; index: number },
-      columnId: string,
+      row: { original: Record<string, unknown>; index: number },
+      _columnId: string,
       filterValue: FilterableValue[],
     ): boolean => {
-      const cellConfig = cellConfigs[`${row.index}_${columnId}`];
-      const val = cellConfig?.text ?? row.getValue(columnId);
+      const cellConfig = cellConfigs[`${row.index}_${columnName}`];
+      const val = cellConfig?.text ?? row.original[columnName];
 
-      return isFilterableValue(val) && filterValue.includes(toDisplayValue(val, cellConfig));
+      return isFilterableValue(val) && filterValue.includes(toDisplayValue(val));
     },
   };
 }
