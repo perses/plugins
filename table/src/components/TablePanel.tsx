@@ -295,7 +295,7 @@ function buildFilteringConfig(
     enableColumnFilter: true,
     getUniqueValues: (row: Record<string, unknown>, index: number): FilterableValue[] => {
       const cellConfig = cellConfigs[`${index}_${columnName}`];
-      const val = row[columnName] ?? cellConfig?.text;
+      const val = cellConfig?.text ?? row[columnName];
       if (val === '') {
         return [];
       }
@@ -310,7 +310,7 @@ function buildFilteringConfig(
       filterValue: FilterableValue[],
     ): boolean => {
       const cellConfig = cellConfigs[`${row.index}_${columnId}`];
-      const val = row.getValue(columnId) ?? cellConfig?.text;
+      const val = cellConfig?.text ?? row.getValue(columnId);
 
       return isFilterableValue(val) && filterValue.includes(toDisplayValue(val, cellConfig));
     },
