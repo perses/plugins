@@ -13,15 +13,27 @@
 
 // This component only depends on the data model of Perses: it works for the logs of any datasource, the explorer
 // showing it telling how to filter on a value or a pattern.
-import { Box, IconButton, LinearProgress, Stack, Tab, Tabs, Tooltip, Typography } from '@mui/material';
+import {
+  Autocomplete,
+  Box,
+  IconButton,
+  LinearProgress,
+  Stack,
+  Tab,
+  Tabs,
+  TextField,
+  Tooltip,
+  Typography,
+} from '@mui/material';
 import type { LogEntry } from '@perses-dev/spec';
 import ChartBarIcon from 'mdi-material-ui/ChartBar';
 import ChevronDownIcon from 'mdi-material-ui/ChevronDown';
 import ChevronRightIcon from 'mdi-material-ui/ChevronRight';
+import MagnifyIcon from 'mdi-material-ui/Magnify';
 import MagnifyMinusIcon from 'mdi-material-ui/MagnifyMinusOutline';
 import MagnifyPlusIcon from 'mdi-material-ui/MagnifyPlusOutline';
 import type { ReactElement, ReactNode } from 'react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import type { FieldSummary } from './log-fields';
 import { summarizeFields } from './log-fields';
@@ -100,6 +112,68 @@ function ShareRow({ label, count, total, actions }: ShareRowProps): ReactElement
   );
 }
 
+interface ValueSearchProps {
+  field: FieldSummary;
+  onFilter: (value: string, include: boolean) => void;
+}
+
+/**
+ * ValueSearch filters on any value of a field: the values of the logs are suggested, the most frequent first, and a
+ * value they do not have can be typed too. Enter keeps the logs with the value.
+ */
+function ValueSearch({ field, onFilter }: ValueSearchProps): ReactElement {
+  const [text, setText] = useState('');
+  // The input is focused once the search opens, as asked by a click.
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => input.current?.focus(), []);
+  const counts = new Map(field.allValues.map(({ value, count }) => [value, count]));
+  const value = text.trim();
+  const apply = (include: boolean): void => {
+    if (value !== '') onFilter(value, include);
+  };
+  return (
+    <Stack direction="row" alignItems="center" spacing={0.5} sx={{ pl: 4, py: 0.5 }}>
+      <Autocomplete<string, false, false, true>
+        freeSolo
+        autoHighlight={false}
+        size="small"
+        fullWidth
+        options={field.allValues.map((option) => option.value)}
+        inputValue={text}
+        onInputChange={(_event, next) => setText(next)}
+        renderOption={(optionProps, option) => {
+          const { key, ...itemProps } = optionProps;
+          return (
+            <Box component="li" key={key} {...itemProps} sx={{ gap: 1 }}>
+              <Typography variant="body2" sx={{ flex: 1, overflowWrap: 'anywhere' }}>
+                {option}
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                {counts.get(option) ?? 0}
+              </Typography>
+            </Box>
+          );
+        }}
+        renderInput={(params) => (
+          <TextField
+            {...params}
+            inputRef={input}
+            placeholder={`A value of ${field.name}`}
+            slotProps={{ htmlInput: { ...params.inputProps, 'aria-label': `Value of ${field.name} to filter on` } }}
+            onKeyDown={(event) => {
+              // Enter picks a suggestion when one is highlighted: otherwise it filters on the text typed.
+              if (event.key === 'Enter' && !(event.target as HTMLInputElement).getAttribute('aria-activedescendant')) {
+                apply(true);
+              }
+            }}
+          />
+        )}
+      />
+      <FilterButtons label={`the typed value of ${field.name}`} onFilter={value === '' ? undefined : apply} />
+    </Stack>
+  );
+}
+
 interface FieldRowProps {
   field: FieldSummary;
   total: number;
@@ -110,6 +184,7 @@ interface FieldRowProps {
 }
 
 function FieldRow({ field, total, isUnfolded, onToggle, onFieldFilter, onGroupBy }: FieldRowProps): ReactElement {
+  const [isSearching, setSearching] = useState(false);
   return (
     <Box sx={{ borderBottom: 1, borderColor: 'divider', py: 0.5 }}>
       <Stack direction="row" alignItems="center">
@@ -126,6 +201,19 @@ function FieldRow({ field, total, isUnfolded, onToggle, onFieldFilter, onGroupBy
         <Typography variant="caption" color="text.secondary" sx={{ mx: 1 }}>
           {field.distinct} {field.distinct === 1 ? 'value' : 'values'}
         </Typography>
+        {onFieldFilter ? (
+          <Tooltip title="Filter on another value">
+            <IconButton
+              size="small"
+              aria-label={`Filter on another value of ${field.name}`}
+              aria-pressed={isSearching}
+              color={isSearching ? 'primary' : 'default'}
+              onClick={() => setSearching(!isSearching)}
+            >
+              <MagnifyIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+        ) : null}
         {onGroupBy ? (
           <Tooltip title="Split the volume by this field">
             <IconButton
@@ -138,6 +226,9 @@ function FieldRow({ field, total, isUnfolded, onToggle, onFieldFilter, onGroupBy
           </Tooltip>
         ) : null}
       </Stack>
+      {isSearching && onFieldFilter ? (
+        <ValueSearch field={field} onFilter={(value, include) => onFieldFilter(field.name, value, include)} />
+      ) : null}
       {isUnfolded ? (
         <Box sx={{ pl: 4 }}>
           {field.values.map(({ value, count }) => (

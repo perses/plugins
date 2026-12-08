@@ -52,7 +52,15 @@ describe('summarizeFields', () => {
         { value: 'info', count: 3 },
         { value: 'error', count: 1 },
       ],
+      allValues: [
+        { value: 'info', count: 3 },
+        { value: 'error', count: 1 },
+      ],
     });
+    // Every value is kept, beyond the most frequent ones.
+    expect(
+      summarizeFields(Array.from({ length: 8 }, (_value, index) => log('x', { id: String(index) })))[0]?.allValues,
+    ).toHaveLength(8);
     expect(fields.find((field) => field.name === 'service')?.count).toBe(3);
   });
 });
@@ -136,6 +144,29 @@ describe('LogInsights', () => {
       expect.objectContaining({ pattern: 'GET <*> <*> in <*>', count: 4 }),
       true,
     );
+  });
+
+  it('filters on a value of a field it does not list, suggesting the values of the logs', () => {
+    const onFieldFilter = vi.fn();
+    const entries = ['cart', 'cart', 'checkout', 'ad', 'email', 'quote', 'shipping'].map((service) =>
+      log('x', { service }),
+    );
+    render(<LogInsights entries={entries} height={500} onFieldFilter={onFieldFilter} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Filter on another value of service' }));
+    const input = screen.getByRole('combobox', { name: 'Value of service to filter on' });
+    expect(input).toHaveFocus();
+
+    // Every value of the logs is suggested, with its number of logs.
+    fireEvent.change(input, { target: { value: 'sh' } });
+    fireEvent.click(screen.getByRole('option', { name: /shipping/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Filter out the typed value of service' }));
+    expect(onFieldFilter).toHaveBeenLastCalledWith('service', 'shipping', false);
+
+    // A value the logs do not have can be typed too: Enter keeps its logs.
+    fireEvent.change(input, { target: { value: 'payment' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onFieldFilter).toHaveBeenLastCalledWith('service', 'payment', true);
   });
 
   it('only offers the filters the explorer implements', () => {

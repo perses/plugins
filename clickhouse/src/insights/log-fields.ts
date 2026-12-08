@@ -28,6 +28,8 @@ export interface FieldSummary {
   distinct: number;
   /** The most frequent values, the most frequent first. */
   values: FieldValue[];
+  /** Every value of the field, the most frequent first. */
+  allValues: FieldValue[];
 }
 
 // Fields with more values, nearly all different, are identifiers: filtering on one of their values keeps a log or two.
@@ -67,6 +69,7 @@ export function summarizeFields(entries: LogEntry[], maxValues = 5): FieldSummar
       count,
       distinct: values.size,
       values: sorted.slice(0, maxValues).map(([value, valueCount]) => ({ value, count: valueCount })),
+      allValues: sorted.map(([value, valueCount]) => ({ value, count: valueCount })),
     });
   }
   return summaries.toSorted(

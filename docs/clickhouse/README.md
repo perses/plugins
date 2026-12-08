@@ -91,7 +91,7 @@ The ClickHouse explorer runs ad hoc queries from the Explore page of Perses, in 
 
 - **Graph** and **Table**: time series queries, as a graph or as a table. The table shows the result as ClickHouse returns it: its columns in the order and with the names of the `SELECT`, and its rows in the order of the query. A click on the header of a column sorts the rows.
 - **Logs**: log queries, under the volume of their logs over time. Beside the logs:
-  - **Fields** lists the values of their fields, the most frequent first. A value is kept or left out of the logs by adding a filter to the queries, and a field splits the volume of the logs.
+  - **Fields** lists the values of their fields, the most frequent first. A value is kept or left out of the logs by adding a filter to the queries, and a field splits the volume of the logs. The search button of a field filters on any of its values, suggesting all the ones of the logs, or on a value typed.
   - **Patterns** groups the lines of the logs by pattern, the parts that differ from one log to the next replaced by `<*>`. A pattern is kept or left out by adding a filter matching it to the queries.
   - **Hide fields and patterns** gives the logs the whole width. The browser remembers it.
   - Each log shows the logs written 30 s around it by its service, and the trace it was written in.
