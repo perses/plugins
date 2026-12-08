@@ -17,9 +17,8 @@ import type { PluginLoader, PluginModuleResource, VariableStateMap } from '@pers
 import { dynamicImportPluginLoader, PluginRegistry } from '@perses-dev/plugin-system';
 import type { TimeSeriesData } from '@perses-dev/spec';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ReactElement } from 'react';
 import { VirtuosoMockContext } from 'react-virtuoso';
 
 import type { TableOptions, TimeSeriesTableProps } from '../models';
@@ -57,35 +56,6 @@ const TEST_TIME_SERIES_TABLE_PROPS: Omit<TimeSeriesTableProps, 'queryResults'> =
 };
 
 const VIRTUOSO_MOCK_CONTEXT = { viewportHeight: 600, itemHeight: 100 };
-const FILTERING_SPEC: TableOptions = { enableFiltering: true };
-const FILTERING_QUERY_RESULTS = [
-  { definition: MOCK_TIME_SERIES_QUERY_DEFINITION, data: MOCK_TIME_SERIES_DATA_SINGLEVALUE },
-];
-const NARROW_DIMENSIONS = { width: 500, height: 500 };
-const WIDE_DIMENSIONS = { width: 600, height: 500 };
-
-function renderFilteringTable(contentDimensions: TimeSeriesTableProps['contentDimensions']): ReactElement {
-  return (
-    <SelectionProvider>
-      <ItemActionsProvider>
-        <VirtuosoMockContext.Provider value={VIRTUOSO_MOCK_CONTEXT}>
-          <ChartsProvider chartsTheme={testChartsTheme}>
-            <TablePanel
-              contentDimensions={contentDimensions}
-              spec={FILTERING_SPEC}
-              queryResults={FILTERING_QUERY_RESULTS}
-            />
-          </ChartsProvider>
-        </VirtuosoMockContext.Provider>
-      </ItemActionsProvider>
-    </SelectionProvider>
-  );
-}
-
-function getFirstFilterCell(): HTMLElement {
-  return screen.getAllByRole('button', { name: '▼' })[0]!.parentElement!;
-}
-
 function makeData(values: Record<string, number>): TimeSeriesData {
   return {
     timeRange: { start: new Date(1666625535000), end: new Date(1666625535000) },
@@ -509,14 +479,16 @@ describe('TablePanel', () => {
         // Wait for initial render
         await screen.findByRole('cell', { name: 'ns-b' });
 
-        // Apply filter to show only ns-b (which has null for value #2)
-        const filterButtons = screen.getAllByRole('button', { name: '▼' });
-        // First filter button corresponds to the first visible column (namespace)
+        // Open the filter dropdown on the Namespace column (first filter-enabled column header)
+        const filterButtons = screen.getAllByRole('button', { name: 'filter column' });
         await userEvent.click(filterButtons[0]!);
 
         // Select ns-b in the filter dropdown
         const nsBCheckbox = await screen.findByRole('checkbox', { name: 'ns-b' });
         await userEvent.click(nsBCheckbox);
+
+        // Close the filter popover so the table is no longer aria-hidden
+        await userEvent.keyboard('{Escape}');
 
         // After filtering to ns-b only, N/A should still appear for the missing value #2
         await waitFor(() => {
@@ -590,80 +562,189 @@ describe('TablePanel', () => {
     );
   });
 
-  describe('filter row alignment', () => {
-    let headerCellWidth = 0;
-    // Maps each observed element to a function notifying its observer of a resize.
-    const observedElements = new Map<Element, () => void>();
+  describe('column filtering (shared TableColumnFilterDropdown)', () => {
+    const MULTI_QUERY_TABLE_OPTIONS: TableOptions = {
+      columnSettings: [
+        { name: 'timestamp', hide: true },
+        { name: 'namespace', header: 'Namespace' },
+        { name: 'value #1', header: 'Value 1' },
+        { name: 'value #2', header: 'Value 2' },
+      ],
+      cellSettings: [{ condition: { kind: 'Misc', spec: { value: 'null' } }, text: 'N/A' }],
+      transforms: [
+        { kind: 'MergeSeries', spec: {} },
+        { kind: 'JoinByColumnValue', spec: { columns: ['namespace'] } },
+      ],
+      enableFiltering: true,
+    };
 
-    beforeEach(() => {
-      headerCellWidth = 120;
-      observedElements.clear();
-      vi.spyOn(HTMLTableCellElement.prototype, 'getBoundingClientRect').mockImplementation(
-        () => ({ width: headerCellWidth }) as DOMRect,
+    const renderMultiQueryPanel = (queryData: TimeSeriesData[], options?: TableOptions): void => {
+      const queryResults = queryData.map((data) => ({
+        definition: MOCK_TIME_SERIES_QUERY_DEFINITION,
+        data,
+      }));
+      render(
+        <SelectionProvider>
+          <ItemActionsProvider>
+            <VirtuosoMockContext.Provider value={{ viewportHeight: 600, itemHeight: 100 }}>
+              <ChartsProvider chartsTheme={testChartsTheme}>
+                <TablePanel {...TEST_TIME_SERIES_TABLE_PROPS} spec={options ?? {}} queryResults={queryResults} />
+              </ChartsProvider>
+            </VirtuosoMockContext.Provider>
+          </ItemActionsProvider>
+        </SelectionProvider>,
       );
-      vi.stubGlobal(
-        'ResizeObserver',
-        class {
-          constructor(private readonly callback: ResizeObserverCallback) {}
-          observe(element: Element): void {
-            observedElements.set(element, () =>
-              this.callback([{ target: element } as ResizeObserverEntry], this as unknown as ResizeObserver),
-            );
-          }
-          unobserve(element: Element): void {
-            observedElements.delete(element);
-          }
-          disconnect(): void {
-            observedElements.clear();
-          }
-        },
-      );
-    });
-
-    afterEach(() => {
-      vi.restoreAllMocks();
-      vi.unstubAllGlobals();
-    });
+    };
 
     it(
-      'should re-sync filter cell widths when the table header row resizes',
+      'renders filter buttons in column headers when enableFiltering is true',
       async () => {
-        const { container, rerender } = render(renderFilteringTable(NARROW_DIMENSIONS));
+        renderMultiQueryPanel([MOCK_MULTI_QUERY_DATA_Q1, MOCK_MULTI_QUERY_DATA_Q2], MULTI_QUERY_TABLE_OPTIONS);
 
-        await waitFor(() => expect(getFirstFilterCell().style.width).toBe('120px'));
-        const initialHeaderRow = container.querySelector('thead tr');
-        expect(observedElements.has(initialHeaderRow!)).toBe(true);
+        await screen.findByRole('cell', { name: 'ns-a' });
 
-        headerCellWidth = 150;
-        rerender(renderFilteringTable(WIDE_DIMENSIONS));
-
-        // The virtualized table keeps its header row mounted, so the resize observer drives the re-sync.
-        const currentHeaderRow = container.querySelector('thead tr');
-        expect(currentHeaderRow).toBe(initialHeaderRow);
-        expect(observedElements.has(currentHeaderRow!)).toBe(true);
-
-        act(() => observedElements.get(currentHeaderRow!)?.());
-        await waitFor(() => expect(getFirstFilterCell().style.width).toBe('150px'));
+        // Each visible column header should have a filter button
+        const filterButtons = screen.getAllByRole('button', { name: 'filter column' });
+        expect(filterButtons.length).toBe(3);
       },
       TEST_TIMEOUT,
     );
 
     it(
-      'should observe the new header row and release the old one when the header row is replaced',
+      'does not render filter buttons when enableFiltering is false',
       async () => {
-        const { container } = render(renderFilteringTable(NARROW_DIMENSIONS));
+        renderMultiQueryPanel([MOCK_MULTI_QUERY_DATA_Q1, MOCK_MULTI_QUERY_DATA_Q2], {
+          ...MULTI_QUERY_TABLE_OPTIONS,
+          enableFiltering: false,
+        });
 
-        await waitFor(() => expect(getFirstFilterCell().style.width).toBe('120px'));
-        const initialHeaderRow = container.querySelector('thead tr')!;
-        expect(observedElements.has(initialHeaderRow)).toBe(true);
+        await screen.findByRole('cell', { name: 'ns-a' });
 
-        headerCellWidth = 150;
-        const newHeaderRow = initialHeaderRow.cloneNode(true) as Element;
-        act(() => initialHeaderRow.replaceWith(newHeaderRow));
+        expect(screen.queryAllByRole('button', { name: 'filter column' })).toHaveLength(0);
+      },
+      TEST_TIMEOUT,
+    );
 
-        await waitFor(() => expect(observedElements.has(newHeaderRow)).toBe(true));
-        expect(observedElements.has(initialHeaderRow)).toBe(false);
-        expect(getFirstFilterCell().style.width).toBe('150px');
+    it(
+      'does not offer empty string values in the column filter',
+      async () => {
+        renderMultiQueryPanel([makeData({ '': 1, 'ns-a': 2 })], MULTI_QUERY_TABLE_OPTIONS);
+
+        await screen.findByRole('cell', { name: 'ns-a' });
+        await userEvent.click(screen.getAllByRole('button', { name: 'filter column' })[0]!);
+
+        // The dropdown should contain only Select all and the non-empty namespace.
+        expect(await screen.findByRole('checkbox', { name: 'ns-a' })).toBeInTheDocument();
+        expect(screen.getAllByRole('checkbox')).toHaveLength(2);
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
+      'filtering a column to a single value hides other rows',
+      async () => {
+        renderMultiQueryPanel([MOCK_MULTI_QUERY_DATA_Q1, MOCK_MULTI_QUERY_DATA_Q2], MULTI_QUERY_TABLE_OPTIONS);
+
+        expect(await screen.findByRole('cell', { name: 'ns-a' })).toBeInTheDocument();
+        expect(await screen.findByRole('cell', { name: 'ns-b' })).toBeInTheDocument();
+
+        const filterButtons = screen.getAllByRole('button', { name: 'filter column' });
+        await userEvent.click(filterButtons[0]!);
+
+        const nsACheckbox = await screen.findByRole('checkbox', { name: 'ns-a' });
+        await userEvent.click(nsACheckbox);
+
+        await userEvent.keyboard('{Escape}');
+
+        await waitFor(() => {
+          expect(screen.queryByRole('cell', { name: 'ns-b' })).not.toBeInTheDocument();
+        });
+        expect(screen.getByRole('cell', { name: 'ns-a' })).toBeInTheDocument();
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
+      'cell configs use original data indices so conditional formatting is correct after filtering',
+      async () => {
+        const options: TableOptions = {
+          columnSettings: [
+            { name: 'timestamp', hide: true },
+            { name: 'namespace', header: 'Namespace' },
+            { name: 'value #1', header: 'Value 1' },
+            { name: 'value #2', header: 'Value 2' },
+          ],
+          cellSettings: [
+            { condition: { kind: 'Value', spec: { value: '100' } }, textColor: '#00ff00' },
+            { condition: { kind: 'Value', spec: { value: '200' } }, textColor: '#ffff00' },
+          ],
+          transforms: [
+            { kind: 'MergeSeries', spec: {} },
+            { kind: 'JoinByColumnValue', spec: { columns: ['namespace'] } },
+          ],
+          enableFiltering: true,
+        };
+
+        const queryResults = [
+          { definition: MOCK_TIME_SERIES_QUERY_DEFINITION, data: MOCK_MULTI_QUERY_DATA_Q1 },
+          { definition: MOCK_TIME_SERIES_QUERY_DEFINITION, data: MOCK_MULTI_QUERY_DATA_Q2 },
+        ];
+        render(
+          <SelectionProvider>
+            <ItemActionsProvider>
+              <VirtuosoMockContext.Provider value={{ viewportHeight: 600, itemHeight: 100 }}>
+                <ChartsProvider chartsTheme={testChartsTheme}>
+                  <TablePanel {...TEST_TIME_SERIES_TABLE_PROPS} spec={options} queryResults={queryResults} />
+                </ChartsProvider>
+              </VirtuosoMockContext.Provider>
+            </ItemActionsProvider>
+          </SelectionProvider>,
+        );
+
+        // Before filtering: both rows present, ns-b value #1=200 should be yellow
+        await screen.findByRole('cell', { name: 'ns-b' });
+        const nsBValueCell = await findCellContent('1_value #1');
+        expect(nsBValueCell).toHaveStyle({ color: '#ffff00' });
+
+        // Filter to show only ns-b
+        const filterButtons = screen.getAllByRole('button', { name: 'filter column' });
+        await userEvent.click(filterButtons[0]!);
+        const nsBCheckbox = await screen.findByRole('checkbox', { name: 'ns-b' });
+        await userEvent.click(nsBCheckbox);
+
+        // Close the popover so the table is no longer aria-hidden
+        await userEvent.keyboard('{Escape}');
+
+        // ns-a hidden; ns-b's conditional color must still be yellow (original index preserved)
+        await waitFor(() => {
+          expect(screen.queryByRole('cell', { name: 'ns-a' })).not.toBeInTheDocument();
+        });
+        const nsBValueCellAfterFilter = await findCellContent('1_value #1');
+        expect(nsBValueCellAfterFilter).toHaveStyle({ color: '#ffff00' });
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
+      'filtering Value 2 column to N/A keeps ns-b and hides ns-a',
+      async () => {
+        renderMultiQueryPanel([MOCK_MULTI_QUERY_DATA_Q1, MOCK_MULTI_QUERY_DATA_Q2], MULTI_QUERY_TABLE_OPTIONS);
+
+        expect(await screen.findByRole('cell', { name: 'ns-a' })).toBeInTheDocument();
+        expect(await screen.findByRole('cell', { name: 'ns-b' })).toBeInTheDocument();
+
+        const filterButtons = screen.getAllByRole('button', { name: 'filter column' });
+        await userEvent.click(filterButtons[2]!);
+
+        const naCheckbox = await screen.findByRole('checkbox', { name: 'N/A' });
+        await userEvent.click(naCheckbox);
+
+        await userEvent.keyboard('{Escape}');
+
+        await waitFor(() => {
+          expect(screen.queryByRole('cell', { name: 'ns-a' })).not.toBeInTheDocument();
+        });
+        expect(screen.getByRole('cell', { name: 'ns-b' })).toBeInTheDocument();
       },
       TEST_TIMEOUT,
     );
