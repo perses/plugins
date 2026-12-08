@@ -68,7 +68,8 @@ describe('buildQuery', () => {
         'FROM otel.otel_traces',
         'WHERE $__timeFilter(Timestamp)',
         "  AND SpanKind = 'Server'",
-        '  AND ServiceName IN (${service:sqlstring})',
+        // All the services are read when all of them are selected.
+        '  AND $__conditionalAll(ServiceName IN (${service:sqlstring}), $service)',
         'GROUP BY time, ServiceName, `http.method`',
         'ORDER BY time',
       ].join('\n'),

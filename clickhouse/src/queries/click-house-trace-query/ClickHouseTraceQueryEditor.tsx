@@ -17,9 +17,12 @@ import type { ReactElement } from 'react';
 
 import { ClickHouseDatasourceSelect, DraftTextField } from '../../components';
 import { isTableName } from '../../model/sql';
+import { useSchemaSource, useTables } from '../../model/use-schema';
 import { withQuery } from '../../query-builder/build-query';
+import { tableOptions } from '../../query-builder/builder-schema';
 import type { ClickHouseQueryBuilderSpec } from '../../query-builder/query-builder-types';
 import { QueryField } from '../../query-builder/QueryField';
+import { SuggestInput } from '../../query-builder/SuggestInput';
 import type { ClickHouseTraceQuerySpec } from './click-house-trace-query-types';
 import { DEFAULT_SEARCH_LIMIT, DEFAULT_TRACE_TABLE } from './click-house-trace-query-types';
 
@@ -32,6 +35,8 @@ export function ClickHouseTraceQueryEditor(props: ClickHouseTraceQueryEditorProp
   const { onChange, value, isReadonly } = props;
   const isTableValid = value.table === undefined || isTableName(value.table);
   const isTraceId = value.builder === undefined && SINGLE_WORD.test(value.query?.trim() ?? '');
+  // The tables of the datasource are suggested, the ones of spans first.
+  const tables = useTables(useSchemaSource(value.datasource));
 
   const handleLimitChange = (text: string): void => {
     const limit = Number(text);
@@ -73,9 +78,11 @@ export function ClickHouseTraceQueryEditor(props: ClickHouseTraceQueryEditorProp
       <Stack direction="row" spacing={1.5}>
         {/* The builder names the table of the spans itself. */}
         {value.builder === undefined ? (
-          <DraftTextField
+          <SuggestInput
             label="Trace Table"
-            value={value.table}
+            value={value.table ?? ''}
+            options={tableOptions(tables.data ?? [], 'traces')}
+            isLoading={tables.isFetching}
             onChange={(table) => onChange({ ...value, table: table.trim() || undefined })}
             placeholder={DEFAULT_TRACE_TABLE}
             error={!isTableValid}
@@ -87,16 +94,19 @@ export function ClickHouseTraceQueryEditor(props: ClickHouseTraceQueryEditorProp
             isReadonly={isReadonly}
           />
         ) : null}
-        <DraftTextField
-          label="Max Traces"
-          type="number"
-          value={value.limit === undefined ? '' : String(value.limit)}
-          onChange={handleLimitChange}
-          placeholder={String(DEFAULT_SEARCH_LIMIT)}
-          helperText="Maximum number of traces returned by a search."
-          isReadonly={isReadonly}
-          sx={{ maxWidth: 220 }}
-        />
+        {/* A trace ID displays a single trace: the limit is the one of the searches. */}
+        {isTraceId ? null : (
+          <DraftTextField
+            label="Max Traces"
+            type="number"
+            value={value.limit === undefined ? '' : String(value.limit)}
+            onChange={handleLimitChange}
+            placeholder={String(DEFAULT_SEARCH_LIMIT)}
+            helperText="Maximum number of traces returned by a search."
+            isReadonly={isReadonly}
+            sx={{ maxWidth: 220 }}
+          />
+        )}
       </Stack>
     </Stack>
   );

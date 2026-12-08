@@ -11,6 +11,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import type { CompletionSource } from '@codemirror/autocomplete';
+import { autocompletion } from '@codemirror/autocomplete';
 import { EditorView } from '@codemirror/view';
 import { useTheme, InputLabel, Stack } from '@mui/material';
 import type { ReactCodeMirrorProps } from '@uiw/react-codemirror';
@@ -23,6 +25,8 @@ export type ClickQLEditorProps = Omit<ReactCodeMirrorProps, 'theme' | 'extension
   label?: string;
   /** Leaves the label out, when the editor is under a title of its own. The label still names the editor. */
   hideLabel?: boolean;
+  /** Suggests what can be typed at the cursor, such as the tables and the columns of the datasource. */
+  completion?: CompletionSource;
 };
 
 const BASIC_SETUP: ReactCodeMirrorProps['basicSetup'] = {
@@ -31,6 +35,8 @@ const BASIC_SETUP: ReactCodeMirrorProps['basicSetup'] = {
   foldGutter: false,
   syntaxHighlighting: true,
 };
+// The completion of the editor replaces the default one, which has nothing to suggest.
+const BASIC_SETUP_WITH_COMPLETION: ReactCodeMirrorProps['basicSetup'] = { ...BASIC_SETUP, autocompletion: false };
 
 const EXTENSIONS = [
   EditorView.lineWrapping,
@@ -44,10 +50,17 @@ const EXTENSIONS = [
 ];
 
 export function ClickQLEditor(props: ClickQLEditorProps): ReactElement {
-  const { label = 'ClickHouse Query', hideLabel, ...editorProps } = props;
+  const { label = 'ClickHouse Query', hideLabel, completion, ...editorProps } = props;
   const theme = useTheme();
   // The editor is reconfigured each time its extensions change: keep them stable.
-  const extensions = useMemo(() => [...EXTENSIONS, EditorView.contentAttributes.of({ 'aria-label': label })], [label]);
+  const extensions = useMemo(
+    () => [
+      ...EXTENSIONS,
+      EditorView.contentAttributes.of({ 'aria-label': label }),
+      ...(completion ? [autocompletion({ override: [completion] })] : []),
+    ],
+    [label, completion],
+  );
 
   return (
     <Stack position="relative">
@@ -67,7 +80,7 @@ export function ClickQLEditor(props: ClickQLEditorProps): ReactElement {
         {...editorProps}
         style={{ border: `1px solid ${theme.palette.divider}` }}
         theme={theme.palette.mode === 'dark' ? 'dark' : 'light'}
-        basicSetup={BASIC_SETUP}
+        basicSetup={completion ? BASIC_SETUP_WITH_COMPLETION : BASIC_SETUP}
         extensions={extensions}
       />
     </Stack>

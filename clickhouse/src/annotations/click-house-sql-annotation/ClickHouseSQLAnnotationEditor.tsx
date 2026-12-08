@@ -34,6 +34,7 @@ export function ClickHouseSQLAnnotationEditor(props: ClickHouseSQLAnnotationEdit
         label="ClickHouse Query"
         value={value.query}
         onChange={(query) => onChange({ ...value, query })}
+        datasource={value.datasource}
         placeholder="Enter a ClickHouse SQL query returning the annotations"
         isReadonly={isReadonly}
       />

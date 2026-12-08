@@ -62,6 +62,11 @@ export const AGGREGATION_FUNCTIONS = [
 /** Function adding up the rows of an interval. `rate` is the number of rows per second. */
 export type AggregationFunction = (typeof AGGREGATION_FUNCTIONS)[number];
 
+/** needsNumbers reports whether an aggregation function reads numbers: counting values reads values of any type. */
+export function needsNumbers(aggregation: AggregationFunction): boolean {
+  return aggregation !== 'count' && aggregation !== 'rate' && aggregation !== 'count_distinct';
+}
+
 export interface QueryBuilderAggregation {
   function: AggregationFunction;
   /** Column, or expression such as `Duration / 1e6`, the function reads. Not used by `count` and `rate`. */

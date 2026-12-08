@@ -68,6 +68,8 @@ export interface ValueCount {
 export interface MapKey {
   column: string;
   key: string;
+  /** True when the values of the key in the sample are numbers, apart from empty ones: a map of texts may hold numbers. */
+  isNumeric?: boolean;
 }
 
 /** The time column of a table and the time range its rows are read from. */
@@ -158,11 +160,18 @@ function tableSource(table: TableRef): string {
   return table.database === undefined ? name : `${quoteIdentifier(table.database)}.${name}`;
 }
 
-function timeCondition(time: TimeScope | undefined): string {
-  if (!time) return '';
-  const start = Math.floor(time.range.start.getTime() / 1000);
-  const end = Math.ceil(time.range.end.getTime() / 1000);
-  return `WHERE ${time.column} >= toDateTime(${start}) AND ${time.column} <= toDateTime(${end})`;
+/**
+ * whereClause keeps the rows of the time range, when the table has a time column, that meet every condition: the
+ * suggestions of a field follow the fields set before it, e.g. the values of a filter follow the filters above it.
+ */
+function whereClause(time: TimeScope | undefined, conditions: string[] = []): string {
+  const all = conditions.map((condition) => `(${condition})`);
+  if (time) {
+    const start = Math.floor(time.range.start.getTime() / 1000);
+    const end = Math.ceil(time.range.end.getTime() / 1000);
+    all.unshift(`${time.column} >= toDateTime(${start}) AND ${time.column} <= toDateTime(${end})`);
+  }
+  return all.length === 0 ? '' : `WHERE ${all.join(' AND ')}`;
 }
 
 function toBoolean(value: unknown): boolean {
@@ -225,17 +234,23 @@ export async function listColumns(
 }
 
 /**
- * mapKeysQuery lists the keys of map columns, the most frequent ones first. They are read from a sample of the rows:
- * a table has no list of the keys of its maps.
+ * mapKeysQuery lists the keys of map columns, the most frequent ones first, and tells the ones holding numbers. They
+ * are read from a sample of the rows: a table has no list of the keys of its maps.
  */
-export function mapKeysQuery(table: TableRef, columns: string[], time?: TimeScope): string {
+export function mapKeysQuery(table: TableRef, columns: string[], time?: TimeScope, conditions?: string[]): string {
   const names = columns.map(columnExpression);
-  const pairs = columns.map((column, index) => `arrayMap(k -> (${quoteString(column)}, k), mapKeys(${names[index]}))`);
+  const entries = columns.map((column, index) => {
+    const name = names[index] ?? '';
+    // Empty values tell nothing: a key whose values are all empty is not numeric.
+    const isNumeric = "if(toString(v) = '', NULL, isNotNull(toFloat64OrNull(toString(v))))";
+    return `arrayMap((k, v) -> (${quoteString(column)}, k, ${isNumeric}), mapKeys(${name}), mapValues(${name}))`;
+  });
   return [
-    `SELECT arrayJoin(arrayConcat(${pairs.join(', ')})) AS pair, count() AS rows`,
-    `FROM (SELECT ${names.join(', ')} FROM ${tableSource(table)} ${timeCondition(time)} LIMIT ${SAMPLE_ROWS})`,
-    'GROUP BY pair',
-    'ORDER BY rows DESC, pair',
+    'SELECT entry.1 AS map_column, entry.2 AS map_key, count() AS rows, min(entry.3) AS is_numeric',
+    `FROM (SELECT arrayJoin(arrayConcat(${entries.join(', ')})) AS entry`,
+    `  FROM (SELECT ${names.join(', ')} FROM ${tableSource(table)} ${whereClause(time, conditions)} LIMIT ${SAMPLE_ROWS}))`,
+    'GROUP BY map_column, map_key',
+    'ORDER BY rows DESC, map_column, map_key',
     `LIMIT ${MAX_KEYS}`,
   ].join('\n');
 }
@@ -247,25 +262,26 @@ export async function listMapKeys(
   columns: string[],
   time?: TimeScope,
   signal?: AbortSignal,
+  conditions?: string[],
 ): Promise<MapKey[]> {
   if (columns.length === 0) return [];
-  const response = await client.query({ query: mapKeysQuery(table, columns, time), signal });
-  const keys: MapKey[] = [];
-  for (const row of response.rows) {
-    const pair = row[0];
-    if (Array.isArray(pair)) keys.push({ column: toText(pair[0]), key: toText(pair[1]) });
-  }
-  return keys;
+  const response = await client.query({ query: mapKeysQuery(table, columns, time, conditions), signal });
+  // In the order of the columns of the query.
+  return response.rows.map(([column, key, _rows, isNumeric]) => ({
+    column: toText(column),
+    key: toText(key),
+    isNumeric: toBoolean(isNumeric),
+  }));
 }
 
 /**
  * valuesQuery lists the values of an expression, such as a column or a key of a map column, the most frequent ones
  * first. They are read from a sample of the rows, so that it stays fast on a large table.
  */
-export function valuesQuery(table: TableRef, expression: string, time?: TimeScope): string {
+export function valuesQuery(table: TableRef, expression: string, time?: TimeScope, conditions?: string[]): string {
   return [
     'SELECT toString(sampled) AS value, count() AS rows',
-    `FROM (SELECT ${expression} AS sampled FROM ${tableSource(table)} ${timeCondition(time)} LIMIT ${SAMPLE_ROWS})`,
+    `FROM (SELECT ${expression} AS sampled FROM ${tableSource(table)} ${whereClause(time, conditions)} LIMIT ${SAMPLE_ROWS})`,
     'GROUP BY value',
     'ORDER BY rows DESC, value',
     `LIMIT ${MAX_VALUES}`,
@@ -279,8 +295,9 @@ export async function listValues(
   expression: string,
   time?: TimeScope,
   signal?: AbortSignal,
+  conditions?: string[],
 ): Promise<ValueCount[]> {
-  const response = await client.query({ query: valuesQuery(table, expression, time), signal });
+  const response = await client.query({ query: valuesQuery(table, expression, time, conditions), signal });
   return response.rows.map((row) => ({ value: toText(row[0]), rows: toNumber(row[1]) ?? 0 }));
 }
 
@@ -288,7 +305,7 @@ export async function listValues(
 export function sampleQuery(table: TableRef, limit: number, time?: TimeScope): string {
   return [
     `SELECT * FROM ${tableSource(table)}`,
-    timeCondition(time),
+    whereClause(time),
     time ? `ORDER BY ${time.column} DESC` : '',
     `LIMIT ${limit}`,
   ]

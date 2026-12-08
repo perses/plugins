@@ -24,26 +24,38 @@ The buttons above the columns open the other tabs of the explorer with a first q
 
 Only the tables the ClickHouse user of the datasource may read are listed: they come from `system.tables` and `system.columns`.
 
+The query editors suggest the same names while a query is typed. Ctrl+Space shows the suggestions at any point of a statement:
+
+- The SQL editors suggest the tables after `FROM` and `JOIN`, the keys of a `Map` column after `column['`, the macros and the variables of the dashboard after `$`, and otherwise the columns of the tables the statement reads, the SQL keywords and the usual functions.
+- The trace table suggests the tables of the datasource, the ones holding spans first. The series name format suggests `{{label}}` for the label columns of the query, and the min step the usual intervals and the variables of the dashboard.
+- The fields of the [query builder](#query-builder) suggest the tables, the columns, the keys and the values of the datasource.
+
 ## Query builder
 
-The editors of the time series, log, trace and profile queries write their statement either as **SQL** or with the **Builder**: a button above the query switches between them. The builder is optional. It writes plain SQL, displayed under it, that can be edited by hand after switching to SQL. Going back to the builder once the SQL was edited starts a new query: the builder does not read SQL.
+The editors of the time series, log, trace and profile queries write their statement either as **SQL** or with the **Builder**: a button above the query switches between them. The builder is optional. It writes plain SQL, displayed under it: switching to SQL keeps this statement, which can then be edited by hand.
 
-The builder suggests what it finds in the datasource, the OpenTelemetry tables first, and accepts any expression:
+Switching back to the builder reads the SQL into the builder when the builder can write a query with the same table, conditions, values and groups. The query it writes may differ in its spaces, in the names and the order of its columns, and in the clauses it always writes: the sorting of the rows, and the limit of the logs. A message then offers to restore the SQL. When the builder can not write the query, for example a join, a subquery, conditions joined with `OR`, or a value computed from several functions, the editor stays on SQL and tells why: a new query can still be started in the builder.
 
-| Field       | Queries      | Description                                                                                                                                                                                                                 |
-|-------------|--------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Table       | All          | The table to read: `table`, or `database.table` outside of the database of the datasource. Selecting a table sets the query that suits its columns.                                                                         |
-| Time column | All          | The date/time column the rows are filtered on the time range with. It is found in the columns of the table. Without it, the rows are read whatever the time range, except for a trace search, which filters on `Timestamp`. |
-| Format      | Time series  | **Time series** computes the values over each interval of the time range. **Table** computes them over the whole time range, for the stat, gauge, bar and table panels.                                                     |
-| Values      | Time series  | What is computed from the rows: count, rate (rows per second), count distinct, sum, average, min, max and percentiles of a column or of an expression, such as `Duration / 1e6`. A value can be given a name.               |
-| Group by    | Time series  | The columns the rows are grouped by: there is one series, or one row, per group. A column that is not a text is grouped as a text, with `toString(column)`: a time series query reads its numeric columns as values.        |
-| Columns     | Logs         | The columns of the logs. By default, every column of the table.                                                                                                                                                             |
-| Limit       | Logs, tables | The maximum number of logs, 1000 by default, or of rows of a table.                                                                                                                                                         |
-| Filters     | All          | The conditions the rows have to meet: a column, an operator and a value.                                                                                                                                                    |
+The builder suggests what it finds in the datasource, the OpenTelemetry tables first, and accepts any expression. Each field suggests what the rows meeting the filters above it hold:
 
-A column is a column of the table, a key of one of its `Map` columns, as in `SpanAttributes['http.method']`, or any expression. The values of the column of a filter are suggested from the rows of the time range.
+| Field       | Queries      | Description                                                                                                                                                                                                                                                |
+|-------------|--------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Table       | All          | The table to read: `table`, or `database.table` outside of the database of the datasource. Selecting a table sets the query that suits its columns.                                                                                                        |
+| Time column | All          | The date/time column the rows are filtered on the time range with. It is found in the columns of the table. Without it, the rows are read whatever the time range, except for a trace search, which filters on `Timestamp`.                                |
+| Format      | Time series  | **Time series** computes the values over each interval of the time range. **Table** computes them over the whole time range, for the stat, gauge, bar and table panels. The Graph tab of the explorer only offers it to bring a table back to time series. |
+| Filters     | All          | The conditions the rows have to meet: a column, an operator and a value. The fields below the filters suggest what the rows meeting them hold.                                                                                                             |
+| Values      | Time series  | What is computed from the rows: count, rate (rows per second), count distinct, sum, average, min, max and percentiles of a column or of an expression, such as `Duration / 1e6`. A value can be given a name.                                              |
+| Group by    | Time series  | The columns the rows are grouped by: there is one series, or one row, per group. A column that is not a text is grouped as a text, with `toString(column)`: a time series query reads its numeric columns as values.                                       |
+| Columns     | Logs         | The columns of the logs. By default, every column of the table.                                                                                                                                                                                            |
+| Limit       | Logs, tables | The maximum number of logs, 1000 by default, or of rows of a table.                                                                                                                                                                                        |
 
-The value of a filter is written as a string literal, whatever the type of its column: ClickHouse compares numbers and dates with string literals. A value that is a variable, such as `$service`, matches every selected value of the variable. The `in` and `not in` operators take several values, separated by commas, `contains` looks for a text whatever its case, and `matches` takes a [regular expression](https://clickhouse.com/docs/sql-reference/functions/string-search-functions#match).
+A column is a column of the table, a key of one of its `Map` columns, as in `SpanAttributes['http.method']`, or any expression. The keys and the values are suggested from a sample of the rows of the time range that meet the filters above the field: once a filter selects a metric, or a service, the attributes and the values suggested are the ones of this metric, or of this service. A filter on a variable is not taken into account for the suggestions.
+
+- The values of a filter are suggested with the variables of the dashboard.
+- A sum, an average, a min, a max or a percentile suggests the numeric columns and the keys holding numbers. A key of a map of texts, like the attributes of OpenTelemetry, is converted to a number, as in `toFloat64OrNull(SpanAttributes['http.response.status_code'])`.
+- Group by suggests the texts with few values first, such as `ServiceName`, then the attributes of the rows, then the ones of their resource and scope. Times, and the measures of the metric tables, make no groups.
+
+The value of a filter is written as a string literal, whatever the type of its column: ClickHouse compares numbers and dates with string literals. A value that is a variable, such as `$service`, matches every selected value of the variable: with `=`, the filter is skipped when all the values are selected, with [`$__conditionalAll`](#time-range-and-interval). The `in` and `not in` operators take several values, separated by commas, `contains` looks for a text whatever its case, and `matches` takes a [regular expression](https://clickhouse.com/docs/sql-reference/functions/string-search-functions#match).
 
 For example, the rate and the latency of the requests of the selected services, by HTTP method:
 
@@ -62,7 +74,7 @@ SELECT
 FROM otel_traces
 WHERE $__timeFilter(Timestamp)
   AND SpanKind = 'Server'
-  AND ServiceName IN (${service:sqlstring})
+  AND $__conditionalAll(ServiceName IN (${service:sqlstring}), $service)
 GROUP BY time, ServiceName, `http.method`
 ORDER BY time
 ```

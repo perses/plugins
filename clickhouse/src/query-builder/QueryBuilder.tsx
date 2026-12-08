@@ -12,14 +12,15 @@
 // limitations under the License.
 
 import { Stack, ToggleButton, ToggleButtonGroup } from '@mui/material';
-import { useEvent } from '@perses-dev/plugin-system';
+import { useEvent, VariableContext } from '@perses-dev/plugin-system';
 import { useQueryClient } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
-import { useRef, useState } from 'react';
+import { useContext, useRef, useState } from 'react';
 
 import { DraftTextField } from '../components/DraftTextField';
+import { useQueryView } from '../components/query-view';
 import type { ClickHouseDatasourceSelectValue } from '../model/click-house-selectors';
-import type { ColumnInfo } from '../model/schema';
+import type { ColumnInfo, MapKey } from '../model/schema';
 import { columnExpression, isDateTimeType, parseTableName } from '../model/schema';
 import {
   columnsQueryOptions,
@@ -32,13 +33,14 @@ import {
 import { AggregationRows } from './AggregationRows';
 import { DEFAULT_LOG_LIMIT } from './build-query';
 import type { BuilderSchema } from './builder-schema';
-import { columnOptions, groupOptions, tableOptions } from './builder-schema';
+import { columnOptions, groupOptions, suggestionConditions, tableOptions, variableOptions } from './builder-schema';
 import { FilterRows } from './FilterRows';
 import { createBuilder, KIND_SIGNALS } from './presets';
 import type { ClickHouseQueryBuilderSpec, QueryBuilderKind } from './query-builder-types';
 import { SuggestInput, SuggestListInput } from './SuggestInput';
 
 const NO_COLUMNS: ColumnInfo[] = [];
+const NO_KEYS: MapKey[] = [];
 
 export interface QueryBuilderProps {
   /** The kind of query to write. */
@@ -69,9 +71,10 @@ function tableHelperText(name: string, isValid: boolean, isMissing: boolean, err
 }
 
 /**
- * QueryBuilder writes a query from a few choices: the table, the values to compute, the columns to group by and the
- * filters. It suggests the tables, columns, keys of the attributes and values found in the datasource, with the
- * OpenTelemetry tables first, while accepting any expression.
+ * QueryBuilder writes a query from a few choices: the table, the filters, the values to compute and the columns to
+ * group by. It suggests the tables, columns, keys of the attributes and values found in the datasource, with the
+ * OpenTelemetry tables first, while accepting any expression. The suggestions of a field follow the fields above it:
+ * the keys and the values suggested are the ones of the rows meeting the filters set before.
  */
 export function QueryBuilder(props: QueryBuilderProps): ReactElement {
   const { kind, datasource, value, onChange, isReadonly } = props;
@@ -81,17 +84,26 @@ export function QueryBuilder(props: QueryBuilderProps): ReactElement {
   const table = parseTableName(value.table);
   const columns = useColumns(source, table);
   const time = useTimeScope(value.timeColumn?.trim() || undefined);
-  const mapKeys = useMapKeys(source, table, columns.data, time);
+  const mapKeys = useMapKeys(source, table, columns.data, time, suggestionConditions(value.filters ?? []));
+  // The variables of the dashboard: a filter can match the values selected in one of them.
+  const variables = useContext(VariableContext);
 
   const tableColumns = columns.data ?? NO_COLUMNS;
+  const tableMapKeys = mapKeys.data ?? NO_KEYS;
   const schema: BuilderSchema = {
     source,
     table,
     time,
-    columnOptions: columnOptions(tableColumns, mapKeys.data ?? []),
+    columns: tableColumns,
+    mapKeys: tableMapKeys,
+    columnOptions: columnOptions(tableColumns, tableMapKeys),
+    variableOptions: variableOptions(Object.keys(variables?.state ?? {})),
     isLoading: columns.isFetching || mapKeys.isFetching,
   };
   const isTable = kind === 'time-series' && value.format === 'table';
+  // A graph draws time series: the format is only offered there to bring a table back to time series.
+  const view = useQueryView();
+  const hasFormat = kind === 'time-series' && (view !== 'graph' || isTable);
   const isTableMissing = table !== undefined && columns.isSuccess && tableColumns.length === 0;
 
   const update = (changes: Partial<ClickHouseQueryBuilderSpec>): void =>
@@ -164,7 +176,7 @@ export function QueryBuilder(props: QueryBuilderProps): ReactElement {
           }
           sx={{ flex: '1 1 0' }}
         />
-        {kind === 'time-series' ? (
+        {hasFormat ? (
           <ToggleButtonGroup
             exclusive
             size="small"
@@ -182,6 +194,12 @@ export function QueryBuilder(props: QueryBuilderProps): ReactElement {
           </ToggleButtonGroup>
         ) : null}
       </Stack>
+      <FilterRows
+        filters={value.filters ?? []}
+        schema={schema}
+        onChange={(filters) => update({ filters })}
+        isReadonly={isReadonly}
+      />
       {kind === 'time-series' ? (
         <>
           <AggregationRows
@@ -194,7 +212,7 @@ export function QueryBuilder(props: QueryBuilderProps): ReactElement {
             <SuggestListInput
               label="Group by"
               value={value.groupBy ?? []}
-              options={groupOptions(tableColumns, mapKeys.data ?? [])}
+              options={groupOptions(tableColumns, tableMapKeys)}
               isLoading={schema.isLoading}
               onChange={(groupBy) => update({ groupBy })}
               isReadonly={isReadonly}
@@ -238,12 +256,6 @@ export function QueryBuilder(props: QueryBuilderProps): ReactElement {
           />
         </Stack>
       ) : null}
-      <FilterRows
-        filters={value.filters ?? []}
-        schema={schema}
-        onChange={(filters) => update({ filters })}
-        isReadonly={isReadonly}
-      />
     </Stack>
   );
 }

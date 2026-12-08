@@ -17,6 +17,7 @@ import type { ClickStackAlert, ClickStackAlertsParams } from '../../model/click-
 import { stubDatasourceStore } from '../../test/stubs';
 import { buildAlert } from './alerts';
 import { ClickStackAlertsQuery } from './ClickStackAlertsQuery';
+import { alertSuggestions } from './ClickStackAlertsQueryEditor';
 import { buildAlertsParams } from './get-click-stack-alerts-data';
 
 const now = Date.parse('2026-11-26T14:00:00Z');
@@ -205,5 +206,17 @@ describe('ClickStackAlertsQuery', () => {
         createContext({ alerts: [], total: 0 }).context,
       ),
     ).toEqual({ variables: ['team', 'name', 'ds'] });
+  });
+});
+
+describe('alertSuggestions', () => {
+  it('suggests the tags of the alerts, the most used first, and their names', () => {
+    expect(
+      alertSuggestions([
+        { id: '1', displayName: 'Checkout errors', tags: ['team:payments', 'prod'] },
+        { id: '2', name: 'Slow cart', tags: ['prod'] },
+        { id: '3', displayName: 'Checkout errors', tags: null },
+      ]),
+    ).toEqual({ tags: ['prod', 'team:payments'], names: ['Checkout errors', 'Slow cart'] });
   });
 });

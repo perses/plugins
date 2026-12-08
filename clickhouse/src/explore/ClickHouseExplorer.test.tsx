@@ -19,7 +19,7 @@ import { useContext } from 'react';
 
 import type { QueryView } from '../components/query-view';
 import { QueryViewContext } from '../components/query-view';
-import { ClickHouseExplorer, getTableTransforms, getVolumeQueries } from './ClickHouseExplorer';
+import { ClickHouseExplorer, getVolumeQueries } from './ClickHouseExplorer';
 import type { ClickHouseExplorerQueryParams } from './links';
 import { linkToSpan, linkToTrace } from './links';
 
@@ -30,6 +30,14 @@ const mocks = vi.hoisted(() => ({
   panels: [] as string[],
   editors: [] as Array<{ queryTypes: string[]; queries: QueryDefinition[] }>,
   views: [] as Array<QueryView | undefined>,
+  tables: [] as Array<{ queries: QueryDefinition[]; runs: number }>,
+}));
+
+vi.mock('./QueryResultTable', () => ({
+  QueryResultTables: ({ queries, runs }: { queries: QueryDefinition[]; runs: number }): null => {
+    mocks.tables.push({ queries, runs });
+    return null;
+  },
 }));
 
 vi.mock('./schema/SchemaExplorer', () => ({
@@ -112,6 +120,7 @@ describe('ClickHouseExplorer', () => {
     mocks.panels = [];
     mocks.editors = [];
     mocks.views = [];
+    mocks.tables = [];
   });
 
   it('graphs the time series queries by default, and lists them in the table tab', () => {
@@ -125,9 +134,15 @@ describe('ClickHouseExplorer', () => {
     mocks.panels = [];
     mocks.data = { tab: 'table', queries: [TIME_SERIES_QUERY] };
     render(<ClickHouseExplorer />);
-    expect(mocks.panels).toEqual(['Table']);
+    // The table shows the results as ClickHouse returns them, not their series.
+    expect(mocks.panels).toEqual([]);
+    expect(mocks.tables.at(-1)).toEqual({ queries: [TIME_SERIES_QUERY], runs: 0 });
     // The editors explain, and write, the queries of a table.
     expect(mocks.views.at(-1)).toBe('table');
+
+    // Running the queries again reads them again, even unchanged.
+    fireEvent.click(screen.getByRole('button', { name: 'Run Query' }));
+    expect(mocks.tables.at(-1)?.runs).toBe(1);
   });
 
   it('lists the logs of the log queries under their volume', () => {
@@ -243,25 +258,6 @@ describe('getVolumeQueries', () => {
       kind: 'ClickHouseTimeSeriesQuery',
       spec: { seriesNameFormat: '{{level}}' },
     });
-  });
-});
-
-describe('getTableTransforms', () => {
-  it('pivots the value columns of a query whose rows have a single label column', () => {
-    expect(
-      getTableTransforms([
-        { __name__: 'spans', service: 'api' },
-        { __name__: 'errors', service: 'api' },
-      ]),
-    ).toEqual([{ kind: 'PivotByLabel', spec: { columnLabel: '__name__', rowField: 'service' } }]);
-  });
-
-  it('leaves the other results as they are', () => {
-    // A single value column.
-    expect(getTableTransforms([{ service: 'api' }, { service: 'web' }])).toEqual([]);
-    // Rows identified by several columns can not be pivoted.
-    expect(getTableTransforms([{ __name__: 'spans', service: 'api', kind: 'Server' }])).toEqual([]);
-    expect(getTableTransforms([{ __name__: 'spans' }, undefined])).toEqual([]);
   });
 });
 

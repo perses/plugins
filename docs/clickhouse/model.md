@@ -480,7 +480,7 @@ filters: # Optional
   - # The column, or an expression such as `SpanAttributes['http.method']`.
     column: <string>
     operator: <enum = "=" | "!=" | "<" | "<=" | ">" | ">=" | "in" | "not in" | "contains" | "not contains" | "matches">
-    # The value, written as a string literal. A variable, such as `$service`, matches each of its selected values.
+    # The value, written as a string literal. A variable, such as `$service`, matches each of its selected values: with `=`, the filter is skipped when all are selected.
     value: <string>
 
 # Time series queries: a point per interval (`time_series`, the default),

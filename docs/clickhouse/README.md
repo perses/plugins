@@ -82,7 +82,7 @@ See also technical docs related to this plugin:
 
 The ClickHouse explorer runs ad hoc queries from the Explore page of Perses, in one tab per kind of result:
 
-- **Graph** and **Table**: time series queries, as a graph or as a table.
+- **Graph** and **Table**: time series queries, as a graph or as a table. The table shows the result as ClickHouse returns it: its columns in the order and with the names of the `SELECT`, and its rows in the order of the query. A click on the header of a column sorts the rows.
 - **Logs**: log queries, under the volume of their logs over time.
 - **Traces**: trace searches, and the trace opened from a search or from its ID.
 - **Profiles**: profile queries, as a flame graph.
@@ -101,7 +101,7 @@ See also technical docs related to this plugin:
 
 ## ClickStack Alerts Query (`ClickStackAlertsQuery`)
 
-The ClickStack alerts query lists the alerts defined in ClickStack with their current state, to display them in an alert table.
+The ClickStack alerts query lists the alerts defined in ClickStack with their current state, to display them in an alert table. Its editor suggests the tags and the names of the alerts of the datasource.
 
 See also technical docs related to this plugin:
 

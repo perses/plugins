@@ -21,7 +21,10 @@ import type * as UseSchemaModule from '../model/use-schema';
 import { OTEL_TABLES, stubSchemaClient, stubSchemaSource } from '../test/stubs';
 import { ClickHouseLogQueryEditor } from './click-house-log-query/ClickHouseLogQueryEditor';
 import { ClickHouseProfileQueryEditor } from './click-house-profile-query/ClickHouseProfileQueryEditor';
-import { ClickHouseTimeSeriesQueryEditor } from './click-house-time-series-query/ClickHouseQueryEditor';
+import {
+  ClickHouseTimeSeriesQueryEditor,
+  seriesNameOptions,
+} from './click-house-time-series-query/ClickHouseQueryEditor';
 import { ClickHouseTraceQueryEditor } from './click-house-trace-query/ClickHouseTraceQueryEditor';
 
 vi.mock('../model/use-schema', async (importOriginal) => {
@@ -69,12 +72,17 @@ describe('query editors', () => {
     expect(screen.getByText(/A time series query returns a "time" column/)).toBeInTheDocument();
     // The exemplar query has a help of its own.
     expect(screen.getByText(/An exemplar query returns a time column/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Series Name Format')).toBeInTheDocument();
   });
 
   it('explains tables in the table view of the explorer, and starts the builder on a table', () => {
     renderEditor(<ClickHouseTimeSeriesQueryEditor value={{ query: '' }} onChange={onChange} />, 'table');
     expect(screen.getByText(/A query without a time column is a table/)).toBeInTheDocument();
     expect(screen.queryByText(/A time series query returns a "time" column/)).not.toBeInTheDocument();
+    // The table shows the result as it is: the names of the series, the step and the exemplars are for graphs.
+    expect(screen.queryByLabelText('Series Name Format')).not.toBeInTheDocument();
+    expect(screen.queryByText('Exemplar Query (optional)')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Min Step')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Builder' }));
     expect(onChange).toHaveBeenCalledWith({ query: '', builder: { table: '', format: 'table' } });
@@ -94,6 +102,33 @@ describe('query editors', () => {
     expect(onChange.mock.lastCall?.[0]).toMatchObject({
       query: 'SELECT\n  count() AS count\nFROM otel_traces\nWHERE $__timeFilter(Timestamp)\nORDER BY count DESC',
       builder: { table: 'otel_traces', timeColumn: 'Timestamp', format: 'table' },
+    });
+  });
+
+  it('does not offer a table in a graph', () => {
+    renderEditor(
+      <ClickHouseTimeSeriesQueryEditor
+        value={{ query: 'SELECT 1', builder: { table: 'otel_traces', timeColumn: 'Timestamp' } }}
+        onChange={onChange}
+      />,
+      'graph',
+    );
+    expect(screen.queryByRole('group', { name: 'Format of the result' })).not.toBeInTheDocument();
+  });
+
+  it('brings a table back to time series in a graph', () => {
+    renderEditor(
+      <ClickHouseTimeSeriesQueryEditor
+        value={{ query: 'SELECT 1', builder: { table: 'otel_traces', timeColumn: 'Timestamp', format: 'table' } }}
+        onChange={onChange}
+      />,
+      'graph',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Time series' }));
+    expect(onChange.mock.lastCall?.[0].builder).toEqual({
+      table: 'otel_traces',
+      timeColumn: 'Timestamp',
+      format: 'time_series',
     });
   });
 
@@ -122,6 +157,9 @@ describe('query editors', () => {
       <ClickHouseTraceQueryEditor value={{ query: ' 5b8efff798038103d269b633813fc60c ' }} onChange={onChange} />,
     );
     expect(screen.getByText(/A trace ID, or a variable holding one, displays the trace/)).toBeInTheDocument();
+    // The limit is the one of the searches: a trace ID displays a single trace.
+    expect(screen.queryByLabelText('Max Traces')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Trace Table')).toBeInTheDocument();
   });
 
   it('explains a trace search for a statement', () => {
@@ -133,6 +171,7 @@ describe('query editors', () => {
     );
     expect(screen.getByText(/A trace search returns the "TraceId" and the "Timestamp"/)).toBeInTheDocument();
     expect(screen.getByLabelText('Trace Table')).toBeInTheDocument();
+    expect(screen.getByLabelText('Max Traces')).toBeInTheDocument();
   });
 
   it('reads the traces from the table the builder searches', async () => {
@@ -171,5 +210,26 @@ describe('query editors', () => {
     );
     expect(screen.getByText(/A log query returns a time column/)).toBeInTheDocument();
     expect(screen.getByText(/A profile query returns one row per sample/)).toBeInTheDocument();
+  });
+});
+
+describe('seriesNameOptions', () => {
+  it('suggests each label of the query, then all of them', () => {
+    expect(
+      seriesNameOptions(
+        'SELECT $__timeInterval(Timestamp) AS time, ServiceName, SpanName, count() AS spans FROM t GROUP BY time, ServiceName, SpanName',
+      ).map((option) => option.value),
+    ).toEqual(['{{ServiceName}}', '{{SpanName}}', '{{ServiceName}} - {{SpanName}}']);
+    expect(seriesNameOptions('SELECT count() FROM t')).toEqual([]);
+  });
+});
+
+describe('suggestions of the trace editor', () => {
+  it('suggests the tables of spans as the trace table', async () => {
+    renderEditor(
+      <ClickHouseTraceQueryEditor value={{ query: 'SELECT TraceId, Timestamp FROM x' }} onChange={onChange} />,
+    );
+    fireEvent.mouseDown(screen.getByLabelText('Trace Table'));
+    expect(await screen.findByRole('option', { name: /^otel_traces/ })).toBeInTheDocument();
   });
 });

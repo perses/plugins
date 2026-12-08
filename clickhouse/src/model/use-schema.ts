@@ -53,6 +53,24 @@ function loaded<Value>(value: Value | undefined): Value {
   return value;
 }
 
+/**
+ * withConditions reads suggestions from the rows meeting the conditions of the fields set before: when the conditions
+ * can not be read, e.g. while a filter is being written, they are read from every row instead.
+ */
+async function withConditions<Value>(
+  conditions: string[],
+  signal: AbortSignal,
+  read: (conditions: string[]) => Promise<Value>,
+): Promise<Value> {
+  if (conditions.length === 0) return read(conditions);
+  try {
+    return await read(conditions);
+  } catch (error) {
+    if (signal.aborted) throw error;
+    return read([]);
+  }
+}
+
 function timeScopeKey(time: TimeScope | undefined): unknown {
   return time ? [time.column, time.range.start.getTime(), time.range.end.getTime()] : null;
 }
@@ -94,37 +112,85 @@ export function useColumns(source: SchemaSource, table: TableRef | undefined): U
   return useQuery(columnsQueryOptions(source, table));
 }
 
-/** useMapKeys lists the keys of the map columns of a table, such as the attributes of OpenTelemetry. */
+/**
+ * mapKeysQueryOptions describes the query listing the keys of map columns of a table in the rows that meet the
+ * conditions, to run it from an event handler too.
+ */
+export function mapKeysQueryOptions(
+  source: SchemaSource,
+  table: TableRef | undefined,
+  mapColumns: string[],
+  time: TimeScope | undefined,
+  conditions: string[] = [],
+): UseQueryOptions<MapKey[], Error> {
+  const { client, selector } = source;
+  return {
+    queryKey: [
+      KEY,
+      'map-keys',
+      selector,
+      table?.database ?? null,
+      table?.name ?? null,
+      mapColumns,
+      timeScopeKey(time),
+      conditions,
+    ],
+    queryFn: ({ signal }) =>
+      withConditions(conditions, signal, (applied) =>
+        listMapKeys(loaded(client), loaded(table), mapColumns, time, signal, applied),
+      ),
+    enabled: client !== undefined && table !== undefined && mapColumns.length > 0,
+    staleTime: SCHEMA_STALE_TIME,
+    retry: false,
+  };
+}
+
+/**
+ * useMapKeys lists the keys of the map columns of a table, such as the attributes of OpenTelemetry, in the rows that
+ * meet the conditions.
+ */
 export function useMapKeys(
   source: SchemaSource,
   table: TableRef | undefined,
   columns: ColumnInfo[] | undefined,
   time: TimeScope | undefined,
+  conditions: string[] = [],
 ): UseQueryResult<MapKey[], Error> {
-  const { client, selector } = source;
   const mapColumns = (columns ?? []).filter((column) => isMapType(column.type)).map((column) => column.name);
   return useQuery({
-    queryKey: [KEY, 'map-keys', selector, table?.database ?? null, table?.name ?? null, mapColumns, timeScopeKey(time)],
-    queryFn: ({ signal }) => listMapKeys(loaded(client), loaded(table), mapColumns, time, signal),
-    enabled: client !== undefined && table !== undefined && mapColumns.length > 0,
-    staleTime: SCHEMA_STALE_TIME,
+    ...mapKeysQueryOptions(source, table, mapColumns, time, conditions),
     placeholderData: keepPreviousData,
-    retry: false,
   });
 }
 
-/** useValues lists the usual values of an expression of a table, such as a column or a key of a map column. */
+/**
+ * useValues lists the usual values of an expression of a table, such as a column or a key of a map column, in the
+ * rows that meet the conditions.
+ */
 export function useValues(
   source: SchemaSource,
   table: TableRef | undefined,
   expression: string | undefined,
   time: TimeScope | undefined,
   enabled = true,
+  conditions: string[] = [],
 ): UseQueryResult<ValueCount[], Error> {
   const { client, selector } = source;
   return useQuery({
-    queryKey: [KEY, 'values', selector, table?.database ?? null, table?.name ?? null, expression, timeScopeKey(time)],
-    queryFn: ({ signal }) => listValues(loaded(client), loaded(table), loaded(expression), time, signal),
+    queryKey: [
+      KEY,
+      'values',
+      selector,
+      table?.database ?? null,
+      table?.name ?? null,
+      expression,
+      timeScopeKey(time),
+      conditions,
+    ],
+    queryFn: ({ signal }) =>
+      withConditions(conditions, signal, (applied) =>
+        listValues(loaded(client), loaded(table), loaded(expression), time, signal, applied),
+      ),
     enabled: enabled && client !== undefined && table !== undefined && Boolean(expression),
     staleTime: VALUES_STALE_TIME,
     retry: false,

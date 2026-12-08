@@ -17,7 +17,9 @@ import PlusIcon from 'mdi-material-ui/Plus';
 import type { ReactElement } from 'react';
 
 import { DraftTextField } from '../components/DraftTextField';
+import { defaultAlias } from './build-query';
 import type { BuilderSchema } from './builder-schema';
+import { aggregationOptions } from './builder-schema';
 import type { AggregationFunction, QueryBuilderAggregation } from './query-builder-types';
 import { AGGREGATION_FUNCTIONS } from './query-builder-types';
 import { SuggestInput } from './SuggestInput';
@@ -84,7 +86,7 @@ function AggregationRow({ aggregation, schema, onChange, onRemove, isReadonly }:
         <SuggestInput
           label="Column"
           value={aggregation.column ?? ''}
-          options={schema.columnOptions}
+          options={aggregationOptions(aggregation.function, schema.columns, schema.mapKeys)}
           isLoading={schema.isLoading}
           onChange={(column) => onChange({ ...aggregation, column })}
           isReadonly={isReadonly}
@@ -101,7 +103,8 @@ function AggregationRow({ aggregation, schema, onChange, onRemove, isReadonly }:
           const { alias: _previous, ...rest } = aggregation;
           onChange(alias.trim() === '' ? rest : { ...rest, alias: alias.trim() });
         }}
-        placeholder="Optional"
+        // The name the value gets by default.
+        placeholder={defaultAlias(aggregation)}
         isReadonly={isReadonly}
         sx={{ flex: '1 1 40%' }}
       />

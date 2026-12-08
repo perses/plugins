@@ -117,13 +117,15 @@ export function stubSchemaClient(tables: StubTable[], defaultDatabase: string): 
         (table?.columns ?? []).map(([name, type]) => [name, type, '', 0, 0]),
       );
     }
-    if (sql.includes('AS pair')) {
+    if (sql.includes('AS map_key')) {
       return stubResponse(
         [
-          ['pair', 'Tuple(String, String)'],
+          ['map_column', 'String'],
+          ['map_key', 'String'],
           ['rows', 'UInt64'],
+          ['is_numeric', 'UInt8'],
         ],
-        (table?.mapKeys ?? []).map((pair) => [pair, '10']),
+        (table?.mapKeys ?? []).map(([column, key]) => [column, key, '10', 0]),
       );
     }
     if (sql.includes('AS sampled')) {

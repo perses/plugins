@@ -203,12 +203,16 @@ describe('schema queries', () => {
     const client = stubClient(() =>
       stubResponse(
         [
-          ['pair', 'Tuple(String, String)'],
+          ['map_column', 'String'],
+          ['map_key', 'String'],
           ['rows', 'UInt64'],
+          ['is_numeric', 'UInt8'],
         ],
         [
-          [['SpanAttributes', 'http.method'], '900'],
-          [['ResourceAttributes', 'service.name'], '800'],
+          ['SpanAttributes', 'http.method', '900', 0],
+          ['SpanAttributes', 'http.status_code', '850', 1],
+          // Keys whose values are all empty are neither.
+          ['ResourceAttributes', 'service.name', '800', null],
         ],
       ),
     );
@@ -221,15 +225,18 @@ describe('schema queries', () => {
         TIME,
       ),
     ).toEqual([
-      { column: 'SpanAttributes', key: 'http.method' },
-      { column: 'ResourceAttributes', key: 'service.name' },
+      { column: 'SpanAttributes', key: 'http.method', isNumeric: false },
+      { column: 'SpanAttributes', key: 'http.status_code', isNumeric: true },
+      { column: 'ResourceAttributes', key: 'service.name', isNumeric: false },
     ]);
+    const numeric = "if(toString(v) = '', NULL, isNotNull(toFloat64OrNull(toString(v))))";
     expect(client.statements()[0]).toBe(
       [
-        "SELECT arrayJoin(arrayConcat(arrayMap(k -> ('ResourceAttributes', k), mapKeys(ResourceAttributes)), arrayMap(k -> ('SpanAttributes', k), mapKeys(SpanAttributes)))) AS pair, count() AS rows",
-        'FROM (SELECT ResourceAttributes, SpanAttributes FROM `otel`.`otel_traces` WHERE Timestamp >= toDateTime(1796378400) AND Timestamp <= toDateTime(1796382001) LIMIT 100000)',
-        'GROUP BY pair',
-        'ORDER BY rows DESC, pair',
+        'SELECT entry.1 AS map_column, entry.2 AS map_key, count() AS rows, min(entry.3) AS is_numeric',
+        `FROM (SELECT arrayJoin(arrayConcat(arrayMap((k, v) -> ('ResourceAttributes', k, ${numeric}), mapKeys(ResourceAttributes), mapValues(ResourceAttributes)), arrayMap((k, v) -> ('SpanAttributes', k, ${numeric}), mapKeys(SpanAttributes), mapValues(SpanAttributes)))) AS entry`,
+        '  FROM (SELECT ResourceAttributes, SpanAttributes FROM `otel`.`otel_traces` WHERE Timestamp >= toDateTime(1796378400) AND Timestamp <= toDateTime(1796382001) LIMIT 100000))',
+        'GROUP BY map_column, map_key',
+        'ORDER BY rows DESC, map_column, map_key',
         'LIMIT 500',
       ].join('\n'),
     );
@@ -258,6 +265,23 @@ describe('schema queries', () => {
     ]);
     expect(client.statements()[0]).toContain(
       "FROM (SELECT SpanAttributes['http.method'] AS sampled FROM `otel_traces`  LIMIT 100000)",
+    );
+  });
+
+  it('reads the suggestions from the rows meeting the conditions of the fields set before', async () => {
+    const client = stubClient(() => stubResponse([['value', 'String']]));
+    await listValues(client, { name: 'otel_traces' }, 'SpanName', TIME, undefined, [
+      "ServiceName = 'cart'",
+      'Duration > 1',
+    ]);
+    await listMapKeys(client, { name: 'otel_traces' }, ['SpanAttributes'], undefined, undefined, [
+      "ServiceName = 'cart'",
+    ]);
+    expect(client.statements()[0]).toContain(
+      "WHERE Timestamp >= toDateTime(1796378400) AND Timestamp <= toDateTime(1796382001) AND (ServiceName = 'cart') AND (Duration > 1) LIMIT 100000",
+    );
+    expect(client.statements()[1]).toContain(
+      "FROM (SELECT SpanAttributes FROM `otel_traces` WHERE (ServiceName = 'cart') LIMIT 100000)",
     );
   });
 

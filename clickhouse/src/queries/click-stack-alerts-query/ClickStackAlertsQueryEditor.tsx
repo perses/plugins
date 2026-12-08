@@ -13,16 +13,23 @@
 
 import { Autocomplete, Stack, TextField } from '@mui/material';
 import type { DatasourceSelectProps, OptionsEditorProps } from '@perses-dev/plugin-system';
-import { DatasourceSelect } from '@perses-dev/plugin-system';
+import { DatasourceSelect, useDatasourceClient, useDatasourceSelectValueToSelector } from '@perses-dev/plugin-system';
+import { useQuery } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
 
-import { DraftTextField } from '../../components/DraftTextField';
-import type { ClickStackAlertSource, ClickStackAlertState } from '../../model/click-stack-client';
+import type {
+  ClickStackAlert,
+  ClickStackAlertSource,
+  ClickStackAlertState,
+  ClickStackClient,
+} from '../../model/click-stack-client';
+import type { ClickStackDatasourceSelectValue } from '../../model/click-stack-selectors';
 import {
   CLICKSTACK_DATASOURCE_KIND,
   DEFAULT_CLICKSTACK,
   isClickStackDatasourceSelectValue,
 } from '../../model/click-stack-selectors';
+import { SuggestInput } from '../../query-builder/SuggestInput';
 import type { ClickStackAlertsQuerySpec } from './click-stack-alerts-query-types';
 import { DEFAULT_ALERT_STATES } from './click-stack-alerts-query-types';
 
@@ -44,6 +51,37 @@ const SOURCE_LABELS: Record<ClickStackAlertSource, string> = {
 const SOURCE_OPTIONS = Object.keys(SOURCE_LABELS) as ClickStackAlertSource[];
 
 const NO_TAGS: string[] = [];
+const NO_ALERTS: ClickStackAlert[] = [];
+// The alerts of a ClickStack rarely change while a query is written.
+const ALERTS_STALE_TIME = 60 * 1000;
+
+/** useAlerts lists every alert of a ClickStack datasource, to suggest their tags and their names. */
+function useAlerts(datasource: ClickStackDatasourceSelectValue | undefined): ClickStackAlert[] {
+  const selector = useDatasourceSelectValueToSelector(datasource ?? DEFAULT_CLICKSTACK, CLICKSTACK_DATASOURCE_KIND);
+  const { data: client } = useDatasourceClient<ClickStackClient>(selector);
+  const { data } = useQuery({
+    queryKey: ['clickstack-alerts', selector],
+    queryFn: async ({ signal }) => {
+      if (client === undefined) throw new Error('The ClickStack datasource is not loaded yet');
+      return (await client.getAlerts({ signal })).alerts;
+    },
+    enabled: client !== undefined,
+    staleTime: ALERTS_STALE_TIME,
+    retry: false,
+  });
+  return data ?? NO_ALERTS;
+}
+
+/** alertSuggestions returns the tags of the alerts, the most used first, and their names. */
+export function alertSuggestions(alerts: ClickStackAlert[]): { tags: string[]; names: string[] } {
+  const counts = new Map<string, number>();
+  for (const tag of alerts.flatMap((alert) => alert.tags ?? [])) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+  const tags = [...counts.keys()].toSorted((a, b) => (counts.get(b) ?? 0) - (counts.get(a) ?? 0) || a.localeCompare(b));
+  const names = [
+    ...new Set(alerts.map((alert) => alert.displayName || alert.name || '').filter((name) => name !== '')),
+  ];
+  return { tags, names: names.toSorted((a, b) => a.localeCompare(b)) };
+}
 
 function isDefaultStates(states: ClickStackAlertState[]): boolean {
   return states.length === DEFAULT_ALERT_STATES.length && DEFAULT_ALERT_STATES.every((state) => states.includes(state));
@@ -51,6 +89,7 @@ function isDefaultStates(states: ClickStackAlertState[]): boolean {
 
 export function ClickStackAlertsQueryEditor(props: ClickStackAlertsQueryEditorProps): ReactElement {
   const { onChange, value, isReadonly } = props;
+  const suggestions = alertSuggestions(useAlerts(value.datasource));
 
   const handleDatasourceChange: DatasourceSelectProps['onChange'] = (next) => {
     if (!isClickStackDatasourceSelectValue(next)) {
@@ -120,7 +159,7 @@ export function ClickStackAlertsQueryEditor(props: ClickStackAlertsQueryEditorPr
         fullWidth
         size="small"
         readOnly={isReadonly}
-        options={NO_TAGS}
+        options={suggestions.tags}
         value={value.tags ?? NO_TAGS}
         onChange={(_event, tags) => {
           const cleaned = [...new Set(tags.map((tag) => tag.trim()).filter((tag) => tag !== ''))];
@@ -136,9 +175,10 @@ export function ClickStackAlertsQueryEditor(props: ClickStackAlertsQueryEditorPr
           />
         )}
       />
-      <DraftTextField
+      <SuggestInput
         label="Name"
-        value={value.search}
+        value={value.search ?? ''}
+        options={suggestions.names.map((name) => ({ value: name }))}
         onChange={(search) => onChange({ ...value, search: search.trim() || undefined })}
         helperText="Alerts whose name contains this text. Variables are supported."
         isReadonly={isReadonly}

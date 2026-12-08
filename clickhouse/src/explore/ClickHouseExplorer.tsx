@@ -22,21 +22,21 @@ import {
   useSuggestedStepMs,
   useTimeRange,
 } from '@perses-dev/plugin-system';
-import type { Labels, QueryDefinition, QueryPluginType } from '@perses-dev/spec';
+import type { QueryDefinition, QueryPluginType } from '@perses-dev/spec';
 import { isValidTraceId } from '@perses-dev/spec';
 import isEqual from 'lodash/isEqual';
 import type { ReactElement } from 'react';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useResizeObserver } from 'use-resize-observer';
 
 import { QueryViewContext } from '../components/query-view';
 import type { ClickHouseLogQuerySpec } from '../queries/click-house-log-query/click-house-log-query-types';
 import { createVolumeQuery } from '../queries/click-house-log-query/volume-query';
 import type { ClickHouseProfileQuerySpec } from '../queries/click-house-profile-query/click-house-profile-query-types';
-import { NAME_LABEL } from '../queries/click-house-time-series-query/time-series';
 import type { ClickHouseTraceQuerySpec } from '../queries/click-house-trace-query/click-house-trace-query-types';
 import type { ClickHouseExplorerQueryParams } from './links';
 import { linkToSpan, linkToTrace, TRACE_QUERY_KIND } from './links';
+import { QueryResultTables } from './QueryResultTable';
 import { SchemaExplorer } from './schema/SchemaExplorer';
 
 type ExplorerTab = 'graph' | 'table' | 'logs' | 'traces' | 'profiles' | 'schema';
@@ -68,8 +68,6 @@ const PROFILE_QUERY_PLUGINS = ['ClickHouseProfileQuery'];
 
 const PANEL_OPTIONS = { hideHeader: true };
 const GRAPH_SPEC = { legend: { position: 'bottom', mode: 'list' } };
-// The time of the rows is the one of the query: only their values and labels are worth a column.
-const TABLE_SPEC = { density: 'compact', columnSettings: [{ name: 'timestamp', hide: true }] };
 const LOGS_TABLE_SPEC = {};
 const VOLUME_SPEC = {
   legend: { position: 'bottom', mode: 'list' },
@@ -94,6 +92,8 @@ interface QueryDrafts {
   setDrafts: (queries: QueryDefinition[]) => void;
   /** Runs the edited queries: saves them in the state of the explorer. */
   run: () => void;
+  /** Number of times the queries were run. */
+  runs: number;
 }
 
 /**
@@ -102,6 +102,7 @@ interface QueryDrafts {
  */
 function useQueryDrafts(saved: QueryDefinition[], save: (queries: QueryDefinition[]) => void): QueryDrafts {
   const [drafts, setDrafts] = useState(saved);
+  const [runs, setRuns] = useState(0);
   const { refresh } = useTimeRange();
 
   // When the state of the explorer changes from elsewhere, e.g. a link opening a trace, show its queries.
@@ -113,12 +114,13 @@ function useQueryDrafts(saved: QueryDefinition[], save: (queries: QueryDefinitio
 
   const run = (): void => {
     setLastSaved(drafts);
+    setRuns((count) => count + 1);
     save(drafts);
     // Queries are cached by their content: running unchanged queries again needs a refresh.
     if (isEqual(drafts, saved)) refresh();
   };
 
-  return { drafts, setDrafts, run };
+  return { drafts, setDrafts, run, runs };
 }
 
 function GraphPanel({ queries }: { queries: QueryDefinition[] }): ReactElement {
@@ -143,59 +145,10 @@ function GraphPanel({ queries }: { queries: QueryDefinition[] }): ReactElement {
   );
 }
 
-/**
- * getTableTransforms returns the transforms displaying the series of a query as the table the query returns. A
- * query returning several value columns gives one series per column, named by the `__name__` label: when its rows
- * are identified by a single label column, the series are pivoted back into one column per value.
- */
-export function getTableTransforms(seriesLabels: Array<Labels | undefined>): Array<Record<string, unknown>> {
-  const labelNames = new Set<string>();
-  let hasValueNames = false;
-  for (const labels of seriesLabels) {
-    for (const name of Object.keys(labels ?? {})) {
-      if (name === NAME_LABEL) {
-        hasValueNames = true;
-      } else {
-        labelNames.add(name);
-      }
-    }
-  }
-  const [rowField] = labelNames;
-  if (!hasValueNames || labelNames.size !== 1 || rowField === undefined) return [];
-  return [{ kind: 'PivotByLabel', spec: { columnLabel: NAME_LABEL, rowField } }];
-}
-
-function ResultTable({ queries }: { queries: QueryDefinition[] }): ReactElement {
-  const { queryResults } = useDataQueries('TimeSeriesQuery');
-  // With several queries, the table suffixes their columns: they are left as they are.
-  const series = queryResults.length === 1 ? queryResults[0]?.data?.series : undefined;
-  const spec = useMemo(
-    () => ({ ...TABLE_SPEC, transforms: getTableTransforms((series ?? []).map((entry) => entry.labels)) }),
-    [series],
-  );
-
-  return (
-    <Panel
-      panelOptions={PANEL_OPTIONS}
-      definition={{ kind: 'Panel', spec: { queries, display: { name: '' }, plugin: { kind: 'Table', spec } } }}
-    />
-  );
-}
-
-function TablePanel({ queries }: { queries: QueryDefinition[] }): ReactElement {
-  return (
-    <Box height={PANEL_HEIGHT}>
-      <DataQueriesProvider definitions={queries} options={{ mode: 'instant' }}>
-        <ResultTable queries={queries} />
-      </DataQueriesProvider>
-    </Box>
-  );
-}
-
 function TimeSeriesExplorer({ view }: { view: 'graph' | 'table' }): ReactElement {
   const { data, setData } = useExplorerManagerContext<ClickHouseExplorerQueryParams>();
   const queries = data.queries ?? NO_QUERIES;
-  const { drafts, setDrafts, run } = useQueryDrafts(queries, (next) => setData({ ...data, queries: next }));
+  const { drafts, setDrafts, run, runs } = useQueryDrafts(queries, (next) => setData({ ...data, queries: next }));
 
   return (
     <Stack gap={1}>
@@ -209,7 +162,11 @@ function TimeSeriesExplorer({ view }: { view: 'graph' | 'table' }): ReactElement
           onQueryRun={run}
         />
       </QueryViewContext.Provider>
-      {view === 'table' ? <TablePanel queries={queries} /> : <GraphPanel queries={queries} />}
+      {view === 'table' ? (
+        <QueryResultTables queries={queries} height={PANEL_HEIGHT} runs={runs} />
+      ) : (
+        <GraphPanel queries={queries} />
+      )}
     </Stack>
   );
 }

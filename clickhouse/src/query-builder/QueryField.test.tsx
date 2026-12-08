@@ -136,7 +136,9 @@ describe('QueryField', () => {
   it('keeps a query written by hand until a table is selected', async () => {
     renderField({ initial: { query: 'SELECT now() AS time, 1 AS line' } });
 
+    // The builder can not read this query: a new one is started.
     fireEvent.click(screen.getByRole('button', { name: 'Builder' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start a new query' }));
 
     expect(onChange).toHaveBeenLastCalledWith('SELECT now() AS time, 1 AS line', { table: '' });
     expect(screen.getByText(/it is replaced once a table is selected/)).toBeInTheDocument();
@@ -205,6 +207,37 @@ describe('QueryField', () => {
     expect(onChange.mock.lastCall?.[0]).toContain("AND ServiceName = 'checkout'");
   });
 
+  it('suggests the keys and the values of the rows meeting the filters above', async () => {
+    renderField({
+      initial: {
+        query: LOGS_QUERY,
+        builder: {
+          ...LOGS_BUILDER,
+          filters: [
+            { column: 'ServiceName', operator: '=', value: 'checkout' },
+            { column: 'SeverityText', operator: '=', value: '' },
+          ],
+        },
+      },
+    });
+
+    const [, secondValue] = screen.getAllByLabelText('Value');
+    fireEvent.mouseDown(secondValue as HTMLElement);
+    await waitFor(() =>
+      expect(
+        client
+          .statements()
+          .some((sql) => sql.includes('SeverityText AS sampled') && sql.includes("(ServiceName = 'checkout')")),
+      ).toBe(true),
+    );
+    // The keys of the maps are the ones of the rows of the first filter.
+    await waitFor(() =>
+      expect(
+        client.statements().some((sql) => sql.includes('AS map_key') && sql.includes("(ServiceName = 'checkout')")),
+      ).toBe(true),
+    );
+  });
+
   it('keeps the builder as it is while its table is typed again', async () => {
     renderField({ initial: { query: LOGS_QUERY, builder: LOGS_BUILDER } });
 
@@ -265,14 +298,54 @@ describe('QueryField', () => {
     expect(onChange).toHaveBeenLastCalledWith(LOGS_QUERY, LOGS_BUILDER);
   });
 
-  it('starts a new builder once the statement was edited by hand', () => {
+  it('reads the SQL edited by hand into the builder', () => {
     renderField({ initial: { query: LOGS_QUERY, builder: LOGS_BUILDER } });
 
     fireEvent.click(screen.getByRole('button', { name: 'SQL' }));
-    fireEvent.change(screen.getByLabelText('ClickHouse Query'), { target: { value: `${LOGS_QUERY} -- mine` } });
+    const edited = LOGS_QUERY.replace(
+      '$__timeFilter(Timestamp)',
+      "$__timeFilter(Timestamp)\n  AND Body ILIKE '%timeout%'",
+    ).replace('LIMIT 1000', 'LIMIT 200');
+    fireEvent.change(screen.getByLabelText('ClickHouse Query'), { target: { value: edited } });
     fireEvent.click(screen.getByRole('button', { name: 'Builder' }));
 
-    expect(onChange).toHaveBeenLastCalledWith(`${LOGS_QUERY} -- mine`, { table: '' });
+    expect(onChange).toHaveBeenLastCalledWith(edited, {
+      ...LOGS_BUILDER,
+      filters: [{ column: 'Body', operator: 'contains', value: 'timeout' }],
+      limit: 200,
+    });
+    // The builder wrote the same statement: there is nothing to tell.
+    expect(screen.queryByText(/wrote this query its own way/)).not.toBeInTheDocument();
+  });
+
+  it('tells when it writes the SQL its own way, which can be restored', () => {
+    const sql = 'select count() as spans, ServiceName from otel_traces group by ServiceName';
+    renderField({ kind: 'time-series', helpKind: 'table', initial: { query: sql } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Builder' }));
+    expect(onChange.mock.lastCall?.[1]).toEqual({
+      table: 'otel_traces',
+      format: 'table',
+      aggregations: [{ function: 'count', alias: 'spans' }],
+      groupBy: ['ServiceName'],
+    });
+    expect(screen.getByText(/wrote this query its own way/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Restore the SQL' }));
+    expect(onChange).toHaveBeenLastCalledWith(sql, undefined);
+  });
+
+  it('stays on the SQL the builder can not write, and tells why', () => {
+    const sql = 'SELECT count() FROM otel_traces WHERE a = 1 OR b = 2';
+    renderField({ initial: { query: sql } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Builder' }));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByText(/The builder can not edit this query: conditions are joined with OR/)).toBeInTheDocument();
+
+    // A new query can still be started in the builder: the SQL is kept until a table is selected.
+    fireEvent.click(screen.getByRole('button', { name: 'Start a new query' }));
+    expect(onChange).toHaveBeenLastCalledWith(sql, { table: '' });
   });
 
   it('can not be edited when it is read-only', () => {

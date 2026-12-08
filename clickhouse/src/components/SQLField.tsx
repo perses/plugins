@@ -14,7 +14,9 @@
 import { createModEnterHandler } from '@perses-dev/dashboards';
 import type { ReactElement } from 'react';
 
+import type { ClickHouseDatasourceSelectValue } from '../model/click-house-selectors';
 import { ClickQLEditor } from './ClickQLEditor';
+import { useSqlCompletion } from './sql-completion';
 import { useDraftText } from './use-draft-text';
 
 export interface SQLFieldProps {
@@ -26,12 +28,15 @@ export interface SQLFieldProps {
   isReadonly?: boolean;
   /** Leaves the label out, when the field is under a title of its own. */
   hideLabel?: boolean;
+  /** Datasource the statement runs on: its tables and columns are suggested while it is typed. */
+  datasource: ClickHouseDatasourceSelectValue | undefined;
 }
 
 /** SQLField edits a SQL statement of a query spec. */
 export function SQLField(props: SQLFieldProps): ReactElement {
-  const { label, value, onChange, placeholder, isReadonly, hideLabel } = props;
+  const { label, value, onChange, placeholder, isReadonly, hideLabel, datasource } = props;
   const { draft, setDraft, commit } = useDraftText(value, onChange);
+  const completion = useSqlCompletion(datasource);
 
   return (
     <ClickQLEditor
@@ -43,6 +48,7 @@ export function SQLField(props: SQLFieldProps): ReactElement {
       onKeyDown={createModEnterHandler(commit)}
       placeholder={placeholder}
       readOnly={isReadonly}
+      completion={completion}
     />
   );
 }

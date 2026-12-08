@@ -34,6 +34,7 @@ export function ClickHouseSQLVariableEditor(props: ClickHouseSQLVariableEditorPr
         label="ClickHouse Query"
         value={value.query}
         onChange={(query) => onChange({ ...value, query })}
+        datasource={value.datasource}
         placeholder="Enter a ClickHouse SQL query returning the values of the variable"
         isReadonly={isReadonly}
       />

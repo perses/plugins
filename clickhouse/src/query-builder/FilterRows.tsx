@@ -17,8 +17,9 @@ import PlusIcon from 'mdi-material-ui/Plus';
 import type { ReactElement } from 'react';
 import { useState } from 'react';
 
-import { useValues } from '../model/use-schema';
+import { useMapKeys, useValues } from '../model/use-schema';
 import type { BuilderSchema } from './builder-schema';
+import { columnOptions, suggestionConditions } from './builder-schema';
 import type { FilterOperator, QueryBuilderFilter } from './query-builder-types';
 import { FILTER_OPERATORS } from './query-builder-types';
 import { SuggestInput, SuggestListInput } from './SuggestInput';
@@ -54,17 +55,24 @@ function splitValues(value: string): string[] {
 interface FilterRowProps {
   filter: QueryBuilderFilter;
   schema: BuilderSchema;
+  /** Conditions of the filters above the row: its suggestions are read from the rows meeting them. */
+  conditions: string[];
   onChange: (next: QueryBuilderFilter) => void;
   onRemove: () => void;
   isReadonly?: boolean;
 }
 
-function FilterRow({ filter, schema, onChange, onRemove, isReadonly }: FilterRowProps): ReactElement {
+function FilterRow({ filter, schema, conditions, onChange, onRemove, isReadonly }: FilterRowProps): ReactElement {
   // The values of the column are only read once they are asked for.
   const [wantsValues, setWantsValues] = useState(false);
   const column = filter.column.trim();
-  const values = useValues(schema.source, schema.table, column === '' ? undefined : column, schema.time, wantsValues);
-  const valueOptions = (values.data ?? []).filter(({ value }) => value !== '').map(({ value }) => ({ value }));
+  const { source, table, time } = schema;
+  const mapKeys = useMapKeys(source, table, schema.columns, time, conditions);
+  const values = useValues(source, table, column === '' ? undefined : column, time, wantsValues, conditions);
+  const valueOptions = [
+    ...(values.data ?? []).filter(({ value }) => value !== '').map(({ value }) => ({ value, group: 'Values' })),
+    ...schema.variableOptions,
+  ];
   const valueProps = {
     label: 'Value',
     options: valueOptions,
@@ -78,8 +86,8 @@ function FilterRow({ filter, schema, onChange, onRemove, isReadonly }: FilterRow
       <SuggestInput
         label="Column"
         value={filter.column}
-        options={schema.columnOptions}
-        isLoading={schema.isLoading}
+        options={columnOptions(schema.columns, mapKeys.data ?? [])}
+        isLoading={schema.isLoading || mapKeys.isFetching}
         onChange={(next) => onChange({ ...filter, column: next })}
         isReadonly={isReadonly}
         placeholder="Column or expression"
@@ -133,7 +141,10 @@ export interface FilterRowsProps {
   isReadonly?: boolean;
 }
 
-/** FilterRows edits the conditions the rows of a query have to meet. */
+/**
+ * FilterRows edits the conditions the rows of a query have to meet. The suggestions of a filter follow the filters
+ * above it: once a metric is selected, the attributes and values suggested are the ones of this metric.
+ */
 export function FilterRows({ filters, schema, onChange, isReadonly }: FilterRowsProps): ReactElement {
   const { keys, removeKey } = useRowKeys(filters.length);
 
@@ -150,6 +161,7 @@ export function FilterRows({ filters, schema, onChange, isReadonly }: FilterRows
           key={keys[index]}
           filter={filter}
           schema={schema}
+          conditions={suggestionConditions(filters.slice(0, index))}
           onChange={(next) => onChange(filters.map((current, position) => (position === index ? next : current)))}
           onRemove={() => handleRemove(index)}
           isReadonly={isReadonly}

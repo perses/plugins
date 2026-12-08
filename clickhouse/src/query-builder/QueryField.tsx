@@ -11,7 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { Box, InputLabel, Stack, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
+import { Alert, Box, Button, InputLabel, Stack, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
 import { useEvent } from '@perses-dev/plugin-system';
 import type { QueryClient } from '@tanstack/react-query';
 import { useQueryClient } from '@tanstack/react-query';
@@ -27,11 +27,24 @@ import { detectSignal, guessSignal, parseTableName, tableQueryName } from '../mo
 import type { SchemaSource } from '../model/use-schema';
 import { columnsQueryOptions, tablesQueryOptions, useSchemaSource } from '../model/use-schema';
 import { buildQuery } from './build-query';
+import { isSameStatement, parseQuery } from './parse-query';
 import { createBuilder, KIND_SIGNALS } from './presets';
 import type { ClickHouseQueryBuilderSpec, QueryBuilderKind } from './query-builder-types';
 import { QueryBuilder } from './QueryBuilder';
 
 type EditorMode = 'builder' | 'sql';
+
+/** A statement the builder read, and the one it wrote from it. */
+interface Rewrite {
+  from: string;
+  to: string;
+}
+
+/** A statement the builder can not write, and why. */
+interface Refusal {
+  query: string;
+  reason: string;
+}
 
 // Tables whose columns are read to find the one holding the telemetry of a query.
 const MAX_CANDIDATES = 5;
@@ -84,7 +97,8 @@ async function findBuilder(
 
 /**
  * QueryField edits the statement of a query, either as SQL or with the query builder: a button switches between
- * them. The builder is optional: the statement it writes can be edited as SQL afterwards.
+ * them. The builder is optional: the statement it writes is the SQL of the query. Going back to the builder reads the
+ * SQL into it, when the builder can write a statement returning the same rows.
  */
 export function QueryField(props: QueryFieldProps): ReactElement {
   const { kind, helpKind, label, placeholder, datasource, builder, onChange, initialBuilder, isReadonly } = props;
@@ -97,6 +111,9 @@ export function QueryField(props: QueryFieldProps): ReactElement {
 
   // True while the table of a new builder is looked for.
   const [isStarting, setIsStarting] = useState(false);
+  // The SQL the builder last read, when it wrote it differently, and the SQL it could not read.
+  const [rewrite, setRewrite] = useState<Rewrite>();
+  const [refusal, setRefusal] = useState<Refusal>();
 
   // The table is looked for in the datasource first: the builder only starts if the query is still to write.
   const applyBuilder = useEvent((found: ClickHouseQueryBuilderSpec): void => {
@@ -125,9 +142,24 @@ export function QueryField(props: QueryFieldProps): ReactElement {
       onChange(query, undefined);
     } else if (leftBuilder !== undefined && buildQuery(kind, leftBuilder) === query) {
       onChange(query, leftBuilder);
-    } else {
+    } else if (query.trim() === '') {
       startBuilder();
+    } else {
+      readQuery();
     }
+  };
+
+  // Reads the SQL into the builder, or tells why the builder can not write it.
+  const readQuery = (): void => {
+    const parsed = parseQuery(kind, query);
+    if ('reason' in parsed) {
+      setRefusal({ query, reason: parsed.reason });
+      return;
+    }
+    const statement = buildQuery(kind, parsed.builder);
+    setRefusal(undefined);
+    setRewrite(isSameStatement(statement, query) ? undefined : { from: query, to: statement });
+    onChange(statement, parsed.builder);
   };
 
   const handleBuilderChange = (next: ClickHouseQueryBuilderSpec): void => {
@@ -154,12 +186,52 @@ export function QueryField(props: QueryFieldProps): ReactElement {
           <ToggleButton value="sql">SQL</ToggleButton>
         </ToggleButtonGroup>
       </Stack>
+      {builder === undefined && refusal !== undefined && refusal.query === query ? (
+        <Alert
+          severity="info"
+          action={
+            <Button
+              color="inherit"
+              size="small"
+              onClick={() => {
+                setRefusal(undefined);
+                startBuilder();
+              }}
+            >
+              Start a new query
+            </Button>
+          }
+        >
+          The builder can not edit this query: {refusal.reason}.
+        </Alert>
+      ) : null}
+      {builder !== undefined && rewrite !== undefined && rewrite.to === query ? (
+        <Alert
+          severity="info"
+          action={
+            <Button
+              color="inherit"
+              size="small"
+              onClick={() => {
+                setRewrite(undefined);
+                onChange(rewrite.from, undefined);
+              }}
+            >
+              Restore the SQL
+            </Button>
+          }
+        >
+          The builder wrote this query its own way: the names and the order of its columns, the sorting of its rows or
+          its limit may differ from the SQL.
+        </Alert>
+      ) : null}
       {builder === undefined ? (
         <SQLField
           label={label}
           hideLabel
           value={query}
           onChange={(next) => onChange(next, undefined)}
+          datasource={datasource}
           placeholder={placeholder}
           isReadonly={isReadonly}
         />

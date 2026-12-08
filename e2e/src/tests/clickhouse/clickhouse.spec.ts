@@ -55,11 +55,11 @@ function answerSchema(sql: string): Rows | undefined {
       ...(sql.includes("table = 'otel_logs'") ? LOG_COLUMNS.map(([name, type]) => [name, type, '', 0, 0]) : []),
     ];
   }
-  if (sql.includes('AS pair')) {
+  if (sql.includes('AS map_key')) {
     return [
-      ['pair', 'rows'],
-      ['Tuple(String, String)', 'UInt64'],
-      [['LogAttributes', 'order.id'], '40'],
+      ['map_column', 'map_key', 'rows', 'is_numeric'],
+      ['String', 'String', 'UInt64', 'Nullable(UInt8)'],
+      ['LogAttributes', 'order.id', '40', 1],
     ];
   }
   if (sql.includes('AS sampled')) {
@@ -85,6 +85,16 @@ function answerSchema(sql: string): Rows | undefined {
 function answer(sql: string): Rows {
   const schema = answerSchema(sql);
   if (schema) return schema;
+  if (sql.includes('AS p95_ms')) {
+    // The rows come in the order of the query, which is not the one of any column.
+    return [
+      ['spans', 'ServiceName', 'p95_ms'],
+      ['UInt64', 'LowCardinality(String)', 'Float64'],
+      ['12', 'frontend', 3.5],
+      ['40', 'checkout', 1.25],
+      ['7', 'payment', 2],
+    ];
+  }
   if (sql.includes('DISTINCT ServiceName')) {
     return [['ServiceName'], ['LowCardinality(String)'], ['checkout'], ['frontend']];
   }
@@ -170,6 +180,30 @@ test.describe('ClickHouse plugin', () => {
     await expect(
       page.getByText('ClickHouse query failed: Code: 60. DB::Exception: Unknown table expression identifier').first(),
     ).toBeVisible();
+  });
+
+  test('shows the result of a query in the table tab as ClickHouse returns it', async ({ page }) => {
+    await mockClickHouse(page);
+    const query = {
+      kind: 'TimeSeriesQuery',
+      spec: {
+        plugin: {
+          kind: 'ClickHouseTimeSeriesQuery',
+          spec: {
+            query:
+              'SELECT count() AS spans, ServiceName, quantile(0.95)(Duration) / 1e6 AS p95_ms FROM otel_traces WHERE $__timeFilter(Timestamp) GROUP BY ServiceName ORDER BY p95_ms DESC',
+          },
+        },
+      },
+    };
+
+    await page.goto(`${EXPLORER}&data=${encodeURIComponent(JSON.stringify({ tab: 'table', queries: [query] }))}`);
+
+    // The columns keep the names and the order of the SELECT, and the rows the order of the query.
+    await expect(page.getByRole('columnheader')).toHaveText(['spans', 'ServiceName', 'p95_ms']);
+    await expect(page.getByRole('row').nth(1)).toContainText('frontend');
+    await expect(page.getByRole('row').nth(2)).toContainText('checkout');
+    await expect(page.getByRole('row').nth(3)).toContainText('payment');
   });
 
   test('browses the schema of a datasource and queries a table with the query builder', async ({ page }) => {

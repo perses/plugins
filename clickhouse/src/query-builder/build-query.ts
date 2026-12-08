@@ -122,9 +122,10 @@ export function filterCondition(filter: QueryBuilderFilter): string | undefined 
   switch (operator) {
     case '=':
     case '!=': {
-      // A variable can hold several values.
       if (!isVariable(value)) return `${column} ${operator} ${literal(value)}`;
-      return `${column} ${operator === '=' ? 'IN' : 'NOT IN'} (${literal(value)})`;
+      // A variable can hold several values. When all of them are selected, the rows are not filtered.
+      if (operator === '!=') return `${column} NOT IN (${literal(value)})`;
+      return `$__conditionalAll(${column} IN (${literal(value)}), $${splitValue(value.trim())[0]?.text ?? ''})`;
     }
     case 'in':
     case 'not in': {
@@ -244,8 +245,11 @@ function aggregationCall(aggregation: QueryBuilderAggregation, rate: string): st
   return quantile === undefined ? `${aggregation.function}(${column})` : `quantile(${quantile})(${column})`;
 }
 
-// `p95_Duration` for a column, `avg_http_server_duration` for a key of a map, and the function alone otherwise.
-function defaultAlias(aggregation: QueryBuilderAggregation): string {
+/**
+ * defaultAlias returns the name of a value without a name of its own: `p95_Duration` for a column,
+ * `avg_http_server_duration` for a key of a map, and the function alone otherwise.
+ */
+export function defaultAlias(aggregation: QueryBuilderAggregation): string {
   const column = aggregation.column?.trim() ?? '';
   if (aggregation.function === 'count' || aggregation.function === 'rate') return aggregation.function;
   const key = MAP_KEY.exec(column)?.[2];

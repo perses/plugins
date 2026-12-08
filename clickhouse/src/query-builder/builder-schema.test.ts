@@ -12,7 +12,14 @@
 // limitations under the License.
 
 import type { ColumnInfo, TableInfo } from '../model/schema';
-import { columnOptions, groupOptions, tableOptions } from './builder-schema';
+import {
+  aggregationOptions,
+  columnOptions,
+  groupOptions,
+  suggestionConditions,
+  tableOptions,
+  variableOptions,
+} from './builder-schema';
 
 function columns(...definitions: Array<[name: string, type: string]>): ColumnInfo[] {
   return definitions.map(([name, type]) => ({
@@ -83,14 +90,127 @@ describe('columnOptions', () => {
   });
 });
 
+describe('attributes', () => {
+  it('lists the attributes of the rows before the ones of their resource and scope', () => {
+    const spans = columns(
+      ['ResourceAttributes', 'Map(LowCardinality(String), String)'],
+      ['ScopeAttributes', 'Map(LowCardinality(String), String)'],
+      ['SpanAttributes', 'Map(LowCardinality(String), String)'],
+    );
+    const keys = [
+      { column: 'ResourceAttributes', key: 'host.name' },
+      { column: 'ScopeAttributes', key: 'library' },
+      { column: 'SpanAttributes', key: 'http.route' },
+    ];
+    const expected = ["SpanAttributes['http.route']", "ResourceAttributes['host.name']", "ScopeAttributes['library']"];
+    expect(groupOptions(spans, keys).map(({ value }) => value)).toEqual(expected);
+    expect(
+      columnOptions(spans, keys)
+        .slice(3)
+        .map(({ value }) => value),
+    ).toEqual(expected);
+  });
+});
+
 describe('groupOptions', () => {
-  it('groups the columns that are not texts as texts, and leaves the maps and the arrays out', () => {
-    expect(groupOptions(COLUMNS, MAP_KEYS).map(({ value }) => value)).toEqual([
-      'ServiceName',
-      'toString(SeverityNumber)',
-      'toString(Timestamp)',
-      '`k8s.pod.name`',
-      String.raw`LogAttributes['user\'s id']`,
+  it('lists the texts, the keys of the maps, then the other columns grouped as texts', () => {
+    // Times, maps and arrays make no groups.
+    expect(groupOptions(COLUMNS, MAP_KEYS).map(({ value, group }) => [group, value])).toEqual([
+      ['Columns', 'ServiceName'],
+      ['Columns', '`k8s.pod.name`'],
+      ['LogAttributes', String.raw`LogAttributes['user\'s id']`],
+      ['Other columns', 'toString(SeverityNumber)'],
     ]);
+  });
+
+  it('lists the texts with few values first', () => {
+    const spans = columns(
+      ['TraceId', 'String'],
+      ['SpanName', 'LowCardinality(String)'],
+      ['StatusMessage', 'String'],
+      ['SpanKind', "Enum8('Server' = 1, 'Client' = 2)"],
+    );
+    expect(groupOptions(spans, []).map(({ value }) => value)).toEqual([
+      'SpanName',
+      'SpanKind',
+      'TraceId',
+      'StatusMessage',
+    ]);
+  });
+
+  it('leaves the measures and the bookkeeping columns of the metric tables out', () => {
+    const metrics = columns(
+      ['MetricName', 'LowCardinality(String)'],
+      ['TimeUnix', 'DateTime64(9)'],
+      ['Value', 'Float64'],
+      ['Flags', 'UInt32'],
+      ['Attributes', 'Map(LowCardinality(String), String)'],
+    );
+    expect(groupOptions(metrics, [{ column: 'Attributes', key: 'state' }]).map(({ value }) => value)).toEqual([
+      'MetricName',
+      "Attributes['state']",
+    ]);
+  });
+});
+
+describe('suggestionConditions', () => {
+  it('returns the conditions of the complete filters that do not read a variable', () => {
+    expect(
+      suggestionConditions([
+        { column: 'ServiceName', operator: '=', value: 'cart' },
+        { column: 'SpanName', operator: '=', value: '' },
+        { column: 'ServiceName', operator: 'in', value: '$service' },
+        { column: '', operator: '=', value: 'x' },
+        { column: "SpanAttributes['http.status_code']", operator: '>=', value: '500' },
+      ]),
+    ).toEqual(["ServiceName = 'cart'", "SpanAttributes['http.status_code'] >= '500'"]);
+  });
+});
+
+describe('variableOptions', () => {
+  it('suggests the variables of the dashboard', () => {
+    expect(variableOptions(['service', 'env'])).toEqual([
+      { value: '$service', group: 'Variables', hint: 'selected values' },
+      { value: '$env', group: 'Variables', hint: 'selected values' },
+    ]);
+  });
+});
+
+describe('aggregationOptions', () => {
+  const traceColumns = columns(
+    ['ServiceName', 'LowCardinality(String)'],
+    ['Duration', 'UInt64'],
+    ['SpanAttributes', 'Map(LowCardinality(String), String)'],
+    ['Scores', 'Map(String, Float64)'],
+  );
+  const keys = [
+    { column: 'SpanAttributes', key: 'http.method', isNumeric: false },
+    { column: 'SpanAttributes', key: 'http.status_code', isNumeric: true },
+    { column: 'Scores', key: 'cpu' },
+  ];
+
+  it('suggests numbers to the functions reading numbers', () => {
+    // Texts are only suggested when they hold numbers.
+    expect(aggregationOptions('avg', traceColumns, keys).map((option) => option.value)).toEqual([
+      'Duration',
+      'Duration / 1e6',
+      "toFloat64OrNull(SpanAttributes['http.status_code'])",
+      "Scores['cpu']",
+    ]);
+  });
+
+  it('leaves the bookkeeping columns of the OpenTelemetry tables out', () => {
+    const metrics = columns(
+      ['MetricName', 'LowCardinality(String)'],
+      ['TimeUnix', 'DateTime64(9)'],
+      ['Value', 'Float64'],
+      ['Flags', 'UInt32'],
+      ['IsMonotonic', 'Bool'],
+    );
+    expect(aggregationOptions('sum', metrics, []).map((option) => option.value)).toEqual(['Value']);
+  });
+
+  it('suggests every column to the functions counting values', () => {
+    expect(aggregationOptions('count_distinct', traceColumns, keys)).toEqual(columnOptions(traceColumns, keys));
   });
 });
