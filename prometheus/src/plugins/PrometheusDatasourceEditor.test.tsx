@@ -11,9 +11,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactElement, ReactNode } from 'react';
+import { useState } from 'react';
 import { FormProvider, useForm } from 'react-hook-form';
 
 import { PrometheusDatasourceEditor } from './PrometheusDatasourceEditor';
@@ -42,7 +43,7 @@ describe('PrometheusDatasourceEditor exemplars', () => {
     vi.clearAllMocks();
   });
 
-  it('only shows the links editor when exemplars are enabled', () => {
+  it('does not show the links editor when exemplars are disabled without links', () => {
     renderEditor({ directUrl: 'http://localhost:9090' });
     expect(screen.queryByRole('button', { name: 'Add link' })).not.toBeInTheDocument();
   });
@@ -62,28 +63,58 @@ describe('PrometheusDatasourceEditor exemplars', () => {
     });
   });
 
-  it('drops incomplete links when disabling exemplars', () => {
+  it('keeps the links editable while exemplars are disabled', () => {
     const draft: PrometheusExemplarLinkSpec = { url: '', traceIDLabel: 'trace_id' };
-    const noLabel: PrometheusExemplarLinkSpec = { url: 'http://localhost:16686/trace/${traceId}', traceIDLabel: '' };
-    const emptyName: PrometheusExemplarLinkSpec = { ...link, name: '' };
-    renderEditor({
+    renderEditor({ directUrl: 'http://localhost:9090', exemplars: { enable: false, links: [draft] } });
+
+    expect(screen.getByText(/Exemplars are disabled: these links are kept but not used/)).toBeInTheDocument();
+    const url = within(screen.getByRole('group', { name: 'Link 1' })).getByRole('textbox', { name: 'URL' });
+    expect(url).toBeInvalid();
+
+    userEvent.type(url, '/');
+    expect(onChange).toHaveBeenLastCalledWith({
       directUrl: 'http://localhost:9090',
-      exemplars: { enable: true, links: [link, draft, noLabel, emptyName] },
-    });
-    userEvent.click(screen.getByRole('checkbox', { name: 'Enable exemplars' }));
-    expect(onChange).toHaveBeenCalledWith({
-      directUrl: 'http://localhost:9090',
-      exemplars: { enable: false, links: [link, { url: link.url, traceIDLabel: link.traceIDLabel }] },
+      exemplars: { enable: false, links: [{ url: '/', traceIDLabel: 'trace_id' }] },
     });
   });
 
-  it('removes the exemplars section when disabling exemplars with only an empty draft link', () => {
-    renderEditor({
+  it('removes the exemplars section when the last link is removed while exemplars are disabled', () => {
+    renderEditor({ directUrl: 'http://localhost:9090', exemplars: { enable: false, links: [link] } });
+    userEvent.click(screen.getByRole('button', { name: 'Remove link 1' }));
+    expect(onChange).toHaveBeenLastCalledWith({ directUrl: 'http://localhost:9090', exemplars: undefined });
+  });
+
+  it('restores the links when exemplars are turned off then on again', () => {
+    function StatefulEditor(): ReactElement {
+      const [value, setValue] = useState<PrometheusDatasourceSpec>({
+        directUrl: 'http://localhost:9090',
+        exemplars: { enable: true, links: [link] },
+      });
+      return (
+        <PrometheusDatasourceEditor
+          value={value}
+          onChange={(next) => {
+            onChange(next);
+            setValue(next);
+          }}
+        />
+      );
+    }
+    render(<StatefulEditor />, { wrapper: FormWrapper });
+
+    const toggle = screen.getByRole('checkbox', { name: 'Enable exemplars' });
+    userEvent.click(toggle);
+    expect(toggle).not.toBeChecked();
+    userEvent.click(toggle);
+    expect(toggle).toBeChecked();
+    expect(onChange).toHaveBeenLastCalledWith({
       directUrl: 'http://localhost:9090',
-      exemplars: { enable: true, links: [{ url: '', traceIDLabel: 'trace_id' }] },
+      exemplars: { enable: true, links: [link] },
     });
-    userEvent.click(screen.getByRole('checkbox', { name: 'Enable exemplars' }));
-    expect(onChange).toHaveBeenCalledWith({ directUrl: 'http://localhost:9090', exemplars: undefined });
+    expect(within(screen.getByRole('group', { name: 'Link 1' })).getByRole('textbox', { name: 'URL' })).toHaveValue(
+      link.url,
+    );
+    expect(screen.queryByText(/these links are kept but not used/)).not.toBeInTheDocument();
   });
 
   it('adds and removes links in the exemplars section', () => {

@@ -22,7 +22,7 @@ import type { ReactElement } from 'react';
 import { useRef, useState } from 'react';
 
 import { ExemplarLinksEditor } from './ExemplarLinksEditor';
-import type { PrometheusDatasourceSpec, PrometheusExemplarLinkSpec } from './types';
+import type { PrometheusDatasourceSpec } from './types';
 import { DEFAULT_SCRAPE_INTERVAL } from './types';
 
 interface QueryParamEntry {
@@ -33,21 +33,6 @@ interface QueryParamEntry {
 }
 
 export type PrometheusDatasourceEditorProps = DatasourceEditorProps<PrometheusDatasourceSpec>;
-
-/**
- * Returns the links that can be saved: links without a URL or a trace ID label are dropped, and an
- * empty name is removed. Returns undefined when no link is left.
- */
-function completeExemplarLinks(
-  links: PrometheusExemplarLinkSpec[] | undefined,
-): PrometheusExemplarLinkSpec[] | undefined {
-  const complete: PrometheusExemplarLinkSpec[] = [];
-  for (const { name, url, traceIDLabel } of links ?? []) {
-    if (url.trim() === '' || traceIDLabel.trim() === '') continue;
-    complete.push(name?.trim() ? { name, url, traceIDLabel } : { url, traceIDLabel });
-  }
-  return complete.length > 0 ? complete : undefined;
-}
 
 export function PrometheusDatasourceEditor(props: PrometheusDatasourceEditorProps): ReactElement {
   const { value, onChange, isReadonly, testConnection } = props;
@@ -167,6 +152,9 @@ export function PrometheusDatasourceEditor(props: PrometheusDatasourceEditorProp
     },
   };
 
+  const exemplarsEnabled = value.exemplars?.enable === true;
+  const hasExemplarLinks = (value.exemplars?.links?.length ?? 0) > 0;
+
   return (
     <>
       <Typography variant="h4" mb={2}>
@@ -194,34 +182,41 @@ export function PrometheusDatasourceEditor(props: PrometheusDatasourceEditorProp
             checked={value.exemplars?.enable ?? false}
             disabled={isReadonly}
             onChange={(e) => {
-              if (e.target.checked) {
-                onChange({ ...value, exemplars: { ...value.exemplars, enable: true } });
-                return;
-              }
-              // The section is removed from the spec when toggled off, unless it has links:
-              // they are kept so they are not lost when exemplars are enabled again. The links
-              // editor is hidden then, so incomplete drafts are dropped: they would fail the
-              // validation of the datasource on save, on fields the user can no longer see.
-              const { links: _links, ...exemplars } = value.exemplars ?? {};
-              const links = completeExemplarLinks(value.exemplars?.links);
+              // The section is removed from the spec when toggled off, unless it has links: they are
+              // kept so they are not lost when exemplars are enabled again.
+              const hasLinks = (value.exemplars?.links?.length ?? 0) > 0;
               onChange({
                 ...value,
-                exemplars: links ? { ...exemplars, enable: false, links } : undefined,
+                exemplars: e.target.checked || hasLinks ? { ...value.exemplars, enable: e.target.checked } : undefined,
               });
             }}
           />
         }
         label="Enable exemplars"
       />
-      {value.exemplars?.enable === true && (
-        <ExemplarLinksEditor
-          value={value.exemplars.links}
-          isReadonly={isReadonly}
-          onChange={(links) => {
-            const { links: _previous, ...exemplars } = value.exemplars ?? { enable: true };
-            onChange({ ...value, exemplars: links ? { ...exemplars, links } : exemplars });
-          }}
-        />
+      {/* The links stay visible while exemplars are disabled: they are kept in the spec, so they must
+          remain editable, or an invalid link would fail the validation on save without being shown. */}
+      {(exemplarsEnabled || hasExemplarLinks) && (
+        <>
+          {!exemplarsEnabled && (
+            <Typography variant="body2" color="textSecondary" mt={1}>
+              Exemplars are disabled: these links are kept but not used.
+            </Typography>
+          )}
+          <ExemplarLinksEditor
+            value={value.exemplars?.links}
+            isReadonly={isReadonly}
+            onChange={(links) => {
+              const { links: _previous, ...exemplars } = value.exemplars ?? { enable: true };
+              if (links) {
+                onChange({ ...value, exemplars: { ...exemplars, links } });
+              } else {
+                // Like when exemplars are toggled off: the section is removed once it has no link left.
+                onChange({ ...value, exemplars: exemplarsEnabled ? exemplars : undefined });
+              }
+            }}
+          />
+        </>
       )}
       <HTTPSettingsEditor
         value={value}

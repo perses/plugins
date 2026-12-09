@@ -94,6 +94,18 @@ describe('ExemplarLinksEditor', () => {
     expect(screen.getByText(/Only http, https and relative URLs/)).toBeInTheDocument();
   });
 
+  it('does not report an unparsable template as an unsafe scheme', () => {
+    // The port is only a number once the variable is replaced.
+    render(
+      <ExemplarLinksEditor
+        value={[{ url: 'https://tempo:${port}/trace/${traceId}', traceIDLabel: 'trace_id' }]}
+        onChange={onChange}
+      />,
+    );
+    expect(screen.getByRole('textbox', { name: 'URL' })).toBeValid();
+    expect(screen.queryByText(/Only http, https and relative URLs/)).not.toBeInTheDocument();
+  });
+
   it('warns when the URL has no trace ID placeholder', () => {
     const { rerender } = render(
       <ExemplarLinksEditor

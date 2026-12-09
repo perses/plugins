@@ -17,21 +17,25 @@ import MinusIcon from 'mdi-material-ui/Minus';
 import PlusIcon from 'mdi-material-ui/Plus';
 import type { ReactElement } from 'react';
 
+import { hasTraceIdPlaceholder } from './prometheus-time-series-query/exemplar-links';
 import type { PrometheusExemplarLinkSpec } from './types';
 
 const DEFAULT_TRACE_ID_LABEL = 'trace_id';
 
-// Same placeholder syntax as the one resolved for the exemplars: ${traceId}, ${traceId:format} and $traceId.
-const TRACE_ID_PLACEHOLDER_REGEX = /\$\{traceId(?::[a-zA-Z]+)?\}|\$traceId\b/;
+// Only used to tell a relative URL from one that cannot be parsed, like isSafeUrl does.
+const RELATIVE_URL_BASE = 'http://perses.local';
 
 /**
  * Returns the error or the warning to show under the URL of a link, if any.
  */
 function getUrlHelperText(url: string): { error: boolean; text?: string } {
   if (url === '') return { error: true };
-  if (!isSafeUrl(url))
+  // A template can be unparsable until its variables are replaced (e.g. a port given by a variable):
+  // it is left to the validation of the datasource rather than reported as an unsafe scheme.
+  if (URL.canParse(url, RELATIVE_URL_BASE) && !isSafeUrl(url)) {
     return { error: true, text: 'Only http, https and relative URLs (and a few other schemes) are allowed' };
-  if (!TRACE_ID_PLACEHOLDER_REGEX.test(url)) {
+  }
+  if (!hasTraceIdPlaceholder(url)) {
     return { error: false, text: 'The URL has no ${traceId} placeholder: the trace ID will not be in the link' };
   }
   return { error: false };

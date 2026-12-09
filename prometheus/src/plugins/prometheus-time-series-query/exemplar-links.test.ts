@@ -14,7 +14,7 @@
 import type { VariableStateMap } from '@perses-dev/components';
 
 import type { PrometheusExemplarLinkSpec } from '../types';
-import { buildExemplarLinks, prepareExemplarLinks } from './exemplar-links';
+import { buildExemplarLinks, hasTraceIdPlaceholder, prepareExemplarLinks } from './exemplar-links';
 
 function build(
   links: PrometheusExemplarLinkSpec[] | undefined,
@@ -78,6 +78,17 @@ describe('exemplar links', () => {
     ]);
   });
 
+  it('ignores a null link or links that are not a list', () => {
+    expect(() =>
+      build([null, jaeger] as unknown as PrometheusExemplarLinkSpec[], { trace_id: 'abc123' }),
+    ).not.toThrow();
+    expect(build([null, jaeger] as unknown as PrometheusExemplarLinkSpec[], { trace_id: 'abc123' })).toEqual([
+      { name: 'Jaeger', url: 'http://localhost:16686/trace/abc123' },
+    ]);
+    expect(build('not a list' as unknown as PrometheusExemplarLinkSpec[], { trace_id: 'abc123' })).toBeUndefined();
+    expect(build({} as unknown as PrometheusExemplarLinkSpec[], { trace_id: 'abc123' })).toBeUndefined();
+  });
+
   it('URL encodes the trace ID by default', () => {
     expect(build([jaeger], { trace_id: '../admin?x=1&y=$z' })).toEqual([
       { name: 'Jaeger', url: 'http://localhost:16686/trace/..%2Fadmin%3Fx%3D1%26y%3D%24z' },
@@ -126,6 +137,39 @@ describe('exemplar links', () => {
     expect(build([link], { trace_id: 'abc123' }, variableState)).toEqual([
       { name: "a b / 'a b'", url: 'https://traces.example.com/a b/trace/abc123?q=a%20b' },
     ]);
+  });
+
+  it('does not replace a variable whose name is only the start of another one', () => {
+    const link = { url: 'https://traces.example.com/$env/$environment/${traceId}', traceIDLabel: 'trace_id' };
+    const variableState: VariableStateMap = { env: { value: 'prod', loading: false } };
+    expect(build([link], { trace_id: 'abc123' }, variableState)).toEqual([
+      { url: 'https://traces.example.com/prod/$environment/abc123' },
+    ]);
+  });
+
+  it('uses the same default format as the dashboard for a multi-value variable', () => {
+    const link = { url: 'https://traces.example.com/${traceId}?env=$env', traceIDLabel: 'trace_id' };
+    const variableState: VariableStateMap = { env: { value: ['dev', 'prod'], loading: false } };
+    expect(build([link], { trace_id: 'abc123' }, variableState)).toEqual([
+      { url: 'https://traces.example.com/abc123?env=(dev|prod)' },
+    ]);
+  });
+
+  it('replaces a variable that has no value yet with an empty value', () => {
+    // e.g. a list variable still loading, without a default value
+    const link = { url: 'https://traces.example.com/$env/${traceId}', traceIDLabel: 'trace_id' };
+    const variableState: VariableStateMap = { env: { value: null, loading: true } };
+    expect(build([link], { trace_id: 'abc123' }, variableState)).toEqual([
+      { url: 'https://traces.example.com//abc123' },
+    ]);
+  });
+
+  it('tells whether a URL has a trace ID placeholder', () => {
+    expect(hasTraceIdPlaceholder('https://x/${traceId}')).toBe(true);
+    expect(hasTraceIdPlaceholder('https://x/${traceId:raw}')).toBe(true);
+    expect(hasTraceIdPlaceholder('https://x/$traceId')).toBe(true);
+    expect(hasTraceIdPlaceholder('https://x/${traceID}')).toBe(false);
+    expect(hasTraceIdPlaceholder('https://x/$traceIdentifier')).toBe(false);
   });
 
   it('does not interpolate variables contained in the trace ID itself', () => {

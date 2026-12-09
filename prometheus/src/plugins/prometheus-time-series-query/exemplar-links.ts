@@ -24,10 +24,22 @@ import type { PrometheusExemplarLinkSpec } from '../types';
 export const TRACE_ID_VARIABLE = 'traceId';
 
 // Matches ${traceId}, ${traceId:format} and $traceId.
-const TRACE_ID_REGEX = /\$\{traceId(?::([a-zA-Z]+))?\}|\$traceId\b/g;
+const TRACE_ID_PATTERN = /\$\{traceId(?::([a-zA-Z]+))?\}|\$traceId\b/;
+const TRACE_ID_REGEX = new RegExp(TRACE_ID_PATTERN, 'g');
+
+/**
+ * Returns true when the URL of a link has a trace ID placeholder, i.e. when the trace ID of the
+ * exemplar will be inserted in it.
+ */
+export function hasTraceIdPlaceholder(url: string): boolean {
+  return TRACE_ID_PATTERN.test(url);
+}
 
 // Matches a single variable reference: $name, ${name}, ${name.field} and ${name:format}.
 // Same syntax as the variable interpolation of @perses-dev/components.
+// TODO: remove this regex and replaceEachVariable, and call replaceVariables on the whole text, once
+// the interpolator of @perses-dev/components resolves each reference with its own format (and does
+// not replace a variable name that is only the start of a longer one, like $env in $environment).
 const VARIABLE_REFERENCE_REGEX = /\$(\w+)|\$\{(\w+)(?:\.([^:^}]+))?(?::([^}]+))?\}/g;
 
 /**
@@ -47,7 +59,7 @@ export function prepareExemplarLinks(
   links: PrometheusExemplarLinkSpec[] | undefined,
   variableState: VariableStateMap,
 ): ExemplarLinkTemplate[] {
-  if (!links?.length) return [];
+  if (!Array.isArray(links) || links.length === 0) return [];
 
   // The trace ID placeholder always refers to the exemplar, even when the dashboard
   // has a variable with the same name.
@@ -59,7 +71,7 @@ export function prepareExemplarLinks(
       // skipped rather than failing the query, as exemplars must never impact the panel itself.
       .filter(
         (link) =>
-          typeof link.url === 'string' &&
+          typeof link?.url === 'string' &&
           link.url !== '' &&
           typeof link.traceIDLabel === 'string' &&
           link.traceIDLabel !== '',

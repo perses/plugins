@@ -161,7 +161,7 @@ Some requirements and caveats to be aware of:
 
 The datasource can define links that are attached to each exemplar, typically to open its trace in a tracing UI (Jaeger, Tempo, the Explore page of Perses, ...). They are listed in the tooltip of the exemplar: hover a marker, click it to pin the tooltip, then click a link. Links open in a new tab. The Time Series Chart panel always lets you pin the tooltip of an exemplar. The Heatmap Chart panel only does when tooltip pinning is enabled, which is not the case in the panel editor preview and in the Explore page: there, the links of a heatmap's exemplars are shown but cannot be clicked.
 
-Links are configured in the **Exemplars** section of the Prometheus datasource editor, once exemplars are enabled, or in the datasource spec:
+Links are configured in the **Exemplars** section of the Prometheus datasource editor, or in the datasource spec. They are kept, and stay editable, while exemplars are disabled, but are only used when exemplars are enabled:
 
 ```yaml
 kind: "PrometheusDatasource"
@@ -189,7 +189,7 @@ Some details about the URL template:
   /explore?explorer=Tempo-TempoExplorer&data=%7B%22queries%22%3A%5B%7B%22kind%22%3A%22TraceQuery%22%2C%22spec%22%3A%7B%22plugin%22%3A%7B%22kind%22%3A%22TempoTraceQuery%22%2C%22spec%22%3A%7B%22query%22%3A%22${traceId}%22%2C%22datasource%22%3A%7B%22kind%22%3A%22TempoDatasource%22%2C%22name%22%3A%22tempo%22%7D%7D%7D%7D%7D%5D%7D
   ```
 
-- [Variables](https://perses.dev/perses/docs/concepts/variable/) of the dashboard can be used, e.g. `https://jaeger.example.com/trace/${traceId}?env=$env`, each occurrence with its own format if needed. They are replaced when the query runs: if the variable is not used by the query itself, the links are only updated the next time the panel is refreshed. A variable that has no value yet at that time (e.g. still loading) is left as is in the URL until then.
+- [Variables](https://perses.dev/perses/docs/concepts/variable/) of the dashboard can be used, e.g. `https://jaeger.example.com/trace/${traceId}?env=$env`, each occurrence with its own format if needed. They are replaced when the query runs: if the variable is not used by the query itself, the links are only updated the next time the panel is refreshed. A variable that has no value yet at that time (e.g. a list variable still loading, without a default value) is replaced with an empty value until then.
 - Only links with a safe scheme (like `http` and `https`) are displayed.
 
 When using the Dashboard-as-Code Go lib, use the `datasource.AddExemplarLink()` option (see [Go SDK](./go-sdk/datasource.md#exemplar-links)).
