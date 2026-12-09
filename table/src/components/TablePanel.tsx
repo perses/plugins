@@ -576,43 +576,42 @@ export function TablePanel({ contentDimensions, spec, queryResults }: TableProps
     return null;
   }
 
-  if (!data?.length) {
-    return (
-      <Box
-        sx={{
-          display: 'flex',
-          justifyContent: 'center',
-          alignItems: 'center',
-          height: '100%',
-        }}
-      >
-        <Typography>No data</Typography>
-      </Box>
-    );
-  }
-
   return (
-    <>
+    <Box sx={{ width: contentDimensions.width, height: contentDimensions.height }}>
       {confirmDialog}
-      <Table
-        data={data}
-        columns={columns}
-        cellConfigs={cellConfigs}
-        height={contentDimensions.height}
-        width={contentDimensions.width}
-        density={spec.density}
-        defaultColumnWidth={spec.defaultColumnWidth}
-        defaultColumnHeight={spec.defaultColumnHeight}
-        sorting={sorting}
-        onSortingChange={setSorting}
-        pagination={pagination}
-        onPaginationChange={setPagination}
-        checkboxSelection={selectionEnabled}
-        rowSelection={rowSelection}
-        onRowSelectionChange={handleRowSelectionChange}
-        getItemActions={({ id, data }) => getItemActionButtons({ id, data: data as Record<string, unknown> })}
-        hasItemActions={actionButtons && actionButtons.length > 0}
-      />
-    </>
+      <Box sx={{ display: data.length ? 'block' : 'none' }}>
+        <Table
+          data={data}
+          columns={columns}
+          cellConfigs={cellConfigs}
+          height={contentDimensions.height}
+          width={contentDimensions.width}
+          density={spec.density}
+          defaultColumnWidth={spec.defaultColumnWidth}
+          defaultColumnHeight={spec.defaultColumnHeight}
+          sorting={sorting}
+          onSortingChange={setSorting}
+          pagination={pagination}
+          onPaginationChange={setPagination}
+          checkboxSelection={selectionEnabled}
+          rowSelection={rowSelection}
+          onRowSelectionChange={handleRowSelectionChange}
+          getItemActions={({ id, data }) => getItemActionButtons({ id, data: data as Record<string, unknown> })}
+          hasItemActions={actionButtons && actionButtons.length > 0}
+        />
+      </Box>
+      {!data.length && (
+        <Box
+          sx={{
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            height: '100%',
+          }}
+        >
+          <Typography>No data</Typography>
+        </Box>
+      )}
+    </Box>
   );
 }
