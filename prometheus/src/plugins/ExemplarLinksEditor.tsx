@@ -12,6 +12,7 @@
 // limitations under the License.
 
 import { Box, Button, IconButton, Stack, TextField, Typography } from '@mui/material';
+import { isSafeUrl } from '@perses-dev/components';
 import MinusIcon from 'mdi-material-ui/Minus';
 import PlusIcon from 'mdi-material-ui/Plus';
 import type { ReactElement } from 'react';
@@ -19,6 +20,22 @@ import type { ReactElement } from 'react';
 import type { PrometheusExemplarLinkSpec } from './types';
 
 const DEFAULT_TRACE_ID_LABEL = 'trace_id';
+
+// Same placeholder syntax as the one resolved for the exemplars: ${traceId}, ${traceId:format} and $traceId.
+const TRACE_ID_PLACEHOLDER_REGEX = /\$\{traceId(?::[a-zA-Z]+)?\}|\$traceId\b/;
+
+/**
+ * Returns the error or the warning to show under the URL of a link, if any.
+ */
+function getUrlHelperText(url: string): { error: boolean; text?: string } {
+  if (url === '') return { error: true };
+  if (!isSafeUrl(url))
+    return { error: true, text: 'Only http, https and relative URLs (and a few other schemes) are allowed' };
+  if (!TRACE_ID_PLACEHOLDER_REGEX.test(url)) {
+    return { error: false, text: 'The URL has no ${traceId} placeholder: the trace ID will not be in the link' };
+  }
+  return { error: false };
+}
 
 export interface ExemplarLinksEditorProps {
   value: PrometheusExemplarLinkSpec[] | undefined;
@@ -60,54 +77,58 @@ export function ExemplarLinksEditor({ value, onChange, isReadonly }: ExemplarLin
         <code>{'${traceId}'}</code> in the URL where the trace ID must go: it is replaced with the value of the given
         exemplar label.
       </Typography>
-      {links.map((link, index) => (
-        <Box
-          // oxlint-disable-next-line react/no-array-index-key -- links have no identifier of their own, and every field is controlled by the spec
-          key={index}
-          component="fieldset"
-          aria-label={`Link ${index + 1}`}
-          sx={{ display: 'flex', alignItems: 'flex-start', gap: 2, border: 0, margin: 0, padding: 0, minWidth: 0 }}
-        >
-          <Box display="flex" flexWrap="wrap" gap={2} flexGrow={1}>
-            <TextField
-              size="small"
-              label="Name"
-              value={link.name ?? ''}
-              placeholder="Optional"
-              disabled={isReadonly}
-              onChange={(e) => updateLink(index, { name: e.target.value })}
-              sx={{ minWidth: 150, flexGrow: 1 }}
-            />
-            <TextField
-              size="small"
-              required
-              label="Trace ID label"
-              value={link.traceIDLabel}
-              placeholder={DEFAULT_TRACE_ID_LABEL}
-              disabled={isReadonly}
-              error={link.traceIDLabel === ''}
-              onChange={(e) => updateLink(index, { traceIDLabel: e.target.value })}
-              sx={{ minWidth: 150, flexGrow: 1 }}
-            />
-            <TextField
-              size="small"
-              required
-              fullWidth
-              label="URL"
-              value={link.url}
-              placeholder="https://jaeger.example.com/trace/${traceId}"
-              disabled={isReadonly}
-              error={link.url === ''}
-              onChange={(e) => updateLink(index, { url: e.target.value })}
-            />
+      {links.map((link, index) => {
+        const urlHelper = getUrlHelperText(link.url);
+        return (
+          <Box
+            // oxlint-disable-next-line react/no-array-index-key -- links have no identifier of their own, and every field is controlled by the spec
+            key={index}
+            component="fieldset"
+            aria-label={`Link ${index + 1}`}
+            sx={{ display: 'flex', alignItems: 'flex-start', gap: 2, border: 0, margin: 0, padding: 0, minWidth: 0 }}
+          >
+            <Box display="flex" flexWrap="wrap" gap={2} flexGrow={1}>
+              <TextField
+                size="small"
+                label="Name"
+                value={link.name ?? ''}
+                placeholder="Optional"
+                disabled={isReadonly}
+                onChange={(e) => updateLink(index, { name: e.target.value })}
+                sx={{ minWidth: 150, flexGrow: 1 }}
+              />
+              <TextField
+                size="small"
+                required
+                label="Trace ID label"
+                value={link.traceIDLabel}
+                placeholder={DEFAULT_TRACE_ID_LABEL}
+                disabled={isReadonly}
+                error={link.traceIDLabel === ''}
+                onChange={(e) => updateLink(index, { traceIDLabel: e.target.value })}
+                sx={{ minWidth: 150, flexGrow: 1 }}
+              />
+              <TextField
+                size="small"
+                required
+                fullWidth
+                label="URL"
+                value={link.url}
+                placeholder="https://jaeger.example.com/trace/${traceId}"
+                disabled={isReadonly}
+                error={urlHelper.error}
+                helperText={urlHelper.text}
+                onChange={(e) => updateLink(index, { url: e.target.value })}
+              />
+            </Box>
+            {!isReadonly && (
+              <IconButton aria-label={`Remove link ${index + 1}`} onClick={() => removeLink(index)}>
+                <MinusIcon />
+              </IconButton>
+            )}
           </Box>
-          {!isReadonly && (
-            <IconButton aria-label={`Remove link ${index + 1}`} onClick={() => removeLink(index)}>
-              <MinusIcon />
-            </IconButton>
-          )}
-        </Box>
-      ))}
+        );
+      })}
       {!isReadonly && (
         <Box>
           <Button variant="outlined" size="small" startIcon={<PlusIcon />} onClick={addLink}>

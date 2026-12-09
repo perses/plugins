@@ -83,6 +83,31 @@ describe('ExemplarLinksEditor', () => {
     expect(screen.getByRole('textbox', { name: 'Name' })).toBeValid();
   });
 
+  it('flags a URL with an unsafe scheme', () => {
+    render(
+      <ExemplarLinksEditor
+        value={[{ url: 'javascript:alert(document.domain)//${traceId}', traceIDLabel: 'trace_id' }]}
+        onChange={onChange}
+      />,
+    );
+    expect(screen.getByRole('textbox', { name: 'URL' })).toBeInvalid();
+    expect(screen.getByText(/Only http, https and relative URLs/)).toBeInTheDocument();
+  });
+
+  it('warns when the URL has no trace ID placeholder', () => {
+    const { rerender } = render(
+      <ExemplarLinksEditor
+        value={[{ url: 'https://jaeger.example.com/trace/${traceID}', traceIDLabel: 'traceID' }]}
+        onChange={onChange}
+      />,
+    );
+    expect(screen.getByRole('textbox', { name: 'URL' })).toBeValid();
+    expect(screen.getByText(/has no \$\{traceId\} placeholder/)).toBeInTheDocument();
+
+    rerender(<ExemplarLinksEditor value={[jaeger]} onChange={onChange} />);
+    expect(screen.queryByText(/has no \$\{traceId\} placeholder/)).not.toBeInTheDocument();
+  });
+
   it('cannot be edited when read-only', () => {
     render(<ExemplarLinksEditor value={[jaeger]} onChange={onChange} isReadonly />);
     expect(screen.getByRole('textbox', { name: 'URL' })).toBeDisabled();

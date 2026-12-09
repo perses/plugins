@@ -13,7 +13,7 @@
 
 import type { VariableStateMap } from '@perses-dev/components';
 import { interpolate, InterpolationFormat, parseFormat, replaceVariables } from '@perses-dev/components';
-import type { Labels } from '@perses-dev/spec';
+import type { ExemplarLink, Labels } from '@perses-dev/spec';
 
 import type { PrometheusExemplarLinkSpec } from '../types';
 
@@ -26,17 +26,9 @@ export const TRACE_ID_VARIABLE = 'traceId';
 // Matches ${traceId}, ${traceId:format} and $traceId.
 const TRACE_ID_REGEX = /\$\{traceId(?::([a-zA-Z]+))?\}|\$traceId\b/g;
 
-// Matches the short form $traceId only.
-const SHORT_TRACE_ID_REGEX = /\$traceId\b/g;
-
-/**
- * A link attached to an exemplar. Mirrors `ExemplarLink` of @perses-dev/spec, which is only
- * available from v0.4.0: import it from there once this package depends on that version.
- */
-export interface ExemplarLink {
-  name?: string;
-  url: string;
-}
+// Matches a single variable reference: $name, ${name}, ${name.field} and ${name:format}.
+// Same syntax as the variable interpolation of @perses-dev/components.
+const VARIABLE_REFERENCE_REGEX = /\$(\w+)|\$\{(\w+)(?:\.([^:^}]+))?(?::([^}]+))?\}/g;
 
 /**
  * A link of the datasource whose URL only has the trace ID left to resolve.
@@ -61,15 +53,33 @@ export function prepareExemplarLinks(
   // has a variable with the same name.
   const { [TRACE_ID_VARIABLE]: _shadowed, ...variables } = variableState;
 
-  return links
-    .filter((link) => link.url !== '' && link.traceIDLabel !== '')
-    .map((link) => ({
-      name: link.name ? replaceVariables(link.name, variables) : undefined,
-      // The dashboard variables are replaced as substrings, so a variable such as $trace would also
-      // replace the start of $traceId. The braced form ${traceId} cannot be matched that way.
-      url: replaceVariables(link.url.replace(SHORT_TRACE_ID_REGEX, '${' + TRACE_ID_VARIABLE + '}'), variables),
-      traceIDLabel: link.traceIDLabel,
-    }));
+  return (
+    links
+      // A spec that bypassed the validation can have links without a URL or a trace ID label: they are
+      // skipped rather than failing the query, as exemplars must never impact the panel itself.
+      .filter(
+        (link) =>
+          typeof link.url === 'string' &&
+          link.url !== '' &&
+          typeof link.traceIDLabel === 'string' &&
+          link.traceIDLabel !== '',
+      )
+      .map((link) => ({
+        name: typeof link.name === 'string' && link.name ? replaceEachVariable(link.name, variables) : undefined,
+        url: replaceEachVariable(link.url, variables),
+        traceIDLabel: link.traceIDLabel,
+      }))
+  );
+}
+
+/**
+ * Replaces the dashboard variables of a text one reference at a time. Interpolating the whole text
+ * at once keeps a single format per variable name (`${env}` and `${env:percentencode}` cannot both
+ * be resolved) and replaces names as substrings (a variable `trace` would replace the start of
+ * `$traceId`). A reference whose variable is unknown, such as the trace ID placeholder, is kept.
+ */
+function replaceEachVariable(text: string, variables: VariableStateMap): string {
+  return text.replace(VARIABLE_REFERENCE_REGEX, (reference) => replaceVariables(reference, variables));
 }
 
 /**
@@ -78,10 +88,14 @@ export function prepareExemplarLinks(
  * Returns undefined when there is no link, so the exemplar payload is left unchanged.
  */
 export function buildExemplarLinks(templates: ExemplarLinkTemplate[], labels: Labels): ExemplarLink[] | undefined {
+  if (templates.length === 0) return undefined;
+
   const links: ExemplarLink[] = [];
   for (const template of templates) {
-    const traceId = labels[template.traceIDLabel];
-    if (!traceId) continue;
+    // Labels is a plain object: a label named like an Object.prototype member (e.g. constructor)
+    // must not be read from the prototype when the exemplar does not have it.
+    const traceId = Object.hasOwn(labels, template.traceIDLabel) ? labels[template.traceIDLabel] : undefined;
+    if (typeof traceId !== 'string' || traceId === '') continue;
 
     const url = template.url.replace(TRACE_ID_REGEX, (_match, format: string | undefined) =>
       // The trace ID comes from the scraped data: it is URL encoded by default so it cannot alter

@@ -56,6 +56,28 @@ describe('exemplar links', () => {
     expect(build([jaeger], { trace_id: '' })).toBeUndefined();
   });
 
+  it('does not read a missing trace ID label from the object prototype', () => {
+    for (const traceIDLabel of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+      const link = { url: 'https://traces.example.com/${traceId}', traceIDLabel };
+      expect(build([link], { trace_id: 'abc123' })).toBeUndefined();
+    }
+    const link = { url: 'https://traces.example.com/${traceId}', traceIDLabel: 'constructor' };
+    expect(build([link], { constructor: 'abc123' })).toEqual([{ url: 'https://traces.example.com/abc123' }]);
+  });
+
+  it('skips malformed links instead of throwing', () => {
+    // e.g. a spec that bypassed the validation of the datasource
+    const malformed = [
+      { traceIDLabel: 'trace_id' },
+      { url: 'https://traces.example.com/${traceId}' },
+      { url: 42, traceIDLabel: 'trace_id' },
+    ] as unknown as PrometheusExemplarLinkSpec[];
+    expect(() => build([...malformed, jaeger], { trace_id: 'abc123' })).not.toThrow();
+    expect(build([...malformed, jaeger], { trace_id: 'abc123' })).toEqual([
+      { name: 'Jaeger', url: 'http://localhost:16686/trace/abc123' },
+    ]);
+  });
+
   it('URL encodes the trace ID by default', () => {
     expect(build([jaeger], { trace_id: '../admin?x=1&y=$z' })).toEqual([
       { name: 'Jaeger', url: 'http://localhost:16686/trace/..%2Fadmin%3Fx%3D1%26y%3D%24z' },
@@ -91,6 +113,18 @@ describe('exemplar links', () => {
     const variableState: VariableStateMap = { trace: { value: 'prod', loading: false } };
     expect(build([link], { trace_id: 'abc123' }, variableState)).toEqual([
       { url: 'https://traces.example.com/trace/abc123?source=prod' },
+    ]);
+  });
+
+  it('resolves each occurrence of a variable with its own format', () => {
+    const link = {
+      name: '${env} / ${env:singlequote}',
+      url: 'https://traces.example.com/${env}/trace/${traceId}?q=${env:percentencode}',
+      traceIDLabel: 'trace_id',
+    };
+    const variableState: VariableStateMap = { env: { value: 'a b', loading: false } };
+    expect(build([link], { trace_id: 'abc123' }, variableState)).toEqual([
+      { name: "a b / 'a b'", url: 'https://traces.example.com/a b/trace/abc123?q=a%20b' },
     ]);
   });
 

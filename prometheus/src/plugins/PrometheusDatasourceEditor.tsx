@@ -22,7 +22,7 @@ import type { ReactElement } from 'react';
 import { useRef, useState } from 'react';
 
 import { ExemplarLinksEditor } from './ExemplarLinksEditor';
-import type { PrometheusDatasourceSpec } from './types';
+import type { PrometheusDatasourceSpec, PrometheusExemplarLinkSpec } from './types';
 import { DEFAULT_SCRAPE_INTERVAL } from './types';
 
 interface QueryParamEntry {
@@ -33,6 +33,21 @@ interface QueryParamEntry {
 }
 
 export type PrometheusDatasourceEditorProps = DatasourceEditorProps<PrometheusDatasourceSpec>;
+
+/**
+ * Returns the links that can be saved: links without a URL or a trace ID label are dropped, and an
+ * empty name is removed. Returns undefined when no link is left.
+ */
+function completeExemplarLinks(
+  links: PrometheusExemplarLinkSpec[] | undefined,
+): PrometheusExemplarLinkSpec[] | undefined {
+  const complete: PrometheusExemplarLinkSpec[] = [];
+  for (const { name, url, traceIDLabel } of links ?? []) {
+    if (url.trim() === '' || traceIDLabel.trim() === '') continue;
+    complete.push(name?.trim() ? { name, url, traceIDLabel } : { url, traceIDLabel });
+  }
+  return complete.length > 0 ? complete : undefined;
+}
 
 export function PrometheusDatasourceEditor(props: PrometheusDatasourceEditorProps): ReactElement {
   const { value, onChange, isReadonly, testConnection } = props;
@@ -179,13 +194,19 @@ export function PrometheusDatasourceEditor(props: PrometheusDatasourceEditorProp
             checked={value.exemplars?.enable ?? false}
             disabled={isReadonly}
             onChange={(e) => {
+              if (e.target.checked) {
+                onChange({ ...value, exemplars: { ...value.exemplars, enable: true } });
+                return;
+              }
               // The section is removed from the spec when toggled off, unless it has links:
-              // they are kept so they are not lost when exemplars are enabled again.
-              const links = value.exemplars?.links;
-              const hasLinks = links !== undefined && links.length > 0;
+              // they are kept so they are not lost when exemplars are enabled again. The links
+              // editor is hidden then, so incomplete drafts are dropped: they would fail the
+              // validation of the datasource on save, on fields the user can no longer see.
+              const { links: _links, ...exemplars } = value.exemplars ?? {};
+              const links = completeExemplarLinks(value.exemplars?.links);
               onChange({
                 ...value,
-                exemplars: e.target.checked || hasLinks ? { ...value.exemplars, enable: e.target.checked } : undefined,
+                exemplars: links ? { ...exemplars, enable: false, links } : undefined,
               });
             }}
           />

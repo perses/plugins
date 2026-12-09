@@ -62,6 +62,30 @@ describe('PrometheusDatasourceEditor exemplars', () => {
     });
   });
 
+  it('drops incomplete links when disabling exemplars', () => {
+    const draft: PrometheusExemplarLinkSpec = { url: '', traceIDLabel: 'trace_id' };
+    const noLabel: PrometheusExemplarLinkSpec = { url: 'http://localhost:16686/trace/${traceId}', traceIDLabel: '' };
+    const emptyName: PrometheusExemplarLinkSpec = { ...link, name: '' };
+    renderEditor({
+      directUrl: 'http://localhost:9090',
+      exemplars: { enable: true, links: [link, draft, noLabel, emptyName] },
+    });
+    userEvent.click(screen.getByRole('checkbox', { name: 'Enable exemplars' }));
+    expect(onChange).toHaveBeenCalledWith({
+      directUrl: 'http://localhost:9090',
+      exemplars: { enable: false, links: [link, { url: link.url, traceIDLabel: link.traceIDLabel }] },
+    });
+  });
+
+  it('removes the exemplars section when disabling exemplars with only an empty draft link', () => {
+    renderEditor({
+      directUrl: 'http://localhost:9090',
+      exemplars: { enable: true, links: [{ url: '', traceIDLabel: 'trace_id' }] },
+    });
+    userEvent.click(screen.getByRole('checkbox', { name: 'Enable exemplars' }));
+    expect(onChange).toHaveBeenCalledWith({ directUrl: 'http://localhost:9090', exemplars: undefined });
+  });
+
   it('adds and removes links in the exemplars section', () => {
     renderEditor({ directUrl: 'http://localhost:9090', exemplars: { enable: true, links: [link] } });
 
