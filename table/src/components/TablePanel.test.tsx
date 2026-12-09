@@ -855,6 +855,46 @@ describe('TablePanel', () => {
     );
 
     it(
+      'filter dropdown shows formatted labels and filters by formatted value for a bytes column',
+      async () => {
+        // ns-b ≈ 143 MiB, ns-c ≈ 25.6 GiB — raw integers must NOT appear in the dropdown
+        const bytesData = makeData({ 'ns-b': 150_000_000, 'ns-c': 27_487_790_694 });
+        renderPanel(bytesData, {
+          columnSettings: [
+            { name: 'timestamp', hide: true },
+            { name: 'namespace', header: 'Namespace' },
+            { name: 'value', header: 'Memory', format: { unit: 'bytes' } },
+          ],
+          enableFiltering: true,
+        });
+
+        await screen.findByRole('cell', { name: 'ns-b' });
+
+        // Open the filter dropdown for the Memory column
+        const memoryHeader = screen.getByRole('columnheader', { name: 'Memory' });
+        await userEvent.click(within(memoryHeader).getByRole('button', { name: 'filter column' }));
+
+        // Dropdown must show formatted labels, not raw integers
+        const mibOption = await screen.findByRole('checkbox', { name: /MiB/ });
+        const gibOption = await screen.findByRole('checkbox', { name: /GiB/ });
+        expect(mibOption).toBeInTheDocument();
+        expect(gibOption).toBeInTheDocument();
+        expect(screen.queryByRole('checkbox', { name: '150000000' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('checkbox', { name: '27487790694' })).not.toBeInTheDocument();
+
+        // Filter to the MiB row; ns-c (GiB) must be hidden
+        await userEvent.click(mibOption);
+        await userEvent.keyboard('{Escape}');
+
+        await waitFor(() => {
+          expect(screen.queryByRole('cell', { name: 'ns-c' })).not.toBeInTheDocument();
+        });
+        expect(screen.getByRole('cell', { name: 'ns-b' })).toBeInTheDocument();
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
       'active filter survives an empty-data refresh',
       async () => {
         const { rerender } = renderTablePanel(MULTI_QUERY_TABLE_OPTIONS, [
