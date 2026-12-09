@@ -12,13 +12,13 @@
 // limitations under the License.
 
 import { Box, Typography } from '@mui/material';
-import type { FormatOptions, TableCellConfigs, TableColumnConfig } from '@perses-dev/components';
+import type { FormatOptions, TableCellConfigs, TableColumnConfig, TableFeatures } from '@perses-dev/components';
 import { formatValue, Table, transformData, useChartsTheme, useSelection } from '@perses-dev/components';
 import { useSelectionItemActions } from '@perses-dev/dashboards';
 import type { ActionOptions, PanelData, PanelProps, VariableStateMap } from '@perses-dev/plugin-system';
 import { CalculationsMap, replaceVariablesInString, useAllVariableValues } from '@perses-dev/plugin-system';
 import type { JsonData, QueryDataType, TimeSeriesData } from '@perses-dev/spec';
-import type { PaginationState, RowSelectionState, SortingState } from '@tanstack/react-table';
+import type { PaginationState, Row, RowSelectionState, SortingState } from '@tanstack/react-table';
 import type { ReactElement } from 'react';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
@@ -297,7 +297,7 @@ function buildFilteringConfig(
       return [];
     },
     filterFn: (
-      row: { original: Record<string, unknown>; index: number },
+      row: Row<TableFeatures, Record<string, unknown>>,
       _columnId: string,
       filterValue: FilterableValue[],
     ): boolean => {
