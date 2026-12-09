@@ -14,12 +14,15 @@
 package model
 
 import (
-	"github.com/perses/perses/cue/common"
-	commonProxy "github.com/perses/perses/cue/common/proxy"
+	"strings"
+
+	"github.com/perses/shared/cue/common"
+	commonProxy "github.com/perses/shared/cue/common/proxy"
 )
 
 kind: #kind
-spec: commonProxy.#baseHTTPDatasourceSpec & {
+spec: {
+	commonProxy.#baseHTTPDatasourceSpec
 	// Database name to query
 	database: strings.MinRunes(1)
 }
