@@ -255,7 +255,14 @@ function generateColumnConfig(
         width,
         align,
         dataLink: modifiedDataLink,
-        ...(enableFiltering && !column.plugin ? buildFilteringConfig(name, column.format, cellConfigs) : {}),
+        ...buildColumnFilteringConfig({
+          name,
+          column,
+          cellConfigs,
+          globalCellSettings,
+          categoricalPalette,
+          enableFiltering,
+        }),
         ...generateCellContentConfig(column, gaugeRangeByColumn[name], globalCellSettings, categoricalPalette),
       };
     }
@@ -269,6 +276,11 @@ function generateColumnConfig(
   };
 }
 
+type ColumnFilteringConfig = Pick<
+  TableColumnConfig<Record<string, unknown>>,
+  'enableColumnFilter' | 'getUniqueValues' | 'filterFn'
+>;
+
 function getDisplayValue(val: FilterableValue, format: FormatOptions | undefined): FilterableValue {
   if (typeof val === 'number' && format) {
     return formatValue(val, format);
@@ -276,11 +288,35 @@ function getDisplayValue(val: FilterableValue, format: FormatOptions | undefined
   return val;
 }
 
+function buildColumnFilteringConfig({
+  name,
+  column,
+  cellConfigs,
+  globalCellSettings,
+  categoricalPalette,
+  enableFiltering,
+}: {
+  name: string;
+  column: ColumnSettings;
+  cellConfigs: TableCellConfigs;
+  globalCellSettings: CellSettings[];
+  categoricalPalette: string[];
+  enableFiltering: boolean;
+}): Partial<ColumnFilteringConfig> {
+  if (!enableFiltering || column.plugin !== undefined) {
+    return {};
+  }
+  if (column.tags !== undefined) {
+    return buildTagsFilteringConfig(name, column, globalCellSettings, categoricalPalette);
+  }
+  return buildFilteringConfig(name, column.format, cellConfigs);
+}
+
 function buildFilteringConfig(
   columnName: string,
   format: FormatOptions | undefined,
   cellConfigs: TableCellConfigs,
-): Pick<TableColumnConfig<Record<string, unknown>>, 'enableColumnFilter' | 'getUniqueValues' | 'filterFn'> {
+): ColumnFilteringConfig {
   const toDisplayValue = (val: FilterableValue): FilterableValue => getDisplayValue(val, format);
 
   return {
@@ -306,6 +342,26 @@ function buildFilteringConfig(
 
       return isFilterableValue(val) && filterValue.includes(toDisplayValue(val));
     },
+  };
+}
+
+function buildTagsFilteringConfig(
+  columnName: string,
+  column: ColumnSettings,
+  globalCellSettings: CellSettings[],
+  categoricalPalette: string[],
+): ColumnFilteringConfig {
+  const getLabels = (val: unknown): string[] =>
+    resolveTags(val, column, globalCellSettings, categoricalPalette).map((t) => t.label);
+
+  return {
+    enableColumnFilter: true,
+    getUniqueValues: (row: Record<string, unknown>): string[] => getLabels(row[columnName]),
+    filterFn: (
+      row: Row<TableFeatures, Record<string, unknown>>,
+      _columnId: string,
+      filterValue: FilterableValue[],
+    ): boolean => getLabels(row.original[columnName]).some((label) => filterValue.includes(label)),
   };
 }
 

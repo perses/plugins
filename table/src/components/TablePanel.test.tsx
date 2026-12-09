@@ -895,6 +895,60 @@ describe('TablePanel', () => {
     );
 
     it(
+      'tags column with delimiter splits values into individual filter options',
+      async () => {
+        const tagsData: TimeSeriesData = {
+          timeRange: { start: new Date(1666625535000), end: new Date(1666625535000) },
+          stepMs: 24379,
+          series: [
+            {
+              name: 'service="svc-a"',
+              values: [[1666479357903, 1]],
+              labels: { service: 'svc-a', tags: 'prod,eu' },
+            },
+            {
+              name: 'service="svc-b"',
+              values: [[1666479357903, 2]],
+              labels: { service: 'svc-b', tags: 'staging,us' },
+            },
+          ],
+        };
+        renderPanel(tagsData, {
+          columnSettings: [
+            { name: 'timestamp', hide: true },
+            { name: 'service', header: 'Service' },
+            { name: 'tags', header: 'Tags', tags: { delimiter: ',' } },
+            { name: 'value', hide: true },
+          ],
+          enableFiltering: true,
+        });
+
+        await screen.findByRole('cell', { name: 'svc-a' });
+
+        const tagsHeader = screen.getByRole('columnheader', { name: 'Tags' });
+        await userEvent.click(within(tagsHeader).getByRole('button', { name: 'filter column' }));
+
+        // Each individual tag must appear as its own checkbox
+        expect(await screen.findByRole('checkbox', { name: 'prod' })).toBeInTheDocument();
+        expect(await screen.findByRole('checkbox', { name: 'eu' })).toBeInTheDocument();
+        expect(await screen.findByRole('checkbox', { name: 'staging' })).toBeInTheDocument();
+        expect(await screen.findByRole('checkbox', { name: 'us' })).toBeInTheDocument();
+        // The raw joined strings must NOT appear
+        expect(screen.queryByRole('checkbox', { name: 'prod,eu' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('checkbox', { name: 'staging,us' })).not.toBeInTheDocument();
+
+        // Filtering on "prod" keeps svc-a (has "prod") and hides svc-b (has no "prod")
+        await userEvent.click(screen.getByRole('checkbox', { name: 'prod' }));
+        await userEvent.keyboard('{Escape}');
+        await waitFor(() => {
+          expect(screen.queryByRole('cell', { name: 'svc-b' })).not.toBeInTheDocument();
+        });
+        expect(screen.getByRole('cell', { name: 'svc-a' })).toBeInTheDocument();
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
       'active filter survives an empty-data refresh',
       async () => {
         const { rerender } = renderTablePanel(MULTI_QUERY_TABLE_OPTIONS, [
