@@ -91,26 +91,44 @@ async function expectConditionalColors(): Promise<void> {
   expect(await findCellContent('2_value #1')).toHaveStyle({ color: '#C4162a' });
 }
 
-describe('TablePanel', () => {
-  // Helper to render the panel with some context set
-  const renderPanel = (data: TimeSeriesData, options?: TableOptions): void => {
-    render(
-      <SelectionProvider>
-        <ItemActionsProvider>
-          <VirtuosoMockContext.Provider value={{ viewportHeight: 600, itemHeight: 100 }}>
-            <ChartsProvider chartsTheme={testChartsTheme}>
-              <TablePanel
-                {...TEST_TIME_SERIES_TABLE_PROPS}
-                spec={options ?? {}}
-                queryResults={[{ definition: MOCK_TIME_SERIES_QUERY_DEFINITION, data }]}
-              />
-            </ChartsProvider>
-          </VirtuosoMockContext.Provider>
-        </ItemActionsProvider>
-      </SelectionProvider>,
-    );
-  };
+function renderPanel(data: TimeSeriesData, options?: TableOptions): void {
+  render(
+    <SelectionProvider>
+      <ItemActionsProvider>
+        <VirtuosoMockContext.Provider value={VIRTUOSO_MOCK_CONTEXT}>
+          <ChartsProvider chartsTheme={testChartsTheme}>
+            <TablePanel
+              {...TEST_TIME_SERIES_TABLE_PROPS}
+              spec={options ?? {}}
+              queryResults={[{ definition: MOCK_TIME_SERIES_QUERY_DEFINITION, data }]}
+            />
+          </ChartsProvider>
+        </VirtuosoMockContext.Provider>
+      </ItemActionsProvider>
+    </SelectionProvider>,
+  );
+}
 
+// Helper that supports multiple query results (simulates multi-query panels like Memory Quota Table)
+function renderMultiQueryPanel(queryData: TimeSeriesData[], options?: TableOptions): void {
+  const queryResults = queryData.map((data) => ({
+    definition: MOCK_TIME_SERIES_QUERY_DEFINITION,
+    data,
+  }));
+  render(
+    <SelectionProvider>
+      <ItemActionsProvider>
+        <VirtuosoMockContext.Provider value={VIRTUOSO_MOCK_CONTEXT}>
+          <ChartsProvider chartsTheme={testChartsTheme}>
+            <TablePanel {...TEST_TIME_SERIES_TABLE_PROPS} spec={options ?? {}} queryResults={queryResults} />
+          </ChartsProvider>
+        </VirtuosoMockContext.Provider>
+      </ItemActionsProvider>
+    </SelectionProvider>,
+  );
+}
+
+describe('TablePanel', () => {
   it(
     'should render time series in table',
     async () => {
@@ -252,7 +270,7 @@ describe('TablePanel', () => {
       },
     ]);
     render(
-      <VirtuosoMockContext.Provider value={{ viewportHeight: 600, itemHeight: 100 }}>
+      <VirtuosoMockContext.Provider value={VIRTUOSO_MOCK_CONTEXT}>
         <ChartsProvider chartsTheme={testChartsTheme}>
           <QueryClientProvider client={queryClient}>
             <PluginRegistry pluginLoader={testPluginLoader}>
@@ -415,25 +433,6 @@ describe('TablePanel', () => {
   });
 
   describe('cellSettings with filtered data', () => {
-    // Helper that supports multiple query results (simulates multi-query panels like Memory Quota Table)
-    const renderMultiQueryPanel = (queryData: TimeSeriesData[], options?: TableOptions): void => {
-      const queryResults = queryData.map((data) => ({
-        definition: MOCK_TIME_SERIES_QUERY_DEFINITION,
-        data,
-      }));
-      render(
-        <SelectionProvider>
-          <ItemActionsProvider>
-            <VirtuosoMockContext.Provider value={{ viewportHeight: 600, itemHeight: 100 }}>
-              <ChartsProvider chartsTheme={testChartsTheme}>
-                <TablePanel {...TEST_TIME_SERIES_TABLE_PROPS} spec={options ?? {}} queryResults={queryResults} />
-              </ChartsProvider>
-            </VirtuosoMockContext.Provider>
-          </ItemActionsProvider>
-        </SelectionProvider>,
-      );
-    };
-
     const MULTI_QUERY_TABLE_OPTIONS: TableOptions = {
       columnSettings: [
         { name: 'timestamp', hide: true },
@@ -578,24 +577,6 @@ describe('TablePanel', () => {
       enableFiltering: true,
     };
 
-    const renderMultiQueryPanel = (queryData: TimeSeriesData[], options?: TableOptions): void => {
-      const queryResults = queryData.map((data) => ({
-        definition: MOCK_TIME_SERIES_QUERY_DEFINITION,
-        data,
-      }));
-      render(
-        <SelectionProvider>
-          <ItemActionsProvider>
-            <VirtuosoMockContext.Provider value={{ viewportHeight: 600, itemHeight: 100 }}>
-              <ChartsProvider chartsTheme={testChartsTheme}>
-                <TablePanel {...TEST_TIME_SERIES_TABLE_PROPS} spec={options ?? {}} queryResults={queryResults} />
-              </ChartsProvider>
-            </VirtuosoMockContext.Provider>
-          </ItemActionsProvider>
-        </SelectionProvider>,
-      );
-    };
-
     it(
       'renders filter buttons in column headers when enableFiltering is true',
       async () => {
@@ -692,7 +673,7 @@ describe('TablePanel', () => {
         render(
           <SelectionProvider>
             <ItemActionsProvider>
-              <VirtuosoMockContext.Provider value={{ viewportHeight: 600, itemHeight: 100 }}>
+              <VirtuosoMockContext.Provider value={VIRTUOSO_MOCK_CONTEXT}>
                 <ChartsProvider chartsTheme={testChartsTheme}>
                   <TablePanel {...TEST_TIME_SERIES_TABLE_PROPS} spec={options} queryResults={queryResults} />
                 </ChartsProvider>
