@@ -255,7 +255,7 @@ function generateColumnConfig(
         width,
         align,
         dataLink: modifiedDataLink,
-        ...(enableFiltering ? buildFilteringConfig(name, column.format, cellConfigs) : {}),
+        ...(enableFiltering && !column.plugin ? buildFilteringConfig(name, column.format, cellConfigs) : {}),
         ...generateCellContentConfig(column, gaugeRangeByColumn[name], globalCellSettings, categoricalPalette),
       };
     }

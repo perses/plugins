@@ -607,6 +607,29 @@ describe('TablePanel', () => {
     );
 
     it(
+      'does not render a filter button for a column with a plugin',
+      async () => {
+        renderPanel(MOCK_TIME_SERIES_DATA_SINGLEVALUE, {
+          columnSettings: [
+            { name: 'timestamp', hide: true },
+            { name: 'value', plugin: { kind: 'GaugeChart', spec: {} } },
+            { name: 'device' },
+          ],
+          enableFiltering: true,
+        });
+
+        await screen.findByRole('cell', { name: '/dev/vda1' });
+
+        const filterButtons = screen.getAllByRole('button', { name: 'filter column' });
+        expect(filterButtons.length).toBeGreaterThan(0);
+        expect(
+          within(screen.getByRole('columnheader', { name: 'value' })).queryByRole('button', { name: 'filter column' }),
+        ).not.toBeInTheDocument();
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
       'does not offer empty string values in the column filter',
       async () => {
         renderMultiQueryPanel([makeData({ '': 1, 'ns-a': 2 })], MULTI_QUERY_TABLE_OPTIONS);
