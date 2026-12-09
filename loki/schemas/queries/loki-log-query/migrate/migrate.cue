@@ -14,18 +14,17 @@
 package migrate
 
 #target: {
-	datasource?: {
-		type?: string
+	datasource: {
+		// Required rather than regular: a regular field would give the type "loki" to the Grafana targets without
+		// datasource type when they are unified with #target, instead of letting the condition below skip them.
+		type!: "loki"
 		uid?:  string
 	}
 	expr: string
 	...
 }
 
-// The type of the datasource is checked here rather than constrained in #target: as #target is unified with the Grafana
-// target, a constraint like `type: "loki"` would also give this type to the targets without one, which would then be
-// migrated as Loki queries too.
-if (*#target.datasource.type | null) == "loki" {
+if #target.datasource.type != _|_ {
 	kind: "LokiLogQuery"
 	spec: {
 		if #target.datasource.uid != _|_ {
