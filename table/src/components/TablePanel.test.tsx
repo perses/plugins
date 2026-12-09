@@ -19,6 +19,7 @@ import type { TimeSeriesData } from '@perses-dev/spec';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
 import { VirtuosoMockContext } from 'react-virtuoso';
 
 import type { TableOptions, TimeSeriesTableProps } from '../models';
@@ -109,23 +110,48 @@ function renderPanel(data: TimeSeriesData, options?: TableOptions): void {
   );
 }
 
+function makeQueryResults(
+  queryData: TimeSeriesData[],
+): Array<{ definition: typeof MOCK_TIME_SERIES_QUERY_DEFINITION; data: TimeSeriesData }> {
+  return queryData.map((data) => ({ definition: MOCK_TIME_SERIES_QUERY_DEFINITION, data }));
+}
+
 // Helper that supports multiple query results (simulates multi-query panels like Memory Quota Table)
 function renderMultiQueryPanel(queryData: TimeSeriesData[], options?: TableOptions): void {
-  const queryResults = queryData.map((data) => ({
-    definition: MOCK_TIME_SERIES_QUERY_DEFINITION,
-    data,
-  }));
   render(
     <SelectionProvider>
       <ItemActionsProvider>
         <VirtuosoMockContext.Provider value={VIRTUOSO_MOCK_CONTEXT}>
           <ChartsProvider chartsTheme={testChartsTheme}>
-            <TablePanel {...TEST_TIME_SERIES_TABLE_PROPS} spec={options ?? {}} queryResults={queryResults} />
+            <TablePanel
+              {...TEST_TIME_SERIES_TABLE_PROPS}
+              spec={options ?? {}}
+              queryResults={makeQueryResults(queryData)}
+            />
           </ChartsProvider>
         </VirtuosoMockContext.Provider>
       </ItemActionsProvider>
     </SelectionProvider>,
   );
+}
+
+function renderTablePanel(
+  spec: TableOptions,
+  queryData: TimeSeriesData[],
+): { rerender: (queryData: TimeSeriesData[]) => void } {
+  const ui = (data: TimeSeriesData[]): ReactNode => (
+    <SelectionProvider>
+      <ItemActionsProvider>
+        <VirtuosoMockContext.Provider value={VIRTUOSO_MOCK_CONTEXT}>
+          <ChartsProvider chartsTheme={testChartsTheme}>
+            <TablePanel {...TEST_TIME_SERIES_TABLE_PROPS} spec={spec} queryResults={makeQueryResults(data)} />
+          </ChartsProvider>
+        </VirtuosoMockContext.Provider>
+      </ItemActionsProvider>
+    </SelectionProvider>
+  );
+  const { rerender } = render(ui(queryData));
+  return { rerender: (data) => rerender(ui(data)) };
 }
 
 describe('TablePanel', () => {
@@ -783,6 +809,78 @@ describe('TablePanel', () => {
           expect(screen.queryByRole('cell', { name: 'ns-a' })).not.toBeInTheDocument();
         });
         expect(screen.getByRole('cell', { name: 'ns-b' })).toBeInTheDocument();
+      },
+      TEST_TIMEOUT,
+    );
+    it(
+      'filter dropdown shows mapped text (false/true) not raw values (0/1) — issue #4551',
+      async () => {
+        const options: TableOptions = {
+          columnSettings: [
+            { name: 'timestamp', hide: true },
+            { name: 'namespace', header: 'Namespace' },
+            { name: 'value', header: 'Status' },
+          ],
+          cellSettings: [
+            { condition: { kind: 'Value', spec: { value: '0' } }, text: 'false' },
+            { condition: { kind: 'Value', spec: { value: '1' } }, text: 'true' },
+          ],
+          enableFiltering: true,
+        };
+
+        renderPanel(makeData({ 'row-a': 0, 'row-b': 1 }), options);
+
+        await screen.findByRole('cell', { name: 'row-a' });
+
+        // Open the filter dropdown for the Status column
+        const statusHeader = screen.getByRole('columnheader', { name: 'Status' });
+        await userEvent.click(within(statusHeader).getByRole('button', { name: 'filter column' }));
+
+        // The dropdown must offer "false" and "true", not "0" and "1"
+        expect(await screen.findByRole('checkbox', { name: 'false' })).toBeInTheDocument();
+        expect(await screen.findByRole('checkbox', { name: 'true' })).toBeInTheDocument();
+        expect(screen.queryByRole('checkbox', { name: '0' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('checkbox', { name: '1' })).not.toBeInTheDocument();
+
+        // Filter to "true" — only row-b (value=1) should remain
+        await userEvent.click(screen.getByRole('checkbox', { name: 'true' }));
+        await userEvent.keyboard('{Escape}');
+
+        await waitFor(() => {
+          expect(screen.queryByRole('cell', { name: 'row-a' })).not.toBeInTheDocument();
+        });
+        expect(screen.getByRole('cell', { name: 'row-b' })).toBeInTheDocument();
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
+      'active filter survives an empty-data refresh',
+      async () => {
+        const { rerender } = renderTablePanel(MULTI_QUERY_TABLE_OPTIONS, [
+          MOCK_MULTI_QUERY_DATA_Q1,
+          MOCK_MULTI_QUERY_DATA_Q2,
+        ]);
+
+        // Apply a filter: keep only ns-a
+        expect(await screen.findByRole('cell', { name: 'ns-a' })).toBeInTheDocument();
+        const filterButtons = screen.getAllByRole('button', { name: 'filter column' });
+        await userEvent.click(filterButtons[0]!);
+        const nsACheckbox = await screen.findByRole('checkbox', { name: 'ns-a' });
+        await userEvent.click(nsACheckbox);
+        await userEvent.keyboard('{Escape}');
+        await waitFor(() => {
+          expect(screen.queryByRole('cell', { name: 'ns-b' })).not.toBeInTheDocument();
+        });
+
+        // Simulate empty-data refresh: Table hidden via display:none, not unmounted
+        rerender([]);
+
+        // Data returns: filter should still be active
+        rerender([MOCK_MULTI_QUERY_DATA_Q1, MOCK_MULTI_QUERY_DATA_Q2]);
+
+        await screen.findByRole('cell', { name: 'ns-a' });
+        expect(screen.queryByRole('cell', { name: 'ns-b' })).not.toBeInTheDocument();
       },
       TEST_TIMEOUT,
     );
