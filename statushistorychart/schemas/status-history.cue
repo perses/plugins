@@ -19,7 +19,7 @@ import (
 
 kind: "StatusHistoryChart"
 spec: close({
-	legend?: common.#legend
+	legend?:   common.#legend
 	mappings?: [...common.#mappings]
-	sorting?: "asc" | "desc"
+	sorting?:  "asc" | "desc"
 })

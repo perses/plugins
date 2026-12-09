@@ -19,10 +19,10 @@ import (
 )
 
 kind: "PrometheusPromQLAnnotation"
-spec: close({
-	promDs.#selector
+spec: close(__closeAll({
+	promDs.#selector...
 	expr:    strings.MinRunes(1)
 	title?:  string
 	legend?: string
-	tags?: [string]
-})
+	tags?:   [string]
+}))

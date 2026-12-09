@@ -23,7 +23,7 @@ jobs:
           enable_npm: true
           enable_go: true
           enable_cue: true
-          cue_version: 'v0.17.1'
+          cue_version: 'v0.18.0'
       - name: install percli
         uses: perses/cli-actions/actions/install_percli@v0.3.0
         with:
@@ -106,7 +106,7 @@ jobs:
           enable_npm: true
           enable_go: true
           enable_cue: true
-          cue_version: 'v0.17.1'
+          cue_version: 'v0.18.0'
           nvmrc_path: './.nvmrc'
       - name: Download archive
         uses: actions/download-artifact@v8

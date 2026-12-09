@@ -18,7 +18,7 @@ import (
 )
 
 kind: "PrometheusLabelNamesVariable"
-spec: close({
-	promDs.#selector
+spec: close(__closeAll({
+	promDs.#selector...
 	matchers?: [...string]
-})
+}))

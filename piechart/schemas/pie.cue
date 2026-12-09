@@ -24,7 +24,7 @@ spec: close({
 		position: "bottom" | "right"
 		mode?:    "list" | "table"
 		size?:    "small" | "medium"
-		values?: [..."abs" | "relative"]
+		values?:  [..."abs" | "relative"]
 	}
 	calculation: common.#calculation
 	format?:     common.#format
@@ -34,11 +34,11 @@ spec: close({
 	showLabels?: bool
 
 	// Deprecated: radius and colorPalette moved to visual options, but remain accepted at the top level for persisted dashboards.
-	radius?: number
+	radius?:       number
 	colorPalette?: [...string]
 	visual?: close({
-		innerRadius?: int & >=0 & <=100
-		outerRadius:  int & >=0 & <=100
+		innerRadius?:  int & >=0 & <=100
+		outerRadius:   int & >=0 & <=100
 		colorPalette?: [...string]
 	})
 })

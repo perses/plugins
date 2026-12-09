@@ -20,7 +20,7 @@ package migrate
 kind: "Markdown"
 if #panel.mode != _|_ {
 	spec: {
-		text: #panel.content
+		text: #panel.content...
 		if #panel.mode == "html" {
 			renderHtml: true
 		}
@@ -28,7 +28,7 @@ if #panel.mode != _|_ {
 }
 if #panel.options != _|_ {
 	spec: {
-		text: #panel.options.content
+		text: #panel.options.content...
 		if #panel.options.mode != _|_ if #panel.options.mode == "html" {
 			renderHtml: true
 		}

@@ -25,13 +25,13 @@ spec: close({
 	format?:                 common.#format
 	querySettings?:          #querySettings
 	edgeDefaultStrokeWidth?: number & >0
-	edgeThresholdWidths?: [...#edgeThresholdStep]
-	nodeThresholdSizes?: [...#nodeThresholdStep]
-	nodeDefaultSize?: number & >0
-	backgrounds?: [...#background]
-	nodes?: [...#node]
-	edges?: [...#edge]
-	graphGeneration?: #graphGeneration
+	edgeThresholdWidths?:    [...#edgeThresholdStep]
+	nodeThresholdSizes?:     [...#nodeThresholdStep]
+	nodeDefaultSize?:        number & >0
+	backgrounds?:            [...#background]
+	nodes?:                  [...#node]
+	edges?:                  [...#edge]
+	graphGeneration?:        #graphGeneration
 })
 
 #graphGeneration: {

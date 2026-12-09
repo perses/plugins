@@ -19,8 +19,8 @@ import (
 )
 
 kind: "LokiLabelValuesVariable"
-spec: close({
-	ds.#selector
+spec: close(__closeAll({
+	ds.#selector...
 	labelName: strings.MinRunes(1)
 	matchers?: [...string]
-})
+}))

@@ -24,7 +24,7 @@ import (
 // Have to use an intermediary variable here to handle the fact that labelNames variable should be excluded from the filter
 // This is again a case where proper support of short-circuit on CUE side would help simplify the code (see https://github.com/cue-lang/cue/issues/2232)
 _matchers: [for var in #input {
-	[// switch
+	[ // switch
 		if var.#kind == "TextVariable" {"\(var.#name)=~\"$\(var.#name)\""},
 		if var.#kind == "ListVariable" if var.#pluginKind != labelNamesVar.kind {"\(var.#name)=~\"$\(var.#name)\""},
 		null,

@@ -19,14 +19,14 @@ import (
 )
 
 kind: #kind
-spec: {
-	datasource.#HTTPDatasourceSpec
+spec: __closeAll({
+	datasource.#HTTPDatasourceSpec...
 	scrapeInterval?: =~#durationRegex
-	queryParams?: {[string]: string}
+	queryParams?:    {[string]: string}
 	exemplars?: {
 		enable: bool
 	}
-}
+})
 
 #kind: "PrometheusDatasource"
 

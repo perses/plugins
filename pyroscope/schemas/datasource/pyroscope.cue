@@ -21,10 +21,10 @@ import (
 #kind: "PyroscopeDatasource"
 
 kind: #kind
-spec: {
-	datasource.#HTTPDatasourceSpec
+spec: __closeAll({
+	datasource.#HTTPDatasourceSpec...
 	minStep?: =~#durationRegex
-}
+})
 
 #durationRegex: "^(\\d+y)?(\\d+w)?(\\d+d)?(\\d+h)?(\\d+m)?(\\d+s)?(\\d+ms)?$"
 
