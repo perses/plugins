@@ -6,7 +6,7 @@ The Table plugin displays data in a structured tabular format in Perses dashboar
 
 ## Main customizations
 
-- **General settings**: configure table-wide behavior like pagination and column filtering.
+- **General settings**: configure table-wide behavior like pagination and column filtering. When enabled, each column header shows a filter input that matches against the **displayed value** (after value mappings and unit formatting are applied), not the raw underlying value.
 - **Column settings**: customize each column independently (for example configure unit & visibility, add external link, define conditional formatting rules).
 - **Cell settings**: define conditional formatting rules that apply globally across matching cells.
 - **Item actions**: add row/item selection actions to trigger links or interactions from selected items.
