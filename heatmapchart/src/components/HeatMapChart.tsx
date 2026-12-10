@@ -369,6 +369,7 @@ export function HeatMapChart({
     }
   }
 
+  // Pinned exemplar takes priority over hovered.
   const shownExemplar = pinnedExemplar ?? hoveredExemplar;
 
   return (
@@ -376,7 +377,7 @@ export function HeatMapChart({
       // An exemplar tooltip is pinned on click even when tooltip pinning is disabled (e.g. in
       // Explore or in the panel editor preview), as in the Time Series Chart panel: its links can
       // only be clicked once it stops following the mouse. `enablePinning` only shows its pin
-      // button and "click to pin" help text.
+      // button and pin/unpin help text.
       onClick={(e) => {
         // Allows the user to keep tooltips pinned in other charts when Ctrl or Cmd is held down.
         const isControlKeyPressed = e.ctrlKey || e.metaKey;
@@ -437,7 +438,6 @@ export function HeatMapChart({
         setHoveredExemplar(null);
       }}
     >
-      {/* Pinned exemplar takes priority over hovered. */}
       {shownExemplar !== null && (
         <ExemplarMetadataTooltip
           exemplar={shownExemplar.exemplar}

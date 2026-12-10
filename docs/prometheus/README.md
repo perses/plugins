@@ -159,7 +159,9 @@ Some requirements and caveats to be aware of:
 
 ### Linking exemplars to traces
 
-The datasource can define links that are attached to each exemplar, typically to open its trace in a tracing UI (Jaeger, Tempo, the Explore page of Perses, ...). They are listed in the tooltip of the exemplar: hover a marker, click it to pin the tooltip, then click a link. Links open in a new tab. Click the marker again, or anywhere else on the chart, to unpin the tooltip. The Time Series Chart and Heatmap Chart panels let you pin the tooltip of an exemplar in dashboards, in the Explore page and in the panel editor preview. In the panel editor preview, this needs a version of Perses that includes [perses/shared#490](https://github.com/perses/shared/pull/490): with an older version, a pinned tooltip is displayed behind the editor, so the links of an exemplar cannot be clicked there.
+The datasource can define links that are attached to each exemplar, typically to open its trace in a tracing UI (Jaeger, Tempo, the Explore page of Perses, ...). They are listed in the tooltip of the exemplar: hover a marker, click it to pin the tooltip, then click a link. Links open in a new tab. Click the marker again, or anywhere else on the chart, to unpin the tooltip. The Time Series Chart and Heatmap Chart panels let you pin the tooltip of an exemplar in dashboards, in the Explore page and in the panel editor preview.
+
+> In the panel editor preview, this needs a version of Perses that includes [perses/shared#490](https://github.com/perses/shared/pull/490). With an older version, clicking a marker there hides its tooltip behind the editor, so its links cannot be clicked.
 
 Links are configured in the **Exemplars** section of the Prometheus datasource editor, or in the datasource spec. They are kept, and stay editable, while exemplars are disabled, but are only used when exemplars are enabled:
 
