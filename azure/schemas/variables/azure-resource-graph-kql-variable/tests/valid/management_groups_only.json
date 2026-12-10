@@ -1,0 +1,12 @@
+{
+  "kind": "AzureResourceGraphKqlVariable",
+  "spec": {
+    "datasource": {
+      "kind": "AzureResourceManagerDatasource",
+      "name": "my-datasource"
+    },
+    "kqlQuery": "Resources | project name, type",
+    "managementGroups": ["my-management-group", "${managementGroup:csv}"],
+    "valueColumnName": "type"
+  }
+}
