@@ -131,7 +131,7 @@ function resolveTagColors(
   column: ColumnSettings,
   rule: CellSettings | undefined,
   categoricalPalette: string[],
-): { backgroundColor: string; textColor?: string } {
+): Pick<ResolvedTag, 'backgroundColor' | 'textColor'> {
   return {
     backgroundColor: rule?.backgroundColor ?? getUnmatchedTagColor(String(value), column, categoricalPalette),
     textColor: rule?.textColor,

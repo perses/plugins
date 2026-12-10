@@ -895,6 +895,53 @@ describe('TablePanel', () => {
     );
 
     it(
+      'tags column does not offer empty string labels in the filter dropdown',
+      async () => {
+        const tagsData: TimeSeriesData = {
+          timeRange: { start: new Date(1666625535000), end: new Date(1666625535000) },
+          stepMs: 24379,
+          series: [
+            {
+              name: 'service="svc-a"',
+              values: [[1666479357903, 1]],
+              labels: { service: 'svc-a', env: 'prod' },
+            },
+            {
+              name: 'service="svc-b"',
+              values: [[1666479357903, 2]],
+              // Empty env value: a matching cell setting gives it a background color but no text
+              labels: { service: 'svc-b', env: '' },
+            },
+          ],
+        };
+        renderPanel(tagsData, {
+          columnSettings: [
+            { name: 'timestamp', hide: true },
+            { name: 'service', header: 'Service' },
+            {
+              name: 'env',
+              header: 'Env',
+              tags: { delimiter: ',' },
+              cellSettings: [{ condition: { kind: 'Misc', spec: { value: 'empty' } }, backgroundColor: '#ff0000' }],
+            },
+            { name: 'value', hide: true },
+          ],
+          enableFiltering: true,
+        });
+
+        await screen.findByRole('cell', { name: 'svc-a' });
+
+        const envHeader = screen.getByRole('columnheader', { name: 'Env' });
+        await userEvent.click(within(envHeader).getByRole('button', { name: 'filter column' }));
+
+        // Only "Select all" + "prod" — no labelless checkbox for the empty value
+        expect(await screen.findByRole('checkbox', { name: 'prod' })).toBeInTheDocument();
+        expect(screen.getAllByRole('checkbox')).toHaveLength(2);
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
       'tags column with delimiter splits values into individual filter options',
       async () => {
         const tagsData: TimeSeriesData = {
@@ -1082,12 +1129,13 @@ describe('TablePanel', () => {
             {
               name: 'service="svc-a"',
               values: [[1666479357903, 1]],
-              labels: { service: 'svc-a', env: 'prod' },
+              // Contains a comma: would be split into two tags if a delimiter were applied
+              labels: { service: 'svc-a', env: 'prod,eu' },
             },
             {
               name: 'service="svc-b"',
               values: [[1666479357903, 2]],
-              labels: { service: 'svc-b', env: 'staging' },
+              labels: { service: 'svc-b', env: 'staging,us' },
             },
           ],
         };
@@ -1106,12 +1154,14 @@ describe('TablePanel', () => {
         const envHeader = screen.getByRole('columnheader', { name: 'Env' });
         await userEvent.click(within(envHeader).getByRole('button', { name: 'filter column' }));
 
-        // Each full value is a single option
-        expect(await screen.findByRole('checkbox', { name: 'prod' })).toBeInTheDocument();
-        expect(await screen.findByRole('checkbox', { name: 'staging' })).toBeInTheDocument();
+        // Each full value is a single option; the comma must NOT trigger a split
+        expect(await screen.findByRole('checkbox', { name: 'prod,eu' })).toBeInTheDocument();
+        expect(await screen.findByRole('checkbox', { name: 'staging,us' })).toBeInTheDocument();
+        expect(screen.queryByRole('checkbox', { name: 'prod' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('checkbox', { name: 'eu' })).not.toBeInTheDocument();
 
-        // Filtering on "prod" keeps svc-a, hides svc-b
-        await userEvent.click(screen.getByRole('checkbox', { name: 'prod' }));
+        // Filtering on "prod,eu" keeps svc-a, hides svc-b
+        await userEvent.click(screen.getByRole('checkbox', { name: 'prod,eu' }));
         await userEvent.keyboard('{Escape}');
         await waitFor(() => {
           expect(screen.queryByRole('cell', { name: 'svc-b' })).not.toBeInTheDocument();

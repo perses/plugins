@@ -17,6 +17,7 @@ import {
   getPaletteColor,
   hashStringToColor,
   normalizeHexColor,
+  resolveTagLabels,
   resolveTags,
   splitTagValues,
 } from './tag-colors';
@@ -226,5 +227,28 @@ describe('resolveTags color modes', () => {
     for (const mode of ['auto', 'palette', 'manual'] as const) {
       expect(bg(mode, 'critical', '#123456')).toBe('#d32f2f');
     }
+  });
+});
+
+describe('resolveTagLabels', () => {
+  const palette = ['#aaa', '#bbb', '#ccc'];
+  const rule: CellSettings = { condition: { kind: 'Value', spec: { value: 'prod' } }, text: 'Production' };
+  const cases: Array<[unknown, string]> = [
+    ['prod', 'Production'],
+    ['eu', 'eu'],
+    ['prod,eu', 'prod,eu'],
+    [null, ''],
+  ];
+
+  it.each(cases)('resolveTagLabels(%j) equals resolveTags labels', (value, _expected) => {
+    const column = { name: 'c', tags: {}, cellSettings: [rule] };
+    expect(resolveTagLabels(value, column, [])).toEqual(resolveTags(value, column, [], palette).map((t) => t.label));
+  });
+
+  it('resolveTagLabels with delimiter equals resolveTags labels', () => {
+    const column = { name: 'c', tags: { delimiter: ',' }, cellSettings: [rule] };
+    expect(resolveTagLabels('prod,eu', column, [])).toEqual(
+      resolveTags('prod,eu', column, [], palette).map((t) => t.label),
+    );
   });
 });

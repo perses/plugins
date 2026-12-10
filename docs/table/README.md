@@ -38,7 +38,8 @@ Table columns can render their values as colored tags. This is configured with `
 useful to identify specific values at a glance, like a status, an environment or a severity. When `delimiter` is set,
 a value like `prod,eu,critical` is split into one tag per part.
 
-When column filtering is enabled, the filter of a tag column lists each tag as it is displayed, and keeps the rows that have any of the selected tags.
+When column filtering is enabled, the filter of a tag column lists each tag as it is displayed, and keeps the rows that
+have any of the selected tags.
 
 Each tag gets the background color of the first matching cell setting of the column, then of the first matching global
 cell setting. Tags without one are colored according to `colorMode`:
