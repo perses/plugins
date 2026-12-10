@@ -25,8 +25,16 @@ import { HeatMapChart } from './HeatMapChart';
 
 vi.mock('@perses-dev/components', async (importOriginal) => ({
   ...(await importOriginal<typeof ComponentsModule>()),
-  ExemplarMetadataTooltip: ({ onUnpinClick }: { onUnpinClick?: () => void }): ReactElement => (
-    <div role="tooltip">
+  ExemplarMetadataTooltip: ({
+    onUnpinClick,
+    pinnedPos,
+    enablePinning,
+  }: {
+    onUnpinClick?: () => void;
+    pinnedPos: unknown;
+    enablePinning?: boolean;
+  }): ReactElement => (
+    <div role="tooltip" data-pinned={pinnedPos !== null} data-enable-pinning={enablePinning}>
       Exemplar tooltip<button onClick={onUnpinClick}>Unpin exemplar</button>
     </div>
   ),
@@ -189,7 +197,7 @@ describe('HeatMapChart exemplars', () => {
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 
-  it('does not pin the exemplar tooltip when pinning is disabled', () => {
+  it('pins the exemplar tooltip without a pin button when pinning is disabled', () => {
     const chart = mockChart();
     const { container } = render(chartElement({}, false));
 
@@ -203,12 +211,24 @@ describe('HeatMapChart exemplars', () => {
         data: (marker.data as HeatMapExemplarDataItem[])[0],
       }),
     );
+    expect(screen.getByRole('tooltip')).toHaveAttribute('data-pinned', 'false');
+
+    // As in the panel editor preview and in Explore: clicking the marker still pins the
+    // tooltip, so its links can be clicked, but the tooltip shows no pin button.
     const wrapper = container.querySelector('button + div');
     if (!(wrapper instanceof HTMLElement)) throw new Error('Chart wrapper is missing');
     const canvas = document.createElement('canvas');
     wrapper.appendChild(canvas);
     fireEvent.click(canvas);
     fireEvent.mouseLeave(wrapper);
+    const tooltip = screen.getByRole('tooltip');
+    expect(tooltip).toHaveAttribute('data-pinned', 'true');
+    expect(tooltip).toHaveAttribute('data-enable-pinning', 'false');
+
+    // Clicking elsewhere on the canvas unpins it.
+    const mouseout = chart.on.mock.calls.find(([event]) => event === 'mouseout')?.[1];
+    act(() => mouseout({ componentType: 'series', seriesType: 'scatter', seriesId: marker.id }));
+    fireEvent.click(canvas);
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 

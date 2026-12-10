@@ -369,16 +369,12 @@ export function HeatMapChart({
     }
   }
 
-  // Pinning can be turned off while an exemplar tooltip is pinned: only show it while allowed.
-  const activePinnedExemplar = enablePinning ? pinnedExemplar : null;
-
   return (
     <Box
+      // An exemplar tooltip is pinned on click even when tooltip pinning is disabled (e.g. in the
+      // panel editor preview or in Explore), as in the Time Series Chart panel: its links can only
+      // be clicked once it stops following the mouse. `enablePinning` only shows its pin button.
       onClick={(e) => {
-        if (!enablePinning) {
-          return;
-        }
-
         // Allows the user to keep tooltips pinned in other charts when Ctrl or Cmd is held down.
         const isControlKeyPressed = e.ctrlKey || e.metaKey;
 
@@ -439,13 +435,13 @@ export function HeatMapChart({
       }}
     >
       {/* Pinned exemplar takes priority over hovered. */}
-      {(activePinnedExemplar !== null || hoveredExemplar !== null) && (
+      {(pinnedExemplar !== null || hoveredExemplar !== null) && (
         <ExemplarMetadataTooltip
-          exemplar={(activePinnedExemplar ?? hoveredExemplar)!.exemplar}
-          seriesLabels={(activePinnedExemplar ?? hoveredExemplar)!.seriesLabels}
+          exemplar={(pinnedExemplar ?? hoveredExemplar)!.exemplar}
+          seriesLabels={(pinnedExemplar ?? hoveredExemplar)!.seriesLabels}
           containerId={chartsTheme.tooltipPortalContainerId}
           format={yAxisFormat}
-          pinnedPos={activePinnedExemplar !== null ? pinnedExemplarPos : null}
+          pinnedPos={pinnedExemplar !== null ? pinnedExemplarPos : null}
           enablePinning={enablePinning}
           onUnpinClick={() => {
             setPinnedExemplar(null);
