@@ -36,7 +36,8 @@ vi.mock('@perses-dev/components', async (importOriginal) => ({
   }): ReactElement => (
     <div role="tooltip" data-pinned={pinnedPos !== null}>
       Exemplar tooltip
-      {enablePinning !== false && <button onClick={onUnpinClick}>Unpin exemplar</button>}
+      {/* As in ExemplarMetadataTooltip (perses/shared#490): a pinned tooltip always shows its unpin button. */}
+      {(enablePinning !== false || pinnedPos !== null) && <button onClick={onUnpinClick}>Unpin exemplar</button>}
     </div>
   ),
 }));
@@ -198,7 +199,7 @@ describe('HeatMapChart exemplars', () => {
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 
-  it('pins the exemplar tooltip without a pin button when pinning is disabled', () => {
+  it('pins the exemplar tooltip when pinning is disabled', () => {
     const chart = mockChart();
     const { container } = render(chartElement({}, false));
 
@@ -213,9 +214,10 @@ describe('HeatMapChart exemplars', () => {
       }),
     );
     expect(screen.getByRole('tooltip')).toHaveAttribute('data-pinned', 'false');
+    expect(screen.queryByRole('button', { name: 'Unpin exemplar' })).not.toBeInTheDocument();
 
     // As in the panel editor preview and in Explore: clicking the marker still pins the
-    // tooltip, so its links can be clicked, but the tooltip shows no pin button.
+    // tooltip, so its links can be clicked.
     const wrapper = container.querySelector('button + div');
     if (!(wrapper instanceof HTMLElement)) throw new Error('Chart wrapper is missing');
     const canvas = document.createElement('canvas');
@@ -223,10 +225,36 @@ describe('HeatMapChart exemplars', () => {
     fireEvent.click(canvas);
     fireEvent.mouseLeave(wrapper);
     expect(screen.getByRole('tooltip')).toHaveAttribute('data-pinned', 'true');
-    expect(screen.queryByRole('button', { name: 'Unpin exemplar' })).not.toBeInTheDocument();
 
     // Clicking elsewhere on the canvas unpins it (the mouse left the marker above).
     fireEvent.click(canvas);
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+  });
+
+  it('unpins the exemplar tooltip from its unpin button when pinning is disabled', () => {
+    const chart = mockChart();
+    const { container } = render(chartElement({}, false));
+
+    const marker = getExemplarScatterSeries(EXEMPLARS);
+    const mouseover = chart.on.mock.calls.find(([event]) => event === 'mouseover')?.[1];
+    act(() =>
+      mouseover({
+        componentType: 'series',
+        seriesType: 'scatter',
+        seriesId: marker.id,
+        data: (marker.data as HeatMapExemplarDataItem[])[0],
+      }),
+    );
+    const wrapper = container.querySelector('button + div');
+    if (!(wrapper instanceof HTMLElement)) throw new Error('Chart wrapper is missing');
+    const canvas = document.createElement('canvas');
+    wrapper.appendChild(canvas);
+    fireEvent.click(canvas); // pin
+    fireEvent.mouseLeave(wrapper);
+    expect(screen.getByRole('tooltip')).toHaveAttribute('data-pinned', 'true');
+
+    // The pinned tooltip shows its unpin button even without tooltip pinning (perses/shared#490).
+    fireEvent.click(screen.getByRole('button', { name: 'Unpin exemplar' }));
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 
