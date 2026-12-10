@@ -17,13 +17,20 @@ import MinusIcon from 'mdi-material-ui/Minus';
 import PlusIcon from 'mdi-material-ui/Plus';
 import type { ReactElement } from 'react';
 
-import { fillUrlTemplate, hasTraceIdPlaceholder } from './prometheus-time-series-query/exemplar-links';
+import {
+  fillUrlTemplate,
+  hasDashboardVariables,
+  hasTraceIdPlaceholder,
+} from './prometheus-time-series-query/exemplar-links';
 import type { PrometheusExemplarLinkSpec } from './types';
 
 const DEFAULT_TRACE_ID_LABEL = 'trace_id';
 
 // Only used to tell a relative URL from one that cannot be parsed, like isSafeUrl does.
 const RELATIVE_URL_BASE = 'http://perses.local';
+
+// Sample values for the variables of a URL, when checking whether it can be parsed.
+const URL_SAMPLE_VALUES = ['0', 'x'];
 
 // Not URL.canParse: it needs Chrome 120 or Safari 17, and Perses still supports older browsers.
 function canParseUrl(url: string, base?: string): boolean {
@@ -44,17 +51,21 @@ function getUrlHelperText(url: string): { error: boolean; text?: string } {
   if (canParseUrl(url, RELATIVE_URL_BASE) && !isSafeUrl(url)) {
     return { error: true, text: 'Only http, https and relative URLs (and a few other schemes) are allowed' };
   }
-  // The variables are only known at runtime: the URL is checked with a sample value for each of them.
-  const filled = fillUrlTemplate(url);
-  if (!canParseUrl(filled, RELATIVE_URL_BASE)) {
-    return { error: false, text: 'The URL cannot be parsed: the link will not be shown' };
+  // The variables are only known at runtime: the URL is checked with sample values instead. No single
+  // value fits every position (a port needs digits, the end of a host cannot be only digits), so the
+  // URL is valid when one of them parses.
+  const filled = URL_SAMPLE_VALUES.map((sample) => fillUrlTemplate(url, sample)).find((candidate) =>
+    canParseUrl(candidate, RELATIVE_URL_BASE),
+  );
+  if (filled === undefined) {
+    // With dashboard variables, a combination of values the samples do not cover can still be valid.
+    return hasDashboardVariables(url)
+      ? { error: false, text: 'The URL may not be valid once its variables are replaced' }
+      : { error: false, text: 'The URL cannot be parsed: the link will not be shown' };
   }
   // A URL starting with a variable can be an absolute one once the variable is replaced.
   if (!url.startsWith('$') && !canParseUrl(filled) && !url.startsWith('/')) {
-    return {
-      error: false,
-      text: 'A relative URL must start with /, otherwise it is resolved against the path of the dashboard',
-    };
+    return { error: false, text: 'Add a scheme (e.g. https://) for another site, or start with / for a Perses page' };
   }
   if (!hasTraceIdPlaceholder(url)) {
     return { error: false, text: 'The URL has no ${traceId} placeholder: the trace ID will not be in the link' };

@@ -43,12 +43,21 @@ export function hasTraceIdPlaceholder(url: string): boolean {
 const VARIABLE_REFERENCE_REGEX = /\$(\w+)|\$\{(\w+)(?:\.([^:^}]+))?(?::([^}]+))?\}/g;
 
 /**
- * Replaces every variable reference of a URL template, the trace ID placeholder included, with a
- * sample value. Used to check the shape of a template whose variables are only known at runtime,
- * e.g. a port given by a variable.
+ * Replaces every variable reference of a URL template, the trace ID placeholder included, with the
+ * given sample value. Used to check the shape of a template whose variables are only known at
+ * runtime, e.g. a port or the end of a host given by a variable.
  */
-export function fillUrlTemplate(url: string): string {
-  return url.replace(VARIABLE_REFERENCE_REGEX, '0');
+export function fillUrlTemplate(url: string, sample: string): string {
+  return url.replace(VARIABLE_REFERENCE_REGEX, sample);
+}
+
+/**
+ * Returns true when the URL template uses dashboard variables, i.e. variables other than the trace ID.
+ */
+export function hasDashboardVariables(url: string): boolean {
+  return [...url.matchAll(VARIABLE_REFERENCE_REGEX)].some(
+    ([, shortName, bracedName]) => (shortName ?? bracedName) !== TRACE_ID_VARIABLE,
+  );
 }
 
 /**

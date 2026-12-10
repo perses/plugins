@@ -14,7 +14,13 @@
 import type { VariableStateMap } from '@perses-dev/components';
 
 import type { PrometheusExemplarLinkSpec } from '../types';
-import { buildExemplarLinks, fillUrlTemplate, hasTraceIdPlaceholder, prepareExemplarLinks } from './exemplar-links';
+import {
+  buildExemplarLinks,
+  fillUrlTemplate,
+  hasDashboardVariables,
+  hasTraceIdPlaceholder,
+  prepareExemplarLinks,
+} from './exemplar-links';
 
 function build(
   links: PrometheusExemplarLinkSpec[] | undefined,
@@ -173,9 +179,16 @@ describe('exemplar links', () => {
   });
 
   it('fills every variable reference of a URL template with a sample value', () => {
-    expect(fillUrlTemplate('https://tempo:${port}/$env/${env:raw}/trace/${traceId}')).toBe(
+    expect(fillUrlTemplate('https://tempo:${port}/$env/${env:raw}/trace/${traceId}', '0')).toBe(
       'https://tempo:0/0/0/trace/0',
     );
+  });
+
+  it('tells whether a URL template uses dashboard variables', () => {
+    expect(hasDashboardVariables('https://x/trace/${traceId}')).toBe(false);
+    expect(hasDashboardVariables('https://x/trace/$traceId?f=${traceId:raw}')).toBe(false);
+    expect(hasDashboardVariables('https://x.${domain}/trace/${traceId}')).toBe(true);
+    expect(hasDashboardVariables('https://x/$env/trace/${traceId}')).toBe(true);
   });
 
   it('tells whether a URL has a trace ID placeholder', () => {

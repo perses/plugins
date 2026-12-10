@@ -104,17 +104,41 @@ describe('ExemplarLinksEditor', () => {
     );
     expect(screen.getByRole('textbox', { name: 'URL' })).toBeValid();
     expect(screen.queryByText(/Only http, https and relative URLs/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/cannot be parsed|may not be valid/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['the end of the host', 'https://tempo.${domain}/trace/${traceId}'],
+    ['several labels of the host', 'https://jaeger.${cluster}.${baseDomain}/trace/${traceId}'],
+    ['the whole host', 'https://${host}/trace/${traceId}'],
+  ])('does not warn when a variable gives %s', (_case, url) => {
+    render(<ExemplarLinksEditor value={[{ url, traceIDLabel: 'trace_id' }]} onChange={onChange} />);
+    expect(screen.getByRole('textbox', { name: 'URL' })).toBeValid();
+    expect(screen.queryByText(/cannot be parsed|may not be valid/)).not.toBeInTheDocument();
+  });
+
+  it('only says a URL may not be valid when a combination of its variables is not covered', () => {
+    // The end of the host needs a letter and the port a number: no single sample value fits both.
+    render(
+      <ExemplarLinksEditor
+        value={[{ url: 'https://tempo.${domain}:${port}/trace/${traceId}', traceIDLabel: 'trace_id' }]}
+        onChange={onChange}
+      />,
+    );
+    expect(screen.getByRole('textbox', { name: 'URL' })).toBeValid();
+    expect(screen.getByText('The URL may not be valid once its variables are replaced')).toBeInTheDocument();
   });
 
   it('works on browsers without URL.canParse', () => {
-    const canParse = URL.canParse;
-    // @ts-expect-error -- simulates a browser that predates URL.canParse (e.g. Safari 16)
-    delete URL.canParse;
+    // Mocked rather than deleted: in jsdom, URL.canParse is inherited, so `delete URL.canParse` leaves it in place.
+    const canParse = vi.spyOn(URL, 'canParse').mockImplementation(() => {
+      throw new TypeError('URL.canParse is not a function'); // as on a browser that predates it (e.g. Safari 16)
+    });
     try {
       render(<ExemplarLinksEditor value={[jaeger]} onChange={onChange} />);
       expect(screen.getByRole('textbox', { name: 'URL' })).toBeValid();
     } finally {
-      URL.canParse = canParse;
+      canParse.mockRestore();
     }
   });
 
@@ -135,11 +159,15 @@ describe('ExemplarLinksEditor', () => {
       />,
     );
     expect(screen.getByRole('textbox', { name: 'URL' })).toBeValid();
-    expect(screen.getByText(/A relative URL must start with \//)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Add a scheme \(e\.g\. https:\/\/\) for another site, or start with \/ for a Perses page/),
+    ).toBeInTheDocument();
 
     for (const url of ['/explore?trace=${traceId}', '${tracingUrl}/trace/${traceId}']) {
       rerender(<ExemplarLinksEditor value={[{ url, traceIDLabel: 'trace_id' }]} onChange={onChange} />);
-      expect(screen.queryByText(/A relative URL must start with \//)).not.toBeInTheDocument();
+      expect(
+        screen.queryByText(/Add a scheme \(e\.g\. https:\/\/\) for another site, or start with \/ for a Perses page/),
+      ).not.toBeInTheDocument();
     }
   });
 
