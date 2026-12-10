@@ -172,12 +172,12 @@ spec:
 
 Each log query picks its own language with the **Query language** dropdown:
 
-| Language | Endpoint | Index field | Notes |
-| --- | --- | --- | --- |
-| PPL (default) | `POST /_plugins/_ppl` | Optional — ignored if your query starts with `source=` | Requires the SQL/PPL plugin on the cluster |
-| SQL | `POST /_plugins/_sql` | Ignored — the index is in your `FROM` clause | Requires the SQL/PPL plugin on the cluster |
-| Lucene | `POST /{index}/_search` | **Required** | The query string syntax used in Dashboards Discover |
-| Query DSL | `POST /{index}/_search` | **Required** | Paste a `_search` request body straight from Dev Tools |
+| Language      | Endpoint                | Index field                                            | Notes                                                  |
+|---------------|-------------------------|--------------------------------------------------------|--------------------------------------------------------|
+| PPL (default) | `POST /_plugins/_ppl`   | Optional — ignored if your query starts with `source=` | Requires the SQL/PPL plugin on the cluster             |
+| SQL           | `POST /_plugins/_sql`   | Ignored — the index is in your `FROM` clause           | Requires the SQL/PPL plugin on the cluster             |
+| Lucene        | `POST /{index}/_search` | **Required**                                           | The query string syntax used in Dashboards Discover    |
+| Query DSL     | `POST /{index}/_search` | **Required**                                           | Paste a `_search` request body straight from Dev Tools |
 
 The dashboard time range is applied automatically in every language — as a `where`
 clause for PPL, as a condition added to the outer `WHERE` for SQL, and as a `bool.filter` range
@@ -264,16 +264,16 @@ OpenSearch — is working:
 This is the core of getting insight out of OpenSearch. Add a panel to a dashboard,
 choose the **OpenSearch Log Query** type, and you get an editor with these fields:
 
-| Field | What it does |
-| --- | --- |
-| **Query language** | Selects PPL, SQL, Lucene, or Query DSL. It's the first control in the editor, and it changes how the fields below are used and what the query field expects. |
-| **Datasource** | Which OpenSearch datasource to query. |
-| **Index pattern** | e.g. `logs-*`. For PPL, prepended as `source=<index>` — *ignored if your PPL already starts with `source=`.* For SQL it's ignored (the index comes from your `FROM` clause). Required for Lucene and Query DSL, which send it as `POST /{index}/_search`. |
-| **Query** | The query itself, in whichever language you picked above — the field's label changes to match (`PPL Query`, `SQL Query`, `Lucene Query`, or `Query DSL Query`). Each language keeps its own query while you edit, so switching language and back restores what you typed; a language you haven't used yet starts empty with its own placeholder and examples. |
-| **Options** → **Timestamp field** *(optional)* | Overrides the default timestamp field. |
-| **Options** → **Message field** *(optional)* | Overrides which field becomes the log line. |
-| **Options** → **Use dashboard time range** | On by default. Untick it to turn off the automatic time bound (see below). |
-| **Options** → **Limit** *(optional — Lucene and Query DSL only)* | Caps the number of documents fetched (the `_search` request's `size`). Leave it empty and the plugin sends 500; the maximum is 10,000, which is all `_search` accepts by default. For PPL and SQL, cap results yourself with `head` or `LIMIT` instead. |
+| Field                                                            | What it does                                                                                                                                                                                                                                                                                                                                                  |
+|------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| **Query language**                                               | Selects PPL, SQL, Lucene, or Query DSL. It's the first control in the editor, and it changes how the fields below are used and what the query field expects.                                                                                                                                                                                                  |
+| **Datasource**                                                   | Which OpenSearch datasource to query.                                                                                                                                                                                                                                                                                                                         |
+| **Index pattern**                                                | e.g. `logs-*`. For PPL, prepended as `source=<index>` — *ignored if your PPL already starts with `source=`.* For SQL it's ignored (the index comes from your `FROM` clause). Required for Lucene and Query DSL, which send it as `POST /{index}/_search`.                                                                                                     |
+| **Query**                                                        | The query itself, in whichever language you picked above — the field's label changes to match (`PPL Query`, `SQL Query`, `Lucene Query`, or `Query DSL Query`). Each language keeps its own query while you edit, so switching language and back restores what you typed; a language you haven't used yet starts empty with its own placeholder and examples. |
+| **Options** → **Timestamp field** *(optional)*                   | Overrides the default timestamp field.                                                                                                                                                                                                                                                                                                                        |
+| **Options** → **Message field** *(optional)*                     | Overrides which field becomes the log line.                                                                                                                                                                                                                                                                                                                   |
+| **Options** → **Use dashboard time range**                       | On by default. Untick it to turn off the automatic time bound (see below).                                                                                                                                                                                                                                                                                    |
+| **Options** → **Limit** *(optional — Lucene and Query DSL only)* | Caps the number of documents fetched (the `_search` request's `size`). Leave it empty and the plugin sends 500; the maximum is 10,000, which is all `_search` accepts by default. For PPL and SQL, cap results yourself with `head` or `LIMIT` instead.                                                                                                       |
 
 **Options** is collapsed until you open it, and starts open when the query already
 changes one of its settings.
@@ -379,5 +379,5 @@ evidence is one panel away.
 ### Reference
 
 - Plugin source & schema: [`opensearch/`](../)
-- OpenSearch PPL reference: <https://docs.opensearch.org/latest/sql-and-ppl/ppl/index/>
-- Perses documentation: <https://perses.dev/>
+- OpenSearch PPL reference: https://docs.opensearch.org/latest/sql-and-ppl/ppl/index/
+- Perses documentation: https://perses.dev/
