@@ -16,6 +16,7 @@ import React from 'react';
 
 import type { NodeSpec } from '../../model';
 import { IconNode } from './IconNode';
+import { NodeDecorations } from './NodeDecorations';
 import { RectangleNode } from './RectangleNode';
 import { TextNode } from './TextNode';
 
@@ -66,6 +67,7 @@ export function NodeRenderer({
       {kind === 'text' && (
         <TextNode node={node} displayLabel={displayLabel} fillOverride={fillOverride} rectProps={rectProps} />
       )}
+      <NodeDecorations node={node} />
     </g>
   );
 }

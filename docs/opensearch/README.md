@@ -1,7 +1,8 @@
 ---
 tags:
-  - datasource
+    - datasource
 ---
+
 # OpenSearch plugins
 
 The OpenSearch plugin package provides support for [OpenSearch](https://opensearch.org/) in Perses dashboards. Logs can be queried with [PPL (Piped Processing Language)](https://docs.opensearch.org/latest/sql-and-ppl/ppl/index/), [SQL](https://docs.opensearch.org/latest/sql-and-ppl/sql/index/), [Lucene / query string](https://docs.opensearch.org/latest/query-dsl/full-text/query-string/) or raw [Query DSL](https://docs.opensearch.org/latest/query-dsl/), selected per query. PPL and SQL require the SQL/PPL plugin on your cluster — it ships with OpenSearch by default. Lucene and Query DSL use the core `_search` API.
@@ -100,11 +101,11 @@ In SQL, divide by `1000.0` rather than `1000`: integer division drops the millis
 
 A variable with several values selected, referenced without a format, is written in the syntax of the query language:
 
-| Language | `$level` with `error` and `warn` | Use it as |
-| --- | --- | --- |
-| SQL | `'error','warn'` | `WHERE level IN ($level)` |
-| Lucene | `("error" OR "warn")` | `level:$level` |
-| `index` | `logs-a,logs-b` | OpenSearch's multi-index syntax |
+| Language | `$level` with `error` and `warn` | Use it as                       |
+|----------|----------------------------------|---------------------------------|
+| SQL      | `'error','warn'`                 | `WHERE level IN ($level)`       |
+| Lucene   | `("error" OR "warn")`            | `level:$level`                  |
+| `index`  | `logs-a,logs-b`                  | OpenSearch's multi-index syntax |
 
 PPL keeps Perses' default format, which `in (...)` does not accept, so give PPL a format such as `${level:singlequote}`. An explicit format, such as `${level:csv}`, always takes precedence.
 
@@ -122,4 +123,4 @@ OpenSearch does not enforce a schema, and field names vary by exporter. Each PPL
 Set `timestampField` or `messageField` on the query to prefer a different name; the defaults above are still used as fallbacks. Every remaining field becomes a label on the log entry. If no message column matches, the whole row is serialized to JSON as the log line so no data is lost.
 
 !!! note
-    The `timestampField` override also determines the field used by the automatic time filter and, for Lucene and Query DSL, the sort, which default to `@timestamp` alone. If your index stores its timestamp as `time` or `timestamp`, set `timestampField` explicitly, otherwise the time filter references a field that does not exist and the query fails or returns no logs.
+The `timestampField` override also determines the field used by the automatic time filter and, for Lucene and Query DSL, the sort, which default to `@timestamp` alone. If your index stores its timestamp as `time` or `timestamp`, set `timestampField` explicitly, otherwise the time filter references a field that does not exist and the query fails or returns no logs.
