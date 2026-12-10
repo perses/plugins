@@ -1,0 +1,24 @@
+{
+  "kind": "ClickHouseLogQuery",
+  "spec": {
+    "query": "SELECT Timestamp, Body, SeverityText, ServiceName\nFROM otel_logs\nWHERE $__timeFilter(Timestamp)\n  AND Body ILIKE '%timeout%'\n  AND NOT match(Body, '^\\\\s*GET\\\\s+.*?\\\\s*$')\nORDER BY Timestamp DESC\nLIMIT 500",
+    "builder": {
+      "table": "otel_logs",
+      "timeColumn": "Timestamp",
+      "columns": ["Timestamp", "Body", "SeverityText", "ServiceName"],
+      "filters": [
+        {
+          "column": "Body",
+          "operator": "contains",
+          "value": "timeout"
+        },
+        {
+          "column": "Body",
+          "operator": "not matches",
+          "value": "^\\s*GET\\s+.*?\\s*$"
+        }
+      ],
+      "limit": 500
+    }
+  }
+}

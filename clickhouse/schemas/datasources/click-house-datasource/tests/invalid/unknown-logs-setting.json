@@ -1,0 +1,9 @@
+{
+  "kind": "ClickHouseDatasource",
+  "spec": {
+    "directUrl": "http://clickhouse:8123",
+    "logs": {
+      "messageColumn": "message"
+    }
+  }
+}

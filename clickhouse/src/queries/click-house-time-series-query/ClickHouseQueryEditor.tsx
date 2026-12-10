@@ -12,89 +12,133 @@
 // limitations under the License.
 
 import { Stack } from '@mui/material';
-import { createModEnterHandler } from '@perses-dev/dashboards';
-import type { DatasourceSelectProps, OptionsEditorProps } from '@perses-dev/plugin-system';
-import { DatasourceSelect, isVariableDatasource } from '@perses-dev/plugin-system';
-import { produce } from 'immer';
+import type { OptionsEditorProps } from '@perses-dev/plugin-system';
+import { VariableContext } from '@perses-dev/plugin-system';
 import type { ReactElement } from 'react';
-import { useCallback } from 'react';
+import { useContext } from 'react';
 
-import { ClickQLEditor } from '../../components';
-import { queryExample } from '../../components/constants';
-import { DATASOURCE_KIND, DEFAULT_DATASOURCE } from '../constants';
-import { useQueryState } from '../query-editor-model';
+import { ClickHouseDatasourceSelect, QueryHelp, SQLField } from '../../components';
+import { useQueryView } from '../../components/query-view';
+import { withQuery } from '../../query-builder/build-query';
+import { resultLabels } from '../../query-builder/parse-query';
+import { QueryField } from '../../query-builder/QueryField';
+import type { SuggestOption } from '../../query-builder/SuggestInput';
+import { SuggestInput } from '../../query-builder/SuggestInput';
 import type { ClickHouseTimeSeriesQuerySpec } from './click-house-query-types';
+import { ExemplarBuilder, withBuilderExemplars } from './ExemplarBuilder';
 
 type ClickHouseTimeSeriesQueryEditorProps = OptionsEditorProps<ClickHouseTimeSeriesQuerySpec>;
 
+// Usual intervals data is written at.
+const STEPS = ['10s', '15s', '30s', '1m', '5m', '10m', '15m', '30m', '1h'];
+
+/** stepOptions suggests the usual intervals of the data, then the variables that may hold one. */
+function stepOptions(variables: string[]): SuggestOption[] {
+  return [
+    ...STEPS.map((value) => ({ value, group: 'Intervals' })),
+    ...variables.map((name) => ({ value: `$${name}`, group: 'Variables' })),
+  ];
+}
+
+/** seriesNameOptions suggests names of series made of the labels the query returns: each one, then all of them. */
+export function seriesNameOptions(query: string): SuggestOption[] {
+  const labels = resultLabels(query).map((label) => `{{${label}}}`);
+  const options = labels.map((value) => ({ value, group: 'Labels of the query' }));
+  if (labels.length > 1) options.push({ value: labels.join(' - '), group: 'Labels of the query' });
+  return options;
+}
+
 export function ClickHouseTimeSeriesQueryEditor(props: ClickHouseTimeSeriesQueryEditorProps): ReactElement {
-  const { onChange, value } = props;
-  const { datasource } = value;
-  const selectedDatasource = datasource ?? DEFAULT_DATASOURCE;
-  const { query, handleQueryChange, handleQueryBlur } = useQueryState(props);
-
-  const handleDatasourceChange: DatasourceSelectProps['onChange'] = (newDatasourceSelection) => {
-    if (!isVariableDatasource(newDatasourceSelection) && newDatasourceSelection.kind === DATASOURCE_KIND) {
-      onChange(
-        produce(value, (draft) => {
-          draft.datasource = newDatasourceSelection;
-        }),
-      );
-      return;
-    }
-    throw new Error('Got unexpected non ClickHouse datasource selection');
-  };
-
-  // Immediate query execution on Enter or blur
-  const handleQueryExecute = (query: string): void => {
-    onChange(
-      produce(value, (draft) => {
-        draft.query = query;
-      }),
-    );
-  };
-
-  const handleClickHouseQueryChange = useCallback(
-    (e: string) => {
-      handleQueryChange(e);
-    },
-    [handleQueryChange],
-  );
-
-  const examplesStyle: React.CSSProperties = {
-    fontSize: '11px',
-    color: '#777',
-    backgroundColor: '#f5f5f5',
-    padding: '8px',
-    borderRadius: '4px',
-    fontFamily: 'Monaco, Menlo, "Ubuntu Mono", monospace',
-    whiteSpace: 'pre-wrap',
-    lineHeight: '1.3',
-  };
+  const { onChange, value, isReadonly } = props;
+  // The explorer tells whether the result is displayed as a table. A query of the builder tells it too.
+  const view = useQueryView();
+  const isTable = value.builder === undefined ? view === 'table' : value.builder.format === 'table';
+  // The table of the explorer shows the result as it is: the names of the series, the step and the exemplars are for
+  // graphs.
+  const isGraphed = view !== 'table';
+  const variables = useContext(VariableContext);
+  // The builder writes the exemplar query too, unless one was written by hand: it is then edited as SQL.
+  const { builder } = value;
+  const hasExemplarBuilder = builder !== undefined && (builder.exemplars === true || !value.exemplarQuery?.trim());
 
   return (
     <Stack spacing={1.5}>
-      <DatasourceSelect
-        datasourcePluginKind={DATASOURCE_KIND}
-        value={selectedDatasource}
-        onChange={handleDatasourceChange}
-        label="ClickHouse Datasource"
-        notched
+      <ClickHouseDatasourceSelect
+        value={value.datasource}
+        onChange={(datasource) => onChange({ ...value, datasource })}
+        isReadonly={isReadonly}
       />
-      <ClickQLEditor
-        value={query}
-        onChange={handleClickHouseQueryChange}
-        onBlur={handleQueryBlur}
-        onKeyDown={createModEnterHandler(() => handleQueryExecute(query))}
-        placeholder="Enter ClickHouse SQL query"
+      <QueryField
+        kind="time-series"
+        helpKind={isTable ? 'table' : 'time-series'}
+        label="ClickHouse Query"
+        placeholder={
+          isTable
+            ? 'Enter a ClickHouse SQL query returning the rows of the table'
+            : 'Enter a ClickHouse SQL query returning a time column and the values of the series'
+        }
+        datasource={value.datasource}
+        query={value.query}
+        builder={value.builder}
+        onChange={(query, next) => onChange(withBuilderExemplars(withQuery(value, query, next), value))}
+        initialBuilder={view === 'table' ? { format: 'table' } : undefined}
+        isReadonly={isReadonly}
       />
-
-      <details>
-        <summary style={{ cursor: 'pointer', fontSize: '12px', color: '#666', marginBottom: '8px' }}>
-          Query Examples
-        </summary>
-        <div style={examplesStyle}>{queryExample}</div>
-      </details>
+      {/* The table of the explorer shows the result as it is: these settings are for graphs. */}
+      {isGraphed ? (
+        <>
+          <Stack direction="row" spacing={1.5}>
+            <SuggestInput
+              label="Series Name Format"
+              value={value.seriesNameFormat ?? ''}
+              options={seriesNameOptions(value.query ?? '')}
+              onChange={(seriesNameFormat) => onChange({ ...value, seriesNameFormat: seriesNameFormat || undefined })}
+              placeholder="Example: {{ServiceName}} - {{SpanName}}"
+              helperText="Text of the legend: each {{label}} is replaced by the value of the label of the series."
+              isReadonly={isReadonly}
+            />
+            <SuggestInput
+              label="Min Step"
+              value={value.minStep ?? ''}
+              options={stepOptions(Object.keys(variables?.state ?? {}))}
+              onChange={(minStep) => onChange({ ...value, minStep: minStep.trim() || undefined })}
+              placeholder="Example: 1m"
+              helperText="Lower bound of the interval of the macros, such as the interval the data is written at."
+              isReadonly={isReadonly}
+              sx={{ width: 280, flexShrink: 0 }}
+            />
+          </Stack>
+          {hasExemplarBuilder ? (
+            <ExemplarBuilder
+              builder={builder}
+              datasource={value.datasource}
+              isReadonly={isReadonly}
+              onChange={(nextBuilder, exemplarQuery) => {
+                const { exemplarQuery: _previous, ...rest } = value;
+                onChange({ ...rest, builder: nextBuilder, ...(exemplarQuery !== undefined && { exemplarQuery }) });
+              }}
+            />
+          ) : (
+            <>
+              <SQLField
+                label="Exemplar Query (optional)"
+                value={value.exemplarQuery}
+                onChange={(exemplarQuery) =>
+                  onChange({ ...value, exemplarQuery: exemplarQuery.trim() ? exemplarQuery : undefined })
+                }
+                datasource={value.datasource}
+                placeholder="Enter a ClickHouse SQL query returning the exemplars of the series"
+                isReadonly={isReadonly}
+              />
+              <QueryHelp
+                kind="exemplars"
+                hideMacros
+                onUseExample={isReadonly ? undefined : (exemplarQuery): void => onChange({ ...value, exemplarQuery })}
+              />
+            </>
+          )}
+        </>
+      ) : null}
     </Stack>
   );
 }

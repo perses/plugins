@@ -1,0 +1,22 @@
+{
+  "kind": "ClickHouseDatasource",
+  "spec": {
+    "directUrl": "http://clickhouse:8123",
+    "database": "observability",
+    "settings": {
+      "max_execution_time": 30,
+      "use_query_cache": true,
+      "query_cache_ttl": "60"
+    },
+    "logs": {
+      "table": "app.logs",
+      "timeColumn": "event_time",
+      "bodyColumn": "message",
+      "serviceColumn": "app",
+      "traceIdColumn": "trace_id"
+    },
+    "traces": {
+      "table": "app.spans"
+    }
+  }
+}
