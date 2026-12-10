@@ -11,9 +11,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import type { Labels } from '@perses-dev/spec';
+
 import type { QuerySettingsOptions, TimeSeriesChartVisualOptions } from '../time-series-chart-model';
 import { CATEGORICAL_PALETTE_SCHEMES } from '../time-series-chart-model';
 import { getConsistentColor } from './palette';
+import { matchesSeriesColor } from './series-color-matcher';
 
 export interface SeriesColorProps {
   defaultCategoricalPalette: string[];
@@ -23,29 +26,38 @@ export interface SeriesColorProps {
   seriesIndex: number;
   querySettings?: QuerySettingsOptions;
   queryHasMultipleResults?: boolean;
+  seriesLabels?: Labels;
+}
+
+function getQueryColorOverride({
+  querySettings,
+  queryHasMultipleResults,
+  seriesName,
+  seriesLabels,
+}: SeriesColorProps): string | undefined {
+  switch (querySettings?.colorMode) {
+    case 'fixed':
+      return querySettings.colorValue || undefined;
+    case 'fixed-single':
+      return queryHasMultipleResults ? undefined : querySettings.colorValue || undefined;
+    case 'series':
+      return querySettings.seriesColors?.find((seriesColor) =>
+        matchesSeriesColor(seriesColor, seriesName, seriesLabels),
+      )?.colorValue;
+    default:
+      return undefined;
+  }
 }
 
 /**
  * Get line color as well as color for tooltip and legend, account for whether palette is 'categorical' or 'auto' aka generative
  */
 export function getSeriesColor(props: SeriesColorProps): string {
-  const {
-    defaultCategoricalPalette,
-    visual,
-    muiPrimaryColor,
-    seriesName,
-    seriesIndex,
-    querySettings,
-    queryHasMultipleResults,
-  } = props;
+  const { defaultCategoricalPalette, visual, muiPrimaryColor, seriesName, seriesIndex } = props;
 
-  // Use color overrides defined in query settings in priority, if applicable
-  if (querySettings) {
-    if (querySettings.colorMode === 'fixed' && querySettings.colorValue) {
-      return querySettings.colorValue;
-    } else if (querySettings.colorMode === 'fixed-single' && !queryHasMultipleResults && querySettings.colorValue) {
-      return querySettings.colorValue;
-    }
+  const queryColor = getQueryColorOverride(props);
+  if (queryColor !== undefined) {
+    return queryColor;
   }
 
   // Fallback is unlikely to set unless echarts theme palette in charts theme provider is undefined.

@@ -68,15 +68,30 @@ spec: close({
 }
 
 #querySettings: [...{
-	queryIndex:   int & >=0
-	colorMode?:   "fixed" | "fixed-single"       // NB: "palette" could be added later
-	colorValue?:  =~"^#(?:[0-9a-fA-F]{3}){1,2}$" // hexadecimal color code
+	queryIndex:  int & >=0
+	colorMode?:  "fixed" | "fixed-single" | "series"
+	colorValue?: =~"^#(?:[0-9a-fA-F]{3}){1,2}$" // hexadecimal color code
+	// Per-series colors, used when colorMode is "series". The first matching entry wins.
+	seriesColors?: [...#seriesColor]
 	lineStyle?:   #lineStyle
 	areaOpacity?: #areaOpacity
 	format?:      common.#format
 	negativeY?:   bool // render the query's series below the X axis
 	stack?:       bool
 }]
+
+#seriesColor: {
+	matcher: {
+		type:   "name"
+		value:  string
+		regex?: bool
+	} | {
+		type:  "label"
+		name:  string
+		value: string
+	}
+	colorValue: =~"^#(?:[0-9a-fA-F]{3}){1,2}$" // hexadecimal color code
+}
 
 #lineStyle: "solid" | "dashed" | "dotted"
 

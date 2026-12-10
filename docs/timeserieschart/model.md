@@ -79,9 +79,20 @@ queryIndex: <number>
 # colorMode represents the coloring strategy to use
 # - "fixed":        for any serie returned by the query, apply the colorValue defined
 # - "fixed-single": if only one serie returned by the query, apply the colorValue defined, otherwise do nothing
-colorMode: <enum = "fixed" | "fixed-single">
-# colorValue is an hexadecimal color code
-colorValue: <string>
+# - "series":       apply per-series colors defined in seriesColors; unmatched series fall back to the palette
+colorMode: <enum = "fixed" | "fixed-single" | "series">
+# colorValue is a hexadecimal color code; used by "fixed" and "fixed-single" modes
+colorValue: <string> # Optional
+# seriesColors assigns colors to individual series; used only when colorMode is "series".
+seriesColors: # Optional
+  - matcher:
+      # type "name" matches the series display name; type "label" matches a label key/value pair
+      type: <enum = "name" | "label">
+      # For type "name": the series name to match. When regex is true this is a partial RE2 regular expression
+      value: <string>
+      regex: <boolean> # Optional, default false; only meaningful for type "name"
+      name: <string>   # label key; only for type "label"
+    colorValue: <string> # hexadecimal color code
 # lineStyle overrides the panel-level line style for this query's series
 lineStyle: <enum = "solid" | "dashed" | "dotted"> # Optional
 # areaOpacity overrides the panel-level area opacity for this query's series (between 0 and 1)
