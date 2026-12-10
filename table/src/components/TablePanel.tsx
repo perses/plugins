@@ -24,7 +24,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import type { CellSettings, ColumnSettings, TableOptions } from '../models';
 import { evaluateConditionalFormatting } from '../models';
-import { resolveTags } from '../models/tag-colors';
+import { resolveTagLabels, resolveTags } from '../models/tag-colors';
 import { buildRawTableData, getTablePanelQueryMode } from '../table-data-utils';
 import { EmbeddedPanel } from './EmbeddedPanel';
 import { TagsCell } from './TagsCell';
@@ -260,7 +260,6 @@ function generateColumnConfig(
           column,
           cellConfigs,
           globalCellSettings,
-          categoricalPalette,
           enableFiltering,
         }),
         ...generateCellContentConfig(column, gaugeRangeByColumn[name], globalCellSettings, categoricalPalette),
@@ -293,21 +292,19 @@ function buildColumnFilteringConfig({
   column,
   cellConfigs,
   globalCellSettings,
-  categoricalPalette,
   enableFiltering,
 }: {
   name: string;
   column: ColumnSettings;
   cellConfigs: TableCellConfigs;
   globalCellSettings: CellSettings[];
-  categoricalPalette: string[];
   enableFiltering: boolean;
 }): Partial<ColumnFilteringConfig> {
   if (!enableFiltering || column.plugin !== undefined) {
     return {};
   }
   if (column.tags !== undefined) {
-    return buildTagsFilteringConfig(name, column, globalCellSettings, categoricalPalette);
+    return buildTagsFilteringConfig(name, column, globalCellSettings);
   }
   return buildFilteringConfig(name, column.format, cellConfigs);
 }
@@ -349,10 +346,8 @@ function buildTagsFilteringConfig(
   columnName: string,
   column: ColumnSettings,
   globalCellSettings: CellSettings[],
-  categoricalPalette: string[],
 ): ColumnFilteringConfig {
-  const getLabels = (val: unknown): string[] =>
-    resolveTags(val, column, globalCellSettings, categoricalPalette).map((t) => t.label);
+  const getLabels = (val: unknown): string[] => resolveTagLabels(val, column, globalCellSettings);
 
   return {
     enableColumnFilter: true,

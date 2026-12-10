@@ -113,30 +113,64 @@ export function findMatchingCellSetting(
   );
 }
 
+function resolveTagLabel(value: unknown, column: ColumnSettings, rule: CellSettings | undefined): string {
+  // Values coming from a split are strings: unit formatting only applies to single raw numeric values.
+  const format = column.tags?.delimiter ? undefined : column.format;
+  if (rule) {
+    // `text` is always set by formatCellDisplay, the fallback only satisfies the optional TableCellConfig.text type
+    return formatCellDisplay(value, rule, getMiscDefaultText(rule), format).text ?? String(value);
+  }
+  if (typeof value === 'number' && format) {
+    return formatValue(value, format);
+  }
+  return String(value);
+}
+
+function resolveTagColors(
+  value: unknown,
+  column: ColumnSettings,
+  rule: CellSettings | undefined,
+  categoricalPalette: string[],
+): { backgroundColor: string; textColor?: string } {
+  return {
+    backgroundColor: rule?.backgroundColor ?? getUnmatchedTagColor(String(value), column, categoricalPalette),
+    textColor: rule?.textColor,
+  };
+}
+
 function resolveTag(
   value: unknown,
   column: ColumnSettings,
   rule: CellSettings | undefined,
   categoricalPalette: string[],
 ): ResolvedTag {
-  // Values coming from a split are strings: unit formatting only applies to single raw numeric values.
-  const format = column.tags?.delimiter ? undefined : column.format;
-
-  let label: string;
-  if (rule) {
-    // `text` is always set by formatCellDisplay, the fallback only satisfies the optional TableCellConfig.text type
-    label = formatCellDisplay(value, rule, getMiscDefaultText(rule), format).text ?? String(value);
-  } else if (typeof value === 'number' && format) {
-    label = formatValue(value, format);
-  } else {
-    label = String(value);
-  }
-
   return {
-    label,
-    backgroundColor: rule?.backgroundColor ?? getUnmatchedTagColor(String(value), column, categoricalPalette),
-    textColor: rule?.textColor,
+    label: resolveTagLabel(value, column, rule),
+    ...resolveTagColors(value, column, rule, categoricalPalette),
   };
+}
+
+function mapTagParts<T>(
+  value: unknown,
+  column: ColumnSettings,
+  globalCellSettings: CellSettings[],
+  resolve: (part: unknown, rule: CellSettings | undefined) => T,
+): T[] {
+  if (isEmptyValue(value)) {
+    const rule = findMatchingCellSetting(value, column.cellSettings, globalCellSettings);
+    return rule ? [resolve(value, rule)] : [];
+  }
+  return splitTagValues(value, column.tags?.delimiter).map((part) =>
+    resolve(part, findMatchingCellSetting(part, column.cellSettings, globalCellSettings)),
+  );
+}
+
+/**
+ * Returns the display labels for a tag cell value without computing colors.
+ * Use this when only the labels are needed (e.g. filter dropdowns).
+ */
+export function resolveTagLabels(value: unknown, column: ColumnSettings, globalCellSettings: CellSettings[]): string[] {
+  return mapTagParts(value, column, globalCellSettings, (part, rule) => resolveTagLabel(part, column, rule));
 }
 
 /**
@@ -149,17 +183,7 @@ export function resolveTags(
   globalCellSettings: CellSettings[],
   categoricalPalette: string[] = [],
 ): ResolvedTag[] {
-  if (isEmptyValue(value)) {
-    const rule = findMatchingCellSetting(value, column.cellSettings, globalCellSettings);
-    return rule ? [resolveTag(value, column, rule, categoricalPalette)] : [];
-  }
-
-  return splitTagValues(value, column.tags?.delimiter).map((part) =>
-    resolveTag(
-      part,
-      column,
-      findMatchingCellSetting(part, column.cellSettings, globalCellSettings),
-      categoricalPalette,
-    ),
+  return mapTagParts(value, column, globalCellSettings, (part, rule) =>
+    resolveTag(part, column, rule, categoricalPalette),
   );
 }
