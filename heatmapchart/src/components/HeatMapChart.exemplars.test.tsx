@@ -36,8 +36,13 @@ vi.mock('@perses-dev/components', async (importOriginal) => ({
   }): ReactElement => (
     <div role="tooltip" data-pinned={pinnedPos !== null}>
       Exemplar tooltip
-      {/* As in ExemplarMetadataTooltip (perses/shared#490): a pinned tooltip always shows its unpin button. */}
-      {(enablePinning !== false || pinnedPos !== null) && <button onClick={onUnpinClick}>Unpin exemplar</button>}
+      {/* As in ExemplarMetadataTooltip (perses/shared#490): a pinned tooltip always shows its unpin
+          button; `enablePinning` only controls the pin hint of an unpinned tooltip. */}
+      {pinnedPos !== null ? (
+        <button onClick={onUnpinClick}>Unpin exemplar</button>
+      ) : (
+        enablePinning !== false && <span>Click chart to pin</span>
+      )}
     </div>
   ),
 }));
@@ -155,6 +160,9 @@ describe('HeatMapChart exemplars', () => {
       }),
     );
     expect(screen.getByRole('tooltip')).toHaveTextContent('Exemplar tooltip');
+    // With tooltip pinning enabled, the hovered tooltip shows the pin hint.
+    expect(screen.getByText('Click chart to pin')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Unpin exemplar' })).not.toBeInTheDocument();
 
     // Clicking the canvas while hovering the marker pins the tooltip, and it stays
     // visible after the mouse leaves the chart.
@@ -214,6 +222,8 @@ describe('HeatMapChart exemplars', () => {
       }),
     );
     expect(screen.getByRole('tooltip')).toHaveAttribute('data-pinned', 'false');
+    // With tooltip pinning disabled, the hovered tooltip shows no pin hint.
+    expect(screen.queryByText('Click chart to pin')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Unpin exemplar' })).not.toBeInTheDocument();
 
     // As in the panel editor preview and in Explore: clicking the marker still pins the
