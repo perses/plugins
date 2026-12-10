@@ -34,8 +34,9 @@ vi.mock('@perses-dev/components', async (importOriginal) => ({
     pinnedPos: unknown;
     enablePinning?: boolean;
   }): ReactElement => (
-    <div role="tooltip" data-pinned={pinnedPos !== null} data-enable-pinning={enablePinning}>
-      Exemplar tooltip<button onClick={onUnpinClick}>Unpin exemplar</button>
+    <div role="tooltip" data-pinned={pinnedPos !== null}>
+      Exemplar tooltip
+      {enablePinning !== false && <button onClick={onUnpinClick}>Unpin exemplar</button>}
     </div>
   ),
 }));
@@ -221,15 +222,38 @@ describe('HeatMapChart exemplars', () => {
     wrapper.appendChild(canvas);
     fireEvent.click(canvas);
     fireEvent.mouseLeave(wrapper);
-    const tooltip = screen.getByRole('tooltip');
-    expect(tooltip).toHaveAttribute('data-pinned', 'true');
-    expect(tooltip).toHaveAttribute('data-enable-pinning', 'false');
+    expect(screen.getByRole('tooltip')).toHaveAttribute('data-pinned', 'true');
+    expect(screen.queryByRole('button', { name: 'Unpin exemplar' })).not.toBeInTheDocument();
 
-    // Clicking elsewhere on the canvas unpins it.
-    const mouseout = chart.on.mock.calls.find(([event]) => event === 'mouseout')?.[1];
-    act(() => mouseout({ componentType: 'series', seriesType: 'scatter', seriesId: marker.id }));
+    // Clicking elsewhere on the canvas unpins it (the mouse left the marker above).
     fireEvent.click(canvas);
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+  });
+
+  it('unpins the exemplar tooltip when clicking its marker again when pinning is disabled', () => {
+    const chart = mockChart();
+    const { container } = render(chartElement({}, false));
+
+    const marker = getExemplarScatterSeries(EXEMPLARS);
+    const mouseover = chart.on.mock.calls.find(([event]) => event === 'mouseover')?.[1];
+    act(() =>
+      mouseover({
+        componentType: 'series',
+        seriesType: 'scatter',
+        seriesId: marker.id,
+        data: (marker.data as HeatMapExemplarDataItem[])[0],
+      }),
+    );
+    const wrapper = container.querySelector('button + div');
+    if (!(wrapper instanceof HTMLElement)) throw new Error('Chart wrapper is missing');
+    const canvas = document.createElement('canvas');
+    wrapper.appendChild(canvas);
+    fireEvent.click(canvas); // pin
+    expect(screen.getByRole('tooltip')).toHaveAttribute('data-pinned', 'true');
+
+    // Still hovering the same marker: a second click unpins, and the tooltip follows the mouse again.
+    fireEvent.click(canvas);
+    expect(screen.getByRole('tooltip')).toHaveAttribute('data-pinned', 'false');
   });
 
   it('unpins the pinned exemplar tooltip when clicking its marker again after a query refresh', () => {
