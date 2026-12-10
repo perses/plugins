@@ -5,6 +5,10 @@ and images. Nodes and edges can be colored by query-bound thresholds, labeled wi
 and (for edges) scaled in thickness by value. It is a general-purpose diagramming panel —
 weathermap-style network diagrams are one common use case.
 
+Graphs can also carry presentation reported by the data itself — a severity status, badges (such as
+counts), tooltips and a per-item context menu — and be laid out automatically as a directed
+top-down or left-to-right graph.
+
 For user-facing documentation — the data model and a runnable example — see the
 [Canvas docs](../docs/canvas/README.md).
 
@@ -19,7 +23,10 @@ The panel has two modes, selected at the top of the panel's **Settings** editor:
 ### Data-driven mode
 
 In **Generated** mode the panel derives nodes and edges from your queries on every refresh and
-lays them out automatically — no manual positioning. Graph structure is inferred from the labels on
+lays them out automatically — no manual positioning. Layout is **Force** by default; switch it to
+**Top down** or **Left to right** under **Settings → Layout** for directed graphs (dependency,
+ownership, correlation), where ranks follow the edges. The same setting also applies to **Manual** graphs, which otherwise keep the positions you
+gave their nodes; choosing a layout there replaces those positions. Graph structure is inferred from the labels on
 the returned time series, and each series' **last value** drives color (via the panel thresholds),
 label interpolation, and edge thickness.
 

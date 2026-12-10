@@ -171,13 +171,20 @@ export function buildGraphFromQueries(
     }
   }
 
-  // Serialize sorted id arrays via JSON so the key is unambiguous (no separator collision between,
-  // e.g., ids `a`,`b` and a single id `a,gen-node:b`) and independent of series order, so merely
-  // reordering the same series does not change the topology and rerun the layout.
-  const topologyKey = JSON.stringify({
+  // The key is independent of series order, so merely reordering the same series does not change
+  // the topology and rerun the layout.
+  const topologyKey = topologyKeyOf(nodes, edges);
+
+  return { nodes, edges, seriesByItemId, reverseSeriesByItemId, topologyKey };
+}
+
+/**
+ * Stable key for a set of nodes and edges, independent of their order. Layout results are cached
+ * under it, so it changes only when a node or edge is added or removed.
+ */
+export function topologyKeyOf(nodes: NodeSpec[], edges: EdgeSpec[]): string {
+  return JSON.stringify({
     nodes: nodes.map((n) => n.id).toSorted(),
     edges: edges.map((e) => e.id).toSorted(),
   });
-
-  return { nodes, edges, seriesByItemId, reverseSeriesByItemId, topologyKey };
 }

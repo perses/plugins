@@ -31,7 +31,10 @@ function shortenEnd(line: Line, amount: number): Line {
   const len = Math.hypot(dx, dy);
   if (len <= amount) return line;
   const t = (len - amount) / len;
-  return { start: line.start, end: { x: line.start.x + dx * t, y: line.start.y + dy * t } };
+  return {
+    start: line.start,
+    end: { x: line.start.x + dx * t, y: line.start.y + dy * t },
+  };
 }
 
 function lineLength(line: Line): number {
@@ -63,7 +66,12 @@ function computeEdgeGeometry(
 
   if (!bidirectional) {
     const fwd = shortenEnd(pts, fwdShorten);
-    return { fwd, bwd: null, fwdArrowScale: arrowScaleForSegment(lineLength(pts), fwdStrokeWidth), bwdArrowScale: 1 };
+    return {
+      fwd,
+      bwd: null,
+      fwdArrowScale: arrowScaleForSegment(lineLength(pts), fwdStrokeWidth),
+      bwdArrowScale: 1,
+    };
   }
   const mid = midpoint(pts);
   const fwdFull = { start: pts.start, end: mid };
@@ -76,8 +84,8 @@ function computeEdgeGeometry(
   };
 }
 
-const ARROW_SW_W = 2.5;
-const ARROW_SW_H = 1.75;
+const ARROW_SW_W = 5;
+const ARROW_SW_H = 3.5;
 
 export interface LineStyle {
   stroke: string;

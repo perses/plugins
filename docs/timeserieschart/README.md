@@ -5,7 +5,7 @@ The Time Series Chart plugin displays time series data as line charts in Perses 
 ![TimeSeriesChart example](./timeserieschart.png)
 
 ## Main customizations
- 
+
 - **General settings**: configure legend, various visual settings, Y axis, thresholds..
 - **Query settings**: define per-query customizations to have e.g different styling or unit for different trends.
 

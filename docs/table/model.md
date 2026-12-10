@@ -69,6 +69,7 @@ backgroundColor: <string> # Optional (hex color format)
 ## Condition specification
 
 ### Value Condition
+
 ```yaml
 kind: "Value"
 spec:
@@ -76,6 +77,7 @@ spec:
 ```
 
 ### Range Condition
+
 ```yaml
 kind: "Range"
 spec:
@@ -84,6 +86,7 @@ spec:
 ```
 
 ### Regex Condition
+
 ```yaml
 kind: "Regex"
 spec:
@@ -91,6 +94,7 @@ spec:
 ```
 
 ### Misc Condition
+
 ```yaml
 kind: "Misc"
 spec:

@@ -19,7 +19,7 @@ spec:
 ```
 
 !!! warning
-    Exactly one of `directUrl` or `proxy` must be set. Providing neither, or both, is rejected.
+Exactly one of `directUrl` or `proxy` must be set. Providing neither, or both, is rejected.
 
 ### HTTP Proxy specification
 
@@ -179,7 +179,7 @@ spec:
 ### OpenSearch Datasource selector
 
 !!! note
-    See [Selecting / Referencing a Datasource](https://github.com/perses/perses/blob/main/docs/api/datasource.md#selecting--referencing-a-datasource)
+See [Selecting / Referencing a Datasource](https://github.com/perses/perses/blob/main/docs/api/datasource.md#selecting--referencing-a-datasource)
 
 ```yaml
 kind: "OpenSearchDatasource"

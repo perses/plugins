@@ -13,21 +13,22 @@
 
 import { arrowScaleForSegment } from './EdgeLines';
 
-// The arrowhead renders ARROW_SW_W (2.5) * strokeWidth user-units long.
+// The arrowhead renders ARROW_SW_W (5) * strokeWidth user-units long: 10px at the default
+// 2px stroke, about a fifth of a 48px node.
 describe('arrowScaleForSegment', () => {
   it('keeps full size when the segment is longer than the arrowhead', () => {
-    // strokeWidth 2 -> arrowhead 5; a 100px segment easily fits it.
+    // strokeWidth 2 -> arrowhead 10; a 100px segment easily fits it.
     expect(arrowScaleForSegment(100, 2)).toBe(1);
   });
 
   it('keeps full size at exactly the arrowhead length', () => {
-    expect(arrowScaleForSegment(5, 2)).toBe(1);
+    expect(arrowScaleForSegment(10, 2)).toBe(1);
   });
 
   it('shrinks the arrowhead to fit a short clipped segment', () => {
-    // Two 48px nodes 60px apart leave a 12px gap; an 8px stroke wants a 20px arrowhead.
-    // Scale to 12/20 = 0.6 so the marker tip lands on the node boundary instead of overshooting.
-    expect(arrowScaleForSegment(12, 8)).toBeCloseTo(0.6);
+    // Two 48px nodes 20px apart leave a 12px gap; an 8px stroke wants a 40px arrowhead.
+    // Scale to 12/40 = 0.3 so the marker tip lands on the node boundary instead of overshooting.
+    expect(arrowScaleForSegment(12, 8)).toBeCloseTo(0.3);
   });
 
   it('never returns a negative scale for a zero-length segment', () => {
