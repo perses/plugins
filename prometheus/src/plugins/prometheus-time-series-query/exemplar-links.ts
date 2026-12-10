@@ -43,6 +43,15 @@ export function hasTraceIdPlaceholder(url: string): boolean {
 const VARIABLE_REFERENCE_REGEX = /\$(\w+)|\$\{(\w+)(?:\.([^:^}]+))?(?::([^}]+))?\}/g;
 
 /**
+ * Replaces every variable reference of a URL template, the trace ID placeholder included, with a
+ * sample value. Used to check the shape of a template whose variables are only known at runtime,
+ * e.g. a port given by a variable.
+ */
+export function fillUrlTemplate(url: string): string {
+  return url.replace(VARIABLE_REFERENCE_REGEX, '0');
+}
+
+/**
  * A link of the datasource whose URL only has the trace ID left to resolve.
  */
 export interface ExemplarLinkTemplate {
@@ -100,7 +109,9 @@ function replaceEachVariable(text: string, variables: VariableStateMap): string 
  * Returns undefined when there is no link, so the exemplar payload is left unchanged.
  */
 export function buildExemplarLinks(templates: ExemplarLinkTemplate[], labels: Labels): ExemplarLink[] | undefined {
-  if (templates.length === 0) return undefined;
+  // A Prometheus-compatible backend could send an exemplar without labels: it gets no link rather
+  // than failing the query, as exemplars must never impact the panel itself.
+  if (templates.length === 0 || typeof labels !== 'object' || labels === null) return undefined;
 
   const links: ExemplarLink[] = [];
   for (const template of templates) {

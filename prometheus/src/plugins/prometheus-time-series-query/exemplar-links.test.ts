@@ -14,7 +14,7 @@
 import type { VariableStateMap } from '@perses-dev/components';
 
 import type { PrometheusExemplarLinkSpec } from '../types';
-import { buildExemplarLinks, hasTraceIdPlaceholder, prepareExemplarLinks } from './exemplar-links';
+import { buildExemplarLinks, fillUrlTemplate, hasTraceIdPlaceholder, prepareExemplarLinks } from './exemplar-links';
 
 function build(
   links: PrometheusExemplarLinkSpec[] | undefined,
@@ -162,6 +162,20 @@ describe('exemplar links', () => {
     expect(build([link], { trace_id: 'abc123' }, variableState)).toEqual([
       { url: 'https://traces.example.com//abc123' },
     ]);
+  });
+
+  it('gives no link to an exemplar without labels', () => {
+    // e.g. a Prometheus-compatible backend that omits the labels
+    for (const labels of [null, undefined]) {
+      expect(() => build([jaeger], labels as unknown as Record<string, string>)).not.toThrow();
+      expect(build([jaeger], labels as unknown as Record<string, string>)).toBeUndefined();
+    }
+  });
+
+  it('fills every variable reference of a URL template with a sample value', () => {
+    expect(fillUrlTemplate('https://tempo:${port}/$env/${env:raw}/trace/${traceId}')).toBe(
+      'https://tempo:0/0/0/trace/0',
+    );
   });
 
   it('tells whether a URL has a trace ID placeholder', () => {

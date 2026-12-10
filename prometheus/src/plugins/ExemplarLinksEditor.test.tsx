@@ -106,6 +106,43 @@ describe('ExemplarLinksEditor', () => {
     expect(screen.queryByText(/Only http, https and relative URLs/)).not.toBeInTheDocument();
   });
 
+  it('works on browsers without URL.canParse', () => {
+    const canParse = URL.canParse;
+    // @ts-expect-error -- simulates a browser that predates URL.canParse (e.g. Safari 16)
+    delete URL.canParse;
+    try {
+      render(<ExemplarLinksEditor value={[jaeger]} onChange={onChange} />);
+      expect(screen.getByRole('textbox', { name: 'URL' })).toBeValid();
+    } finally {
+      URL.canParse = canParse;
+    }
+  });
+
+  it.each([
+    ['a port out of range', 'https://tempo:99999/trace/${traceId}'],
+    ['a space in the host', 'https://jaeger example.com/trace/${traceId}'],
+  ])('warns when the URL cannot be parsed: %s', (_case, url) => {
+    render(<ExemplarLinksEditor value={[{ url, traceIDLabel: 'trace_id' }]} onChange={onChange} />);
+    expect(screen.getByRole('textbox', { name: 'URL' })).toBeValid();
+    expect(screen.getByText('The URL cannot be parsed: the link will not be shown')).toBeInTheDocument();
+  });
+
+  it('warns when a relative URL does not start with /', () => {
+    const { rerender } = render(
+      <ExemplarLinksEditor
+        value={[{ url: 'jaeger.example.com/trace/${traceId}', traceIDLabel: 'trace_id' }]}
+        onChange={onChange}
+      />,
+    );
+    expect(screen.getByRole('textbox', { name: 'URL' })).toBeValid();
+    expect(screen.getByText(/A relative URL must start with \//)).toBeInTheDocument();
+
+    for (const url of ['/explore?trace=${traceId}', '${tracingUrl}/trace/${traceId}']) {
+      rerender(<ExemplarLinksEditor value={[{ url, traceIDLabel: 'trace_id' }]} onChange={onChange} />);
+      expect(screen.queryByText(/A relative URL must start with \//)).not.toBeInTheDocument();
+    }
+  });
+
   it('warns when the URL has no trace ID placeholder', () => {
     const { rerender } = render(
       <ExemplarLinksEditor
