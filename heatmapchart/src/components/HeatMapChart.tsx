@@ -374,8 +374,9 @@ export function HeatMapChart({
   return (
     <Box
       // An exemplar tooltip is pinned on click even when tooltip pinning is disabled (e.g. in
-      // Explore), as in the Time Series Chart panel: its links can only be clicked once it stops
-      // following the mouse. `enablePinning` only shows its pin button and "click to pin" help text.
+      // Explore or in the panel editor preview), as in the Time Series Chart panel: its links can
+      // only be clicked once it stops following the mouse. `enablePinning` only shows its pin
+      // button and "click to pin" help text.
       onClick={(e) => {
         // Allows the user to keep tooltips pinned in other charts when Ctrl or Cmd is held down.
         const isControlKeyPressed = e.ctrlKey || e.metaKey;
