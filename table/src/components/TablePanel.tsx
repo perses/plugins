@@ -356,7 +356,8 @@ function buildTagsFilteringConfig(
 
   return {
     enableColumnFilter: true,
-    getUniqueValues: (row: Record<string, unknown>): string[] => getLabels(row[columnName]),
+    getUniqueValues: (row: Record<string, unknown>): string[] =>
+      getLabels(row[columnName]).filter((label) => label !== ''),
     filterFn: (
       row: Row<TableFeatures, Record<string, unknown>>,
       _columnId: string,

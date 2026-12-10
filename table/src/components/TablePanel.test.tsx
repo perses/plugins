@@ -949,6 +949,179 @@ describe('TablePanel', () => {
     );
 
     it(
+      'tags filter: selecting a tag shared by two rows keeps both; selecting two tags keeps any matching row',
+      async () => {
+        const tagsData: TimeSeriesData = {
+          timeRange: { start: new Date(1666625535000), end: new Date(1666625535000) },
+          stepMs: 24379,
+          series: [
+            {
+              name: 'service="svc-a"',
+              values: [[1666479357903, 1]],
+              labels: { service: 'svc-a', tags: 'prod,eu' },
+            },
+            {
+              name: 'service="svc-b"',
+              values: [[1666479357903, 2]],
+              labels: { service: 'svc-b', tags: 'prod,us' },
+            },
+            {
+              name: 'service="svc-c"',
+              values: [[1666479357903, 3]],
+              labels: { service: 'svc-c', tags: 'staging,eu' },
+            },
+          ],
+        };
+        renderPanel(tagsData, {
+          columnSettings: [
+            { name: 'timestamp', hide: true },
+            { name: 'service', header: 'Service' },
+            { name: 'tags', header: 'Tags', tags: { delimiter: ',' } },
+            { name: 'value', hide: true },
+          ],
+          enableFiltering: true,
+        });
+
+        await screen.findByRole('cell', { name: 'svc-a' });
+
+        const tagsHeader = screen.getByRole('columnheader', { name: 'Tags' });
+        await userEvent.click(within(tagsHeader).getByRole('button', { name: 'filter column' }));
+
+        // Selecting "prod" keeps svc-a and svc-b (both have prod), hides svc-c
+        const prodCheckbox = await screen.findByRole('checkbox', { name: 'prod' });
+        await userEvent.click(prodCheckbox);
+        await userEvent.keyboard('{Escape}');
+        await waitFor(() => {
+          expect(screen.queryByRole('cell', { name: 'svc-c' })).not.toBeInTheDocument();
+        });
+        expect(screen.getByRole('cell', { name: 'svc-a' })).toBeInTheDocument();
+        expect(screen.getByRole('cell', { name: 'svc-b' })).toBeInTheDocument();
+
+        // Also selecting "staging" brings svc-c back (any selected tag matches)
+        await userEvent.click(within(tagsHeader).getByRole('button', { name: 'filter column' }));
+        const stagingCheckbox = await screen.findByRole('checkbox', { name: 'staging' });
+        await userEvent.click(stagingCheckbox);
+        await userEvent.keyboard('{Escape}');
+        await waitFor(() => {
+          expect(screen.getByRole('cell', { name: 'svc-c' })).toBeInTheDocument();
+        });
+        expect(screen.getByRole('cell', { name: 'svc-a' })).toBeInTheDocument();
+        expect(screen.getByRole('cell', { name: 'svc-b' })).toBeInTheDocument();
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
+      'tags filter: cell setting rename shows renamed label in dropdown and filters correctly',
+      async () => {
+        const tagsData: TimeSeriesData = {
+          timeRange: { start: new Date(1666625535000), end: new Date(1666625535000) },
+          stepMs: 24379,
+          series: [
+            {
+              name: 'service="svc-a"',
+              values: [[1666479357903, 1]],
+              labels: { service: 'svc-a', env: 'prod' },
+            },
+            {
+              name: 'service="svc-b"',
+              values: [[1666479357903, 2]],
+              labels: { service: 'svc-b', env: 'staging' },
+            },
+          ],
+        };
+        renderPanel(tagsData, {
+          columnSettings: [
+            { name: 'timestamp', hide: true },
+            { name: 'service', header: 'Service' },
+            {
+              name: 'env',
+              header: 'Env',
+              tags: {},
+              cellSettings: [
+                {
+                  condition: { kind: 'Value', spec: { value: 'prod' } },
+                  text: 'Production',
+                  backgroundColor: '#388e3c',
+                },
+              ],
+            },
+            { name: 'value', hide: true },
+          ],
+          enableFiltering: true,
+        });
+
+        await screen.findByRole('cell', { name: 'svc-a' });
+
+        const envHeader = screen.getByRole('columnheader', { name: 'Env' });
+        await userEvent.click(within(envHeader).getByRole('button', { name: 'filter column' }));
+
+        // Dropdown shows the renamed label, not the raw value
+        const productionCheckbox = await screen.findByRole('checkbox', { name: 'Production' });
+        expect(productionCheckbox).toBeInTheDocument();
+        expect(screen.queryByRole('checkbox', { name: 'prod' })).not.toBeInTheDocument();
+
+        // Filtering on "Production" keeps svc-a, hides svc-b
+        await userEvent.click(productionCheckbox);
+        await userEvent.keyboard('{Escape}');
+        await waitFor(() => {
+          expect(screen.queryByRole('cell', { name: 'svc-b' })).not.toBeInTheDocument();
+        });
+        expect(screen.getByRole('cell', { name: 'svc-a' })).toBeInTheDocument();
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
+      'tags column without delimiter treats each full value as a single filter option',
+      async () => {
+        const tagsData: TimeSeriesData = {
+          timeRange: { start: new Date(1666625535000), end: new Date(1666625535000) },
+          stepMs: 24379,
+          series: [
+            {
+              name: 'service="svc-a"',
+              values: [[1666479357903, 1]],
+              labels: { service: 'svc-a', env: 'prod' },
+            },
+            {
+              name: 'service="svc-b"',
+              values: [[1666479357903, 2]],
+              labels: { service: 'svc-b', env: 'staging' },
+            },
+          ],
+        };
+        renderPanel(tagsData, {
+          columnSettings: [
+            { name: 'timestamp', hide: true },
+            { name: 'service', header: 'Service' },
+            { name: 'env', header: 'Env', tags: {} },
+            { name: 'value', hide: true },
+          ],
+          enableFiltering: true,
+        });
+
+        await screen.findByRole('cell', { name: 'svc-a' });
+
+        const envHeader = screen.getByRole('columnheader', { name: 'Env' });
+        await userEvent.click(within(envHeader).getByRole('button', { name: 'filter column' }));
+
+        // Each full value is a single option
+        expect(await screen.findByRole('checkbox', { name: 'prod' })).toBeInTheDocument();
+        expect(await screen.findByRole('checkbox', { name: 'staging' })).toBeInTheDocument();
+
+        // Filtering on "prod" keeps svc-a, hides svc-b
+        await userEvent.click(screen.getByRole('checkbox', { name: 'prod' }));
+        await userEvent.keyboard('{Escape}');
+        await waitFor(() => {
+          expect(screen.queryByRole('cell', { name: 'svc-b' })).not.toBeInTheDocument();
+        });
+        expect(screen.getByRole('cell', { name: 'svc-a' })).toBeInTheDocument();
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
       'active filter survives an empty-data refresh',
       async () => {
         const { rerender } = renderTablePanel(MULTI_QUERY_TABLE_OPTIONS, [
