@@ -22,6 +22,7 @@ import {
   TOOLTIP_MAX_WIDTH,
   UNPIN_TOOLTIP_HELP_TEXT,
   useMousePosition,
+  usePinnedTooltipZIndex,
 } from '@perses-dev/components';
 import { DEFAULT_ANNOTATION_COLOR } from '@perses-dev/plugin-system';
 import type { LineSeriesOption, MarkPointComponentOption, YAXisComponentOption } from 'echarts';
@@ -60,6 +61,8 @@ export function AnnotationTooltip({
 }: AnnotationTooltipProps): ReactElement | null {
   const mousePos = useMousePosition();
   const { height, width, ref: tooltipRef } = useResizeObserver<HTMLDivElement>();
+  // Lets a pinned tooltip stack above an overlay such as the panel editor drawer.
+  const pinnedTooltipZIndex = usePinnedTooltipZIndex();
 
   const isPinned = pinnedPos !== null;
   if (!isPinned && mousePos === null) return null;
@@ -73,7 +76,11 @@ export function AnnotationTooltip({
 
   return (
     <Portal container={containerElement}>
-      <Box ref={tooltipRef} sx={(theme) => getTooltipStyles(theme, pinnedPos, maxHeight)} style={{ transform }}>
+      <Box
+        ref={tooltipRef}
+        sx={(theme) => getTooltipStyles(theme, pinnedPos, maxHeight, pinnedTooltipZIndex)}
+        style={{ transform }}
+      >
         <Stack spacing={0.5}>
           <Box
             sx={(theme) => ({
