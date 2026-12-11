@@ -19,7 +19,7 @@ import (
 )
 
 kind: "GreptimeDBLogQuery"
-spec: close({
-	ds.#selector
+spec: close(__closeAll({
+	ds.#selector...
 	query: strings.MinRunes(1)
-})
+}))

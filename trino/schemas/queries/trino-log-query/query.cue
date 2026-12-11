@@ -19,12 +19,12 @@ import (
 )
 
 kind: "TrinoLogQuery"
-spec: close({
-	ds.#selector
+spec: close(__closeAll({
+	ds.#selector...
 	query:              strings.MinRunes(1)
 	catalog?:           string
 	schema?:            string
 	sessionProperties?: string
 	source?:            string
 	routingGroup?:      string
-})
+}))

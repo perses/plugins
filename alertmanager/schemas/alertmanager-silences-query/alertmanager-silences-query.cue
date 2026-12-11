@@ -18,7 +18,7 @@ import (
 )
 
 kind: "AlertManagerSilencesQuery"
-spec: close({
-	alertsDs.#selector
+spec: close(__closeAll({
+	alertsDs.#selector...
 	filters?: [...string]
-})
+}))

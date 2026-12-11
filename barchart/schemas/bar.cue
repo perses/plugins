@@ -24,8 +24,8 @@ spec: close({
 	sort?:        "asc" | "desc"
 	mode?:        "value" | "percentage"
 	orientation?: "horizontal" | "vertical"
-	groupBy?: [...string]
-	isStacked?: bool
+	groupBy?:     [...string]
+	isStacked?:   bool
 	visual?: {
 		colorOverrides?: [...{
 			regex: string

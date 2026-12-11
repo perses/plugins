@@ -35,13 +35,13 @@ _outputLabelValuesVar: {
 	spec: {
 		#matches:  regexp.FindSubmatch("^label_values\\(((.*),)?\\s*?([a-zA-Z0-9-_]+)\\)$", #query)
 		labelName: #matches[3]
-		matchers: [if #matches[2] != "" {#matches[2]}]
+		matchers:  [if #matches[2] != "" {#matches[2]}]
 	}
 }
 
 if (#grafanaVar.query & string) != _|_ {
-	_outputLabelValuesVar & {#query: #grafanaVar.query}
+	_outputLabelValuesVar & {#query: #grafanaVar.query...}
 }
 if (#grafanaVar.query & {}) != _|_ {
-	_outputLabelValuesVar & {#query: #grafanaVar.query.query}
+	_outputLabelValuesVar & {#query: #grafanaVar.query.query...}
 }

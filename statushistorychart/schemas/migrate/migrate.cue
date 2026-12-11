@@ -72,7 +72,7 @@ spec: {
 						color: *commonMigrate.#mapping.color[mapping.options.result.color] | mapping.options.result.color
 					}
 				}
-				[//switch
+				[ //switch
 					if mapping.type == "range" {
 						kind: "Range"
 						spec: {
@@ -95,7 +95,7 @@ spec: {
 					if mapping.type == "special" {
 						kind: "Misc"
 						spec: {
-							value: [//switch
+							value: [ //switch
 								if mapping.options.match == "nan" {"NaN"},
 								if mapping.options.match == "null+nan" {"null"},
 								mapping.options.match,

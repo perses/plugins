@@ -33,8 +33,8 @@ import (
 #aggr: string | *""
 if #clause != "" {
 	#aggr: """
-    \(#clause) (\(strings.Join(#clauseLabels, ",")))
-    """
+		\(#clause) (\(strings.Join(#clauseLabels, ",")))
+		"""
 }
 
 // - the Perses panel datamodel is appended at the root

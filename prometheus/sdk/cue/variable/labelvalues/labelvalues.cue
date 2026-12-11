@@ -34,15 +34,15 @@ promVarBuilder
 #name: _ // this is needed for below reference
 
 // specify the constraints for this variable
-#pluginKind: labelValuesVar.kind
-#metric:     string
-#label:      string | *#name
-#query:      string
+#pluginKind:   labelValuesVar.kind
+#metric:       string
+#label:        string | *#name
+#query:        string
 #dependencies: [...{...}]
 
 filter: {filterBuilder & {#input: #dependencies}}.filter
 
-queryExpr: [// switch
+queryExpr: [ // switch
 	if #query != _|_ {#query},
 	#metric + "{" + filter + "}",
 ][0]
@@ -52,7 +52,7 @@ variable: promVarBuilder.variable & {
 		plugin: labelValuesVar & {
 			spec: {
 				labelName: #label
-				matchers: [queryExpr]
+				matchers:  [queryExpr]
 			}
 		}
 	}
