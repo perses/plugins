@@ -21,7 +21,7 @@ import type { TimeSeriesData, TimeRangeValue } from '@perses-dev/spec';
 import { toAbsoluteTimeRange } from '@perses-dev/spec';
 import { screen, render, waitFor, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { EChartsCoreOption, ScatterSeriesOption } from 'echarts';
+import type { DatasetComponentOption, EChartsCoreOption, ScatterSeriesOption, YAXisComponentOption } from 'echarts';
 import type { ReactElement } from 'react';
 import { useCallback, useState } from 'react';
 import { VirtuosoMockContext } from 'react-virtuoso';
@@ -278,6 +278,22 @@ describe('TimeSeriesChartPanel', () => {
     expect(chartContainer?.style.height).not.toBe(previousHeight);
     rerenderPanel({ contentDimensions: undefined });
     expect(screen.queryByTestId('echart-mock')).not.toBeInTheDocument();
+  });
+
+  it('ignores the non-positive bounds of a log Y axis, also for the percent thresholds', () => {
+    renderPanel(MOCK_TIME_SERIES_DATA_MULTIVALUE, {
+      ...TEST_TIME_SERIES_PANEL.spec,
+      yAxis: { ...TEST_TIME_SERIES_PANEL.spec.yAxis, logBase: 10, min: -1, max: 0 },
+      thresholds: { mode: 'percent', steps: [{ value: 50 }] },
+    });
+
+    const yAxes = (lastChartOption.current?.yAxis ?? []) as YAXisComponentOption[];
+    expect(yAxes[0]).toMatchObject({ type: 'log', min: undefined, max: undefined });
+    // The threshold dataset follows the 2 series: 50% between 0 and the largest value, instead of
+    // 50% between -1 and 0, which cannot be plotted on a log scale.
+    const datasets = (lastChartOption.current?.dataset ?? []) as DatasetComponentOption[];
+    const thresholdSource = datasets[2]?.source as Array<[number, number]> | undefined;
+    expect(thresholdSource?.[0]?.[1]).toBeCloseTo(0.27701284657366565 / 2);
   });
 
   describe('exemplars', () => {
