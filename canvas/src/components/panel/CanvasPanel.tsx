@@ -15,13 +15,13 @@ import type { ThresholdOptions } from '@perses-dev/components';
 import { useChartsTheme } from '@perses-dev/components';
 import type { TimeSeries } from '@perses-dev/spec';
 import type { MouseEvent, ReactElement } from 'react';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo } from 'react';
 
 import { useZoomContext, ZoomProvider } from '../../contexts/ZoomContext';
+import { useGraphLayout } from '../../hooks/useGraphLayout';
 import { useZoom } from '../../hooks/useZoom';
-import type { CanvasProps, CanvasSpec, Point } from '../../model';
+import type { CanvasProps, CanvasSpec } from '../../model';
 import { buildGraphFromQueries } from '../../utils/graphGeneration';
-import { layoutGraph } from '../../utils/graphLayout';
 import { scaleFromThresholds } from '../../utils/panelUtils';
 import { nodeBoundingBox } from '../../utils/resizeUtils';
 import { resolveMouseShortcut } from '../../utils/shortcuts';
@@ -145,13 +145,9 @@ function PanelSvg({
         <GlobalBackgroundLayer backgrounds={backgrounds} width={width} height={height} />
         <g transform={transform.toString()}>
           <BackgroundLayer backgrounds={backgrounds} />
-          <PanelNodeLayer
-            spec={sizedSpec}
-            seriesByQueryIndex={seriesByQueryIndex}
-            k={transform.k}
-            paletteColors={paletteColors}
-            seriesByItemId={seriesByItemId}
-          />
+          {/* Edges are clipped to node boundaries, but they still cross node badges and captions,
+            which extend past the node footprint; painting edges under the node layer keeps those
+            on top where a passing edge would otherwise slice through them. */}
           <PanelEdgeLayer
             spec={sizedSpec}
             seriesByQueryIndex={seriesByQueryIndex}
@@ -159,6 +155,13 @@ function PanelSvg({
             paletteColors={paletteColors}
             seriesByItemId={seriesByItemId}
             reverseSeriesByItemId={reverseSeriesByItemId}
+          />
+          <PanelNodeLayer
+            spec={sizedSpec}
+            seriesByQueryIndex={seriesByQueryIndex}
+            k={transform.k}
+            paletteColors={paletteColors}
+            seriesByItemId={seriesByItemId}
           />
         </g>
 
@@ -209,48 +212,14 @@ export function CanvasPanel(props: CanvasProps): ReactElement | null {
     return map;
   }, [queryResults]);
 
-  // Data-driven mode: derive nodes/edges from query results on every refresh, then lay them out
-  // with a deterministic force simulation. Because layout is a pure function of the topology, nodes
-  // settle to the same positions regardless of how metric values change between refreshes.
+  // Data-driven mode: derive nodes/edges from query results on every refresh.
   const generation = spec.graphGeneration;
   const generated = useMemo(
     () => (generation?.enabled ? buildGraphFromQueries(generation, queryResults, spec.nodeDefaultSize) : undefined),
     [generation, queryResults, spec.nodeDefaultSize],
   );
 
-  // The force simulation is expensive (O(n²) per iteration) and must not rerun when only metric
-  // values change. Cache just the origin-centered positions (keyed by node id) for a given topology,
-  // using React's sanctioned "adjust state during render" pattern: a value-only refresh keeps the
-  // same topologyKey and reuses the cached positions, so the simulation reruns only when the set of
-  // nodes/edges actually changes. Caching positions rather than whole node specs means appearance
-  // edits (default size, labels) still flow through from the freshly generated nodes below.
-  const [layoutCache, setLayoutCache] = useState<{ key: string; positions: Map<string, Point> } | undefined>(undefined);
-  let positions = layoutCache?.positions;
-  if (generated && layoutCache?.key !== generated.topologyKey) {
-    positions = new Map(layoutGraph(generated.nodes, generated.edges).map((node) => [node.id, node.position]));
-    setLayoutCache({ key: generated.topologyKey, positions });
-  } else if (!generated && layoutCache) {
-    positions = undefined;
-    setLayoutCache(undefined);
-  }
-
-  const effectiveSpec: CanvasSpec = useMemo(() => {
-    if (!generated || !positions) {
-      return spec;
-    }
-    // layoutGraph centers the generated graph on the origin (0, 0). Under the identity zoom
-    // transform the origin is the SVG's top-left corner, so the graph would render clipped into that
-    // corner. Offset every node by the viewport center so the graph sits in the middle of the panel.
-    // Apply the cached position onto the freshly generated node (keeping its current label/size), so
-    // appearance edits take effect without rerunning the simulation.
-    const offsetX = (props.contentDimensions?.width ?? 600) / 2;
-    const offsetY = (props.contentDimensions?.height ?? 400) / 2;
-    const nodes = generated.nodes.map((node) => {
-      const pos = positions.get(node.id) ?? node.position;
-      return { ...node, position: { x: pos.x + offsetX, y: pos.y + offsetY } };
-    });
-    return { ...spec, nodes, edges: generated.edges };
-  }, [spec, generated, positions, props.contentDimensions?.width, props.contentDimensions?.height]);
+  const effectiveSpec = useGraphLayout(spec, generated, props.contentDimensions);
 
   const {
     svgRef,

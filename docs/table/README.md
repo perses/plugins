@@ -64,6 +64,7 @@ To display several columns as tags in a single column, build the delimited value
 PromQL `label_join` function.
 
 ## Cell links
+
 The cell link feature turns static tables into powerful navigation hubs. By pulling cell values and variables directly into your URLs, you can build context-aware links that bridge your dashboards with other workflows.
 
 Under Column Settings, use the `LINK` section to turn column data into clickable hyperlinks.
@@ -100,21 +101,21 @@ ${__data.fields["column_name"]:csv}
 
 The following interpolations are supported by Perses
 
-  - csv
-  - distributed
-  - doublequote
-  - glob
-  - json
-  - lucene
-  - percentencode
-  - pipe
-  - prometheus
-  - raw
-  - regex
-  - singlequote
-  - sqlstring
-  - text
-  - queryparam
+- csv
+- distributed
+- doublequote
+- glob
+- json
+- lucene
+- percentencode
+- pipe
+- prometheus
+- raw
+- regex
+- singlequote
+- sqlstring
+- text
+- queryparam
 
 Cell values embedded into links are URL encoded by default. Use the `raw` format to skip encoding for complete URLs:
 
@@ -251,13 +252,13 @@ Useful for checkerboard / heat-map style tables (metric values per label over ti
 
 Before (one row per series sample):
 
-| timestamp  | instance  | value |
-|------------|-----------|-------|
-| 100        | host-b    | 0     |
-| 100        | host-a    | 3     |
-| 200        | host-a    | 7     |
-| 200        | host-b    | 1     |
-| 300        | host-a    | 12    |
+| timestamp | instance | value |
+|-----------|----------|-------|
+| 100       | host-b   | 0     |
+| 100       | host-a   | 3     |
+| 200       | host-a   | 7     |
+| 200       | host-b   | 1     |
+| 300       | host-a   | 12    |
 
 After pivot with `columnLabel: instance`, `rowColumnName: Time` (newest row first):
 
@@ -269,13 +270,13 @@ After pivot with `columnLabel: instance`, `rowColumnName: Time` (newest row firs
 
 Spec fields:
 
-| Field | Description |
-|-------|-------------|
-| `columnLabel` | Label that becomes dynamic column headers (required) |
-| `rowField` | Field used for row identity (default `timestamp`) |
-| `valueField` | Field used for cell values (default `value`) |
+| Field           | Description                                                    |
+|-----------------|----------------------------------------------------------------|
+| `columnLabel`   | Label that becomes dynamic column headers (required)           |
+| `rowField`      | Field used for row identity (default `timestamp`)              |
+| `valueField`    | Field used for cell values (default `value`)                   |
 | `rowColumnName` | Optional display name for the row column (default: `rowField`) |
-| `disabled` | Skip this transform when true |
+| `disabled`      | Skip this transform when true                                  |
 
 ## References
 

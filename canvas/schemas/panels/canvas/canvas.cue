@@ -32,7 +32,31 @@ spec: close({
 	nodes?: [...#node]
 	edges?: [...#edge]
 	graphGeneration?: #graphGeneration
+	layout?:          #graphLayout
 })
+
+#graphLayout: {
+	kind: "force" | "top-down" | "left-right"
+}
+
+#itemStatus: "ok" | "info" | "warning" | "error"
+
+#badge: {
+	text:    string
+	status?: #itemStatus
+}
+
+#menuItem: {
+	label: string
+	badges?: [...#badge]
+	url?: string
+	attributes?: [string]: _
+}
+
+#menu: {
+	title?: string
+	items: [...#menuItem]
+}
 
 #graphGeneration: {
 	enabled?:           bool
@@ -92,6 +116,11 @@ spec: close({
 	colorMode?:       "threshold" | "fixed"
 	color?:           =~"^#(?:[0-9a-fA-F]{3}){1,2}$"
 	sizeMode?:        "fixed" | "threshold"
+	status?:          #itemStatus
+	badges?: [...#badge]
+	tooltip?: string
+	menu?:    #menu
+	attributes?: [string]: _
 }
 
 #edge: {
@@ -112,6 +141,9 @@ spec: close({
 	targetQueryIndex?:    int & >=0
 	sourceLabelTemplate?: string
 	targetLabelTemplate?: string
+	label?:               string
+	tooltip?:             string
+	attributes?: [string]: _
 }
 
 #edgeThresholdStep: {

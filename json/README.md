@@ -1,4 +1,4 @@
-# Plugin Module: json 
+# Plugin Module: json
 
 ### How to install
 

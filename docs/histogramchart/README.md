@@ -7,7 +7,7 @@ This plugin allows you to visualize Prometheus Native Histograms, providing a cl
 ![HistogramChart example](https://github.com/perses/website/blob/main/docs/assets/images/blog/v051/histogram-panel.png?raw=true)
 
 !!! warning
-    This panel plugin is only compatible with Prometheus native histograms data for the moment.
+This panel plugin is only compatible with Prometheus native histograms data for the moment.
 
 This panel is supporting thresholds, which allow you to colorize the chart based on specific values, making it easier to understand your data.
 

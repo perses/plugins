@@ -1,7 +1,8 @@
 ---
 tags:
-  - datasource
+    - datasource
 ---
+
 # Prometheus plugins
 
 The Prometheus package includes several plugins that provide comprehensive support for Prometheus in Perses.
@@ -79,10 +80,10 @@ The queries are matched as written, so extra spaces, `BY` in capitals or a label
 - If the regex only extracted the value of a label from the lines of `query_result(<expr>)`, such as `/instance="([^"]+)"/`, set the `Label Name` to this label: you don't need a regex anymore. The metric name, at the start of a line, is the value of the label `__name__`.
 - If the regex extracted the sample value, the first number after the labels, as `/.* ([^\ ]*) .*/` does, no label holds it: use `count_values("value", <expr>)` as the query, and `value` as the `Label Name`. `count_values` returns one series for each distinct value of `<expr>`, with this value in its label `value`. If `<expr>` returns a scalar, which Grafana lists as a single value, use `count_values("value", vector(<expr>))`.
 - To keep only some values of the `Label Name`, add a matcher on this label to the query or to the `Series Selector`, such as `kube_pod_info{namespace=~"prod-.*"}` instead of `kube_pod_info` when the `Label Name` is `namespace`. Prometheus then keeps only the series whose label matches the [regular expression](https://prometheus.io/docs/prometheus/latest/querying/basics/#regular-expressions) of the matcher.
-    - The regular expression uses the RE2 syntax, must match the whole label value, and can start with `(?i)` to ignore the case.
-    - RE2 doesn't support lookarounds such as `(?!...)`: to exclude values, use a negative matcher instead, such as `kube_pod_info{namespace!~"kube-.*"}`. Without a metric name, a selector needs a matcher that doesn't match an empty value, so Prometheus rejects `{namespace!~"kube-.*"}`: write `{namespace=~".+",namespace!~"kube-.*"}` instead.
-    - Put the matcher in the existing `Series Selector`, if there is one: a second `Series Selector` can only add values, because Prometheus lists the values of each one and merges them.
-    - A matcher selects series: on a `PrometheusLabelNamesVariable`, it keeps the names of the selected series, but it can't keep only the names that match a regex.
+  - The regular expression uses the RE2 syntax, must match the whole label value, and can start with `(?i)` to ignore the case.
+  - RE2 doesn't support lookarounds such as `(?!...)`: to exclude values, use a negative matcher instead, such as `kube_pod_info{namespace!~"kube-.*"}`. Without a metric name, a selector needs a matcher that doesn't match an empty value, so Prometheus rejects `{namespace!~"kube-.*"}`: write `{namespace=~".+",namespace!~"kube-.*"}` instead.
+  - Put the matcher in the existing `Series Selector`, if there is one: a second `Series Selector` can only add values, because Prometheus lists the values of each one and merges them.
+  - A matcher selects series: on a `PrometheusLabelNamesVariable`, it keeps the names of the selected series, but it can't keep only the names that match a regex.
 - Otherwise, or to filter label names, set the [Capturing Regexp Filter](https://perses.dev/perses/docs/migration/#using-the-capturing-regexp-filter) of the variable. Unlike a matcher, it doesn't replace variables such as `$env`.
 
 #### Example
@@ -118,7 +119,7 @@ These variables are computed from the step of the query, whose lower bound is th
 The syntax to use is the [standard variable syntax of Perses](https://perses.dev/perses/docs/concepts/variable/#using-variables).
 
 !!! warning
-    When using multi-value variables, ensure you use the regex operator `=~` instead of exact match `=` since Perses automatically converts multiple values to regex-compatible strings.
+When using multi-value variables, ensure you use the regex operator `=~` instead of exact match `=` since Perses automatically converts multiple values to regex-compatible strings.
 
 ## Time series query (`PrometheusTimeSeriesQuery`)
 

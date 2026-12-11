@@ -1,6 +1,6 @@
 ---
 tags:
-  - datasource
+    - datasource
 ---
 
 # Alertmanager plugins

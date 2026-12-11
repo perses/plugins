@@ -34,6 +34,48 @@ export interface QueryColorSettings {
 
 export type LabelPosition = 'above' | 'below' | 'left' | 'right' | 'center';
 
+/** Severity of an item, as reported by the data rather than derived from a threshold. */
+export type ItemStatus = 'ok' | 'info' | 'warning' | 'error';
+
+/** A small caption drawn beside a node's label, e.g. a count or a severity tally. */
+export interface Badge {
+  text: string;
+  status?: ItemStatus;
+}
+
+/**
+ * One entry of an item's context menu. Entries come from the data, not from dashboard
+ * configuration, so a source can offer as many drill-downs per item as it has.
+ */
+export interface MenuItem {
+  label: string;
+  badges?: Badge[];
+  /** Link opened in a new tab when the entry is clicked. Dashboard variables are interpolated. */
+  url?: string;
+  /** Passed to the host's link resolver; never rendered. */
+  attributes?: Record<string, unknown>;
+}
+
+/** An item's context menu: an optional header above the entries its data supplied. */
+export interface Menu {
+  title?: string;
+  items: MenuItem[];
+}
+
+/**
+ * How node positions are computed. 'force' is the deterministic force simulation; 'top-down' and
+ * 'left-right' are layered layouts whose ranks follow the edges in that direction.
+ */
+export type GraphLayoutKind = 'force' | 'top-down' | 'left-right';
+
+/**
+ * Positions nodes automatically, replacing any authored positions. When a spec has no layout,
+ * generated graphs use 'force' and manual graphs keep the positions in their nodes.
+ */
+export interface GraphLayoutSpec {
+  kind: GraphLayoutKind;
+}
+
 export interface NodeSpec {
   id: string;
   position: Point;
@@ -52,6 +94,13 @@ export interface NodeSpec {
   color?: string;
   /** When `threshold`, the node's base size is scaled by the `nodeThresholdSizes` steps. */
   sizeMode?: 'fixed' | 'threshold';
+  /** Severity reported by the data; non-ok flags the node with a glyph badge on its top-left corner. */
+  status?: ItemStatus;
+  badges?: Badge[];
+  tooltip?: string;
+  menu?: Menu;
+  /** Passed to the host's link resolver; never rendered. */
+  attributes?: Record<string, unknown>;
 }
 
 export type AnchorPoint = 'n' | 's' | 'e' | 'w' | 'nw' | 'ne' | 'sw' | 'se';
@@ -93,6 +142,11 @@ export interface EdgeSpec {
   targetQueryIndex?: number;
   sourceLabelTemplate?: string;
   targetLabelTemplate?: string;
+  /** Static caption, as opposed to the value-interpolated label templates above. */
+  label?: string;
+  tooltip?: string;
+  /** Passed to the host's link resolver; never rendered. */
+  attributes?: Record<string, unknown>;
 }
 
 export interface EdgeThresholdStep {
@@ -167,6 +221,8 @@ export interface CanvasSpec {
   nodes?: NodeSpec[];
   edges?: EdgeSpec[];
   graphGeneration?: GraphGenerationSpec;
+  /** Automatic layout. Default: `force` for generated graphs, none (authored positions) for manual graphs. */
+  layout?: GraphLayoutSpec;
 }
 
 export type CanvasSpecEditorProps = OptionsEditorProps<CanvasSpec>;

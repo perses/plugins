@@ -16,6 +16,9 @@ spec:
   edgeDefaultStrokeWidth: <number | default = 2> # Optional
   edgeThresholdWidths:
   - <Edge Threshold Step specification> # Optional
+  # Per-query fixed color overrides. Accepted by the schema but not used when rendering.
+  querySettings:
+  - <Query Settings specification> # Optional
   backgrounds:
   - <Background specification> # Optional
   nodes:
@@ -23,6 +26,9 @@ spec:
   edges:
   - <Edge specification> # Optional
   graphGeneration: <Graph Generation specification> # Optional
+  # Automatic layout. When omitted, generated graphs use "force" and manual graphs keep their
+  # authored positions.
+  layout: <Graph Layout specification> # Optional
 ```
 
 A node or edge bound to a query is colored, sized, and labeled from the **last value** of its series:
@@ -30,6 +36,13 @@ threshold color from `thresholds` (nodes) or `edgeThresholds` (edges), size from
 thickness from `edgeThresholdWidths`. Labels interpolate `{{<label_name>}}` (a series label) and
 `{{value}}` (the formatted last value); an unknown placeholder resolves to an empty string. Setting
 `graphGeneration.enabled` builds the graph from query results instead of the manual `nodes`/`edges`.
+
+Several edges between the same pair of nodes are drawn on top of each other. An edge whose source and
+target are the same node is not drawn.
+
+Nodes can also carry presentation the data itself reports — `status`, `badges`,
+`tooltip` and a context `menu` — which is independent of the threshold
+pipeline above.
 
 ## Legend specification
 
@@ -60,7 +73,8 @@ label: <string> # Optional
 labelPosition: <enum = "above" | "below" | "left" | "right" | "center"> # Optional
 labelPadding: <number> # Optional. Must be >= 0
 icon: <string> # Optional. Icon name, used when kind is "icon"
-url: <string> # Optional. Link opened when the node is clicked
+# Link opened when the node is clicked. Dashboard variables are interpolated.
+url: <string> # Optional
 background: <string> # Optional. Hex color
 # Image URL. Must use https:// or be a data URI (data:image/png, jpeg, gif, webp, or avif).
 backgroundImage: <string> # Optional. Image URL
@@ -71,7 +85,62 @@ colorMode: <enum = "threshold" | "fixed"> # Optional
 color: <string> # Optional. Hex color, used when colorMode is "fixed"
 # "threshold" scales the node's base size by the `nodeThresholdSizes` steps.
 sizeMode: <enum = "fixed" | "threshold" | default = "fixed"> # Optional
+# Severity reported by the data. info, warning and error add a badge on the node's top-left corner
+# with a glyph (ℹ, ⚠, ✖) in the status color; ok adds none. The warning triangle is drawn on its
+# own, without the circle the other glyphs sit in.
+status: <enum = "ok" | "info" | "warning" | "error"> # Optional
+badges:
+- <Badge specification> # Optional. Drawn in a row on the node's bottom-right corner
+tooltip: <string> # Optional. Plain text shown on hover and keyboard focus
+menu: <Menu specification> # Optional. Context menu, opened by right click
+# Source-specific data carried for the embedding application. Never rendered; opaque to the panel
+# (a planned link-resolver extension point will turn it into links — see "Links" below).
+attributes: <map[string]any> # Optional
 ```
+
+## Badge specification
+
+```yaml
+text: <string> # Required. Short caption, e.g. a count
+status: <enum = "ok" | "info" | "warning" | "error"> # Optional. Colors the badge
+```
+
+## Menu specification
+
+```yaml
+title: <string> # Optional. Header shown above the entries, e.g. the item's name
+items:
+- <Menu Item specification> # Required. A menu with no items does not open
+```
+
+## Menu Item specification
+
+```yaml
+label: <string> # Required. Long labels are truncated, with the full text in a tooltip
+badges:
+- <Badge specification> # Optional
+# Link opened in a new tab when the entry is clicked; shown with an open-in-new icon. Dashboard
+# variables are interpolated, and a url that is unsafe once interpolated (e.g. javascript:) is dropped.
+url: <string> # Optional
+# Source-specific data carried for the embedding application; see "Links" below.
+attributes: <map[string]any> # Optional
+```
+
+An entry with a `url` is a link; one without is shown disabled. Links resolved from `attributes` are a
+planned follow-up (see "Links" below).
+
+## Links
+
+Navigation today comes from authored configuration: a node's `url` (opened on click) and a menu
+entry's `url`. Dashboard variables are interpolated into both (`$name`, `${name}`, `${name:format}`),
+and the result is rejected unless it uses a safe scheme, however the scheme was supplied. The
+`attributes` maps on nodes, edges and menu items are different: they are source-specific data carried
+through for the **embedding application** — the host that renders the Perses dashboard — and the
+panel never interprets them. A planned link-resolver extension point will let a host turn `attributes` into
+real links (rendered as ordinary `<a>` elements, so hover preview, middle-click and
+open-in-new-tab all work); until it lands, `attributes` are inert and only authored `url`s
+navigate. In a standalone Perses server there is no embedding application, so even after it
+lands, data-driven navigation appears only when one is present.
 
 ## Edge specification
 
@@ -84,8 +153,8 @@ sourceAnchor: <enum = "n" | "s" | "e" | "w" | "nw" | "ne" | "sw" | "se"> # Optio
 targetAnchor: <enum = "n" | "s" | "e" | "w" | "nw" | "ne" | "sw" | "se"> # Optional
 # Fixed endpoint when the edge has no target node.
 freeEndpoint:
-  x: <number>
-  y: <number> # Optional
+  x: <number> # Required
+  y: <number> # Required
 bidirectional: <boolean | default = false> # Optional
 # "threshold" sets thickness from `edgeThresholdWidths`; otherwise `strokeWidth` is used.
 thicknessMode: <enum = "fixed" | "threshold" | default = "fixed"> # Optional
@@ -94,9 +163,22 @@ strokeWidth: <number> # Optional. Must be > 0. Defaults to `edgeDefaultStrokeWid
 sourceQueryIndex: <number> # Optional. Must be >= 0
 # Query backing the targetLabelTemplate (e.g. a reverse-direction metric).
 targetQueryIndex: <number> # Optional. Must be >= 0
+# Static caption from the data, shown instead of the interpolated sourceLabelTemplate.
+label: <string> # Optional
+tooltip: <string> # Optional. Plain text shown on hover and keyboard focus
+# Source-specific data carried for the embedding application; see "Links" below.
+attributes: <map[string]any> # Optional
 # Captions near each end. Support {{label}} / {{value}} templates.
 sourceLabelTemplate: <string> # Optional
 targetLabelTemplate: <string> # Optional
+```
+
+## Query Settings specification
+
+```yaml
+queryIndex: <number> # Required. Must be >= 0
+colorMode: <enum = "fixed" | "fixed-single"> # Required
+colorValue: <string> # Required. Hex color
 ```
 
 ## Background specification
@@ -151,6 +233,25 @@ edgeTargetLabel: <string> # Optional
 edgeLabelTemplate: <string> # Optional. Edge caption template
 bidirectional: <boolean | default = false> # Optional. Render generated edges in both directions
 ```
+
+## Graph Layout specification
+
+```yaml
+# "force" is a deterministic force simulation. "top-down" and "left-right" rank nodes along the
+# flow of the edges, with ranks running in that direction.
+kind: <enum = "force" | "top-down" | "left-right"> # Required
+```
+
+When `layout` is omitted, the default depends on the kind of graph: a generated graph uses `force`,
+because its nodes have no positions, and a manual graph keeps the `position` of each node. Setting
+`layout` positions the nodes automatically for either kind of graph. For a manual graph the layout
+replaces the authored positions, which stay in the spec but are not used, and the result is centered
+in the panel.
+
+Every layout is deterministic: the same topology settles to the same positions, so nodes move only
+when nodes or edges are added or removed. Pick `top-down` or `left-right` for directed graphs —
+dependency, ownership or correlation data — where the direction of the edges is the point; keep
+`force` for peer-to-peer topologies.
 
 ## Examples
 
@@ -284,4 +385,79 @@ spec:
     edgeSourceLabel: source
     edgeTargetLabel: target
     edgeLabelTemplate: "{{value}}"
+```
+
+### Data-reported decorations and a layered layout
+
+Presentation reported by the data itself — severity, counts, tooltips and per-item menus — over a
+directed graph laid out top-down. None of it uses the query-bound threshold pipeline. A node with no
+`menu` (here `ReplicaSet`) opens nothing; its `tooltip` explains why. Several relations between the
+same pair of nodes are merged by the source into one edge, whose `label` and `tooltip` list them.
+
+```yaml
+kind: Canvas
+spec:
+  layout:
+    kind: top-down
+  nodes:
+    - id: Deployment
+      kind: icon
+      icon: Server
+      width: 48
+      height: 48
+      position: { x: 0, y: 0 }
+      label: Deployment
+      badges:
+        - text: start
+        - text: "1"
+      menu:
+        title: Deployment
+        items:
+          - id: all
+            label: All deployments
+            badges:
+              - text: "1"
+    - id: ReplicaSet
+      kind: icon
+      icon: Server
+      width: 48
+      height: 48
+      position: { x: 0, y: 0 }
+      label: ReplicaSet
+      tooltip: Not available for this selection
+    - id: Pod
+      kind: icon
+      icon: Server
+      width: 48
+      height: 48
+      position: { x: 0, y: 0 }
+      label: Pod
+      status: warning
+      tooltip: 17 results, 2 warning
+      badges:
+        - text: 2/17
+          status: warning
+      menu:
+        title: Pod
+        items:
+          - id: in-namespace
+            label: Pods in namespace
+            badges:
+              - text: "17"
+    - id: Alert
+      kind: icon
+      icon: Server
+      width: 48
+      height: 48
+      position: { x: 0, y: 0 }
+      label: Alert
+      status: error
+      badges:
+        - text: "4"
+          status: error
+        - text: goal
+  edges:
+    - { id: e1, source: Deployment, target: ReplicaSet, label: owns }
+    - { id: e2, source: ReplicaSet, target: Pod, label: owns }
+    - { id: e3, source: Pod, target: Alert, label: alerts on, tooltip: "alerts on, silenced by" }
 ```

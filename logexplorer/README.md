@@ -1,4 +1,4 @@
-# Plugin Module: log-explorer 
+# Plugin Module: log-explorer
 
 ### How to install
 

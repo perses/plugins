@@ -14,7 +14,9 @@
 import { darken, lighten, useTheme } from '@mui/material';
 import type { ReactElement, SVGProps } from 'react';
 
+import { useCanvasTheme } from '../../hooks/useCanvasTheme';
 import type { NodeSpec } from '../../model';
+import { ICON_RIM_GAP } from '../../utils/badgePlacement';
 import { ICON_PATHS } from '../../utils/icons';
 import { labelAttrs } from '../../utils/labelPosition';
 
@@ -35,20 +37,30 @@ export interface IconNodeProps {
 
 export function IconNode({ node, displayLabel, defaultFill, fillOverride, rectProps }: IconNodeProps): ReactElement {
   const theme = useTheme();
+  const canvasTheme = useCanvasTheme();
   const { width, height } = node;
   const halfW = width / 2;
   const halfH = height / 2;
   const iconPath = node.icon ? ICON_PATHS[node.icon] : undefined;
-  const iconScale = Math.min(width, height) / 24;
   const lAttrs = labelAttrs(halfW, halfH, node.labelPosition, node.labelPadding);
+  // The node is drawn as a circle — the badges and hit area treat it as one — so the icon sits
+  // inside that circle, its square glyph inset so its corners clear the rim. The circle is left
+  // uncolored when there is a glyph: the glyph carries the fill color, and a disc behind it would
+  // turn every icon node into the same colored blob.
+  const iconRadius = Math.min(halfW, halfH) - ICON_RIM_GAP;
+  const iconSize = iconRadius * Math.SQRT2;
   const iconColor = fillOverride ?? defaultFill;
-  let borderColor: string;
-  try {
-    borderColor = theme.palette.mode === 'dark' ? lighten(iconColor, BORDER_SHADE) : darken(iconColor, BORDER_SHADE);
-  } catch {
-    // lighten/darken throw on non-color strings (e.g. 'currentColor'); fall back to the fill.
-    borderColor = iconColor;
-  }
+  // A data-reported status colours the circle, flagging the node at a glance; without one, the
+  // border is shaded from the fill as before.
+  const fallbackBorder = (): string => {
+    try {
+      return theme.palette.mode === 'dark' ? lighten(iconColor, BORDER_SHADE) : darken(iconColor, BORDER_SHADE);
+    } catch {
+      // lighten/darken throw on non-color strings (e.g. 'currentColor'); fall back to the fill.
+      return iconColor;
+    }
+  };
+  const borderColor = node.status ? canvasTheme.status[node.status] : fallbackBorder();
 
   return (
     <>
@@ -61,26 +73,29 @@ export function IconNode({ node, displayLabel, defaultFill, fillOverride, rectPr
         stroke="transparent"
         {...rectProps}
       />
+      <ellipse
+        rx={halfW}
+        ry={halfH}
+        fill={iconPath ? 'none' : iconColor}
+        stroke={borderColor}
+        strokeWidth={1.5}
+        style={NO_POINTER_EVENTS_STYLE}
+      />
       {iconPath ? (
-        <g transform={`translate(${-halfW},${-halfH}) scale(${iconScale})`} style={NO_POINTER_EVENTS_STYLE}>
+        <g
+          transform={`translate(${-iconSize / 2},${-iconSize / 2}) scale(${iconSize / 24})`}
+          style={NO_POINTER_EVENTS_STYLE}
+        >
           <path d={iconPath} fill={iconColor} />
         </g>
-      ) : (
-        <ellipse
-          rx={halfW}
-          ry={halfH}
-          fill={iconColor}
-          stroke={borderColor}
-          strokeWidth={1.5}
-          style={NO_POINTER_EVENTS_STYLE}
-        />
-      )}
+      ) : null}
       {displayLabel ? (
         <text
           x={lAttrs.x}
           y={lAttrs.y}
           textAnchor={lAttrs.textAnchor}
           dominantBaseline={lAttrs.dominantBaseline}
+          fontSize={16}
           fill="currentColor"
           style={NO_INTERACTION_STYLE}
         >
