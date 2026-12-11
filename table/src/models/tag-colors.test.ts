@@ -17,6 +17,7 @@ import {
   getPaletteColor,
   hashStringToColor,
   normalizeHexColor,
+  resolveTagLabels,
   resolveTags,
   splitTagValues,
 } from './tag-colors';
@@ -226,5 +227,62 @@ describe('resolveTags color modes', () => {
     for (const mode of ['auto', 'palette', 'manual'] as const) {
       expect(bg(mode, 'critical', '#123456')).toBe('#d32f2f');
     }
+  });
+});
+
+describe('resolveTagLabels', () => {
+  const palette = ['#aaa', '#bbb', '#ccc'];
+  const colRule: CellSettings = { condition: { kind: 'Value', spec: { value: 'prod' } }, text: 'Production' };
+  const globalRule: CellSettings = { condition: { kind: 'Value', spec: { value: 'eu' } }, text: 'Europe' };
+  const nullRule: CellSettings = { condition: { kind: 'Misc', spec: { value: 'null' } }, text: 'N/A' };
+  const emptyRule: CellSettings = { condition: { kind: 'Misc', spec: { value: 'empty' } }, text: 'None' };
+
+  const cases: Array<[unknown, string[], string]> = [
+    ['prod', ['Production'], 'column rule renames the value'],
+    ['eu', ['eu'], 'no match returns raw value'],
+    ['prod,eu', ['prod,eu'], 'no delimiter: comma value is a single tag'],
+    [null, [], 'null with no matching rule returns empty array'],
+  ];
+
+  it.each(cases)('resolveTagLabels(%j): %s', (value, expected) => {
+    const column = { name: 'c', tags: {}, cellSettings: [colRule] };
+    const labels = resolveTagLabels(value, column, []);
+    expect(labels).toEqual(expected);
+    expect(labels).toEqual(resolveTags(value, column, [], palette).map((t) => t.label));
+  });
+
+  it('global cell setting applies when no column rule matches', () => {
+    const column = { name: 'c', tags: {}, cellSettings: [colRule] };
+    const labels = resolveTagLabels('eu', column, [globalRule]);
+    expect(labels).toEqual(['Europe']);
+    expect(labels).toEqual(resolveTags('eu', column, [globalRule], palette).map((t) => t.label));
+  });
+
+  it('Misc null rule with text applies to null value', () => {
+    const column = { name: 'c', tags: {}, cellSettings: [nullRule] };
+    const labels = resolveTagLabels(null, column, []);
+    expect(labels).toEqual(['N/A']);
+    expect(labels).toEqual(resolveTags(null, column, [], palette).map((t) => t.label));
+  });
+
+  it('Misc empty rule with text applies to empty string value', () => {
+    const column = { name: 'c', tags: {}, cellSettings: [emptyRule] };
+    const labels = resolveTagLabels('', column, []);
+    expect(labels).toEqual(['None']);
+    expect(labels).toEqual(resolveTags('', column, [], palette).map((t) => t.label));
+  });
+
+  it('number with format and no delimiter is formatted', () => {
+    const column = { name: 'c', tags: {}, format: { unit: 'percent-decimal' } } as const;
+    const labels = resolveTagLabels(0.5, column, []);
+    expect(labels).toEqual(['50%']);
+    expect(labels).toEqual(resolveTags(0.5, column, [], palette).map((t) => t.label));
+  });
+
+  it('delimiter splits the value and applies rules per part', () => {
+    const column = { name: 'c', tags: { delimiter: ',' }, cellSettings: [colRule] };
+    const labels = resolveTagLabels('prod,eu', column, [globalRule]);
+    expect(labels).toEqual(['Production', 'Europe']);
+    expect(labels).toEqual(resolveTags('prod,eu', column, [globalRule], palette).map((t) => t.label));
   });
 });
