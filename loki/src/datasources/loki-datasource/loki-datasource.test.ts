@@ -40,3 +40,14 @@ describe('LokiDatasource createClient', () => {
     expect(globalFetchSpy).not.toHaveBeenCalled();
   });
 });
+
+describe('LokiDatasource builtin variables', () => {
+  it('defines $__interval and $__interval_ms, kept as placeholders until the query runs', () => {
+    const definitions = LokiDatasource.getBuiltinVariableDefinitions?.() ?? [];
+
+    expect(definitions.map((d) => [d.spec.name, d.spec.value()])).toEqual([
+      ['__interval', '$__interval'],
+      ['__interval_ms', '$__interval_ms'],
+    ]);
+  });
+});
