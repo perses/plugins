@@ -42,7 +42,9 @@ export function BarChartPanel(props: BarChartPanelProps): ReactElement | null {
   } = props;
 
   const variables = useAllVariableValues();
-  const seriesLink = definition?.spec.links?.find((link) => link.url.includes('__field.labels'));
+  const seriesLink = definition?.spec.links?.find(
+    (link): link is typeof link & { url: string } => link.url?.includes('__field.labels') === true,
+  );
   const chartsTheme = useChartsTheme();
   const PADDING = chartsTheme.container.padding.default;
 
