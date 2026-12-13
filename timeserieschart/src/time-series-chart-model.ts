@@ -69,8 +69,13 @@ export interface TimeSeriesChartYAxisOptions {
   axisCenteredZero?: boolean;
 }
 
+export interface TooltipAxisPointerOptions {
+  type: 'cross';
+}
+
 export interface TooltipSpecOptions {
   enablePinning: boolean;
+  axisPointer?: TooltipAxisPointerOptions;
 }
 
 export type TimeSeriesChartPaletteMode = 'auto' | 'categorical';
