@@ -14,18 +14,19 @@
 import { EditorView } from '@codemirror/view';
 import { useTheme, CircularProgress, InputLabel, Stack, IconButton, Tooltip } from '@mui/material';
 import { ErrorAlert } from '@perses-dev/components';
-import { useReplaceVariablesInString } from '@perses-dev/plugin-system';
+import { InterpolatedQueryButton, InterpolatedQueryView, useReplaceVariablesInString } from '@perses-dev/plugin-system';
 import type { CompleteConfiguration } from '@prometheus-io/codemirror-promql';
 import { PromQLExtension } from '@prometheus-io/codemirror-promql';
 import type { ReactCodeMirrorProps } from '@uiw/react-codemirror';
 import CodeMirror from '@uiw/react-codemirror';
 import CloseIcon from 'mdi-material-ui/Close';
 import FileTreeIcon from 'mdi-material-ui/FileTree';
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { useMemo, useState } from 'react';
 
 import type { PrometheusDatasourceSelector } from '../model';
 import { replacePromBuiltinVariables } from '../plugins/prometheus-time-series-query/replace-prom-builtin-variables';
+import { formatNode } from './promql/format';
 import { useParseQuery } from './query';
 import TreeNode from './TreeNode';
 
@@ -54,6 +55,7 @@ export function PromQLEditor({
 
   const isDarkMode = theme.palette.mode === 'dark';
   const [isTreeViewVisible, setTreeViewVisible] = useState(false);
+  const [isInterpolatedQueryVisible, setInterpolatedQueryVisible] = useState(false);
   const readOnly = isReadOnly ?? false;
 
   const promQLExtension = useMemo(() => {
@@ -66,11 +68,24 @@ export function PromQLEditor({
     queryExpr = replacePromBuiltinVariables(queryExpr, minStepMs, intervalMs);
   }
 
-  const { data: parseQueryResponse, isPending, error } = useParseQuery(queryExpr ?? '', datasource, isTreeViewVisible);
+  // The parsed AST is shared by the tree view and the syntax highlighting of the interpolated query
+  const {
+    data: parseQueryResponse,
+    isPending,
+    error,
+  } = useParseQuery(queryExpr ?? '', datasource, isTreeViewVisible || isInterpolatedQueryVisible);
 
   const handleShowTreeView = (): void => {
     setTreeViewVisible(!isTreeViewVisible);
   };
+
+  // Falls back to the raw query (undefined) when the parse is unavailable: invalid query, datasource error
+  let highlightedQuery: ReactNode = undefined;
+  if (isPending) {
+    highlightedQuery = <CircularProgress size="1rem" />;
+  } else if (parseQueryResponse?.data) {
+    highlightedQuery = formatNode(parseQueryResponse.data, true);
+  }
 
   return (
     <Stack position="relative">
@@ -106,7 +121,7 @@ export function PromQLEditor({
             '.cm-content': {
               paddingTop: '8px',
               paddingBottom: '8px',
-              paddingRight: '40px', // offset for the tree view button
+              paddingRight: '72px', // offset for the interpolated query and tree view buttons
             },
           }),
         ]}
@@ -114,6 +129,11 @@ export function PromQLEditor({
       />
       {queryExpr && (
         <>
+          <InterpolatedQueryButton
+            open={isInterpolatedQueryVisible}
+            onClick={() => setInterpolatedQueryVisible(!isInterpolatedQueryVisible)}
+            sx={{ position: 'absolute', right: '37px', top: '5px' }}
+          />
           <Tooltip title={isTreeViewVisible ? treeViewCloseStr : treeViewOpenStr}>
             <IconButton
               aria-label={isTreeViewVisible ? treeViewCloseStr : treeViewOpenStr}
@@ -125,6 +145,11 @@ export function PromQLEditor({
               <FileTreeIcon sx={{ fontSize: '18px' }} />
             </IconButton>
           </Tooltip>
+          {isInterpolatedQueryVisible && (
+            <InterpolatedQueryView query={queryExpr} onClose={() => setInterpolatedQueryVisible(false)}>
+              {highlightedQuery}
+            </InterpolatedQueryView>
+          )}
           {isTreeViewVisible && (
             <div style={{ border: `1px solid ${theme.palette.divider}`, position: 'relative' }}>
               <Tooltip title={treeViewCloseStr}>
