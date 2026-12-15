@@ -1,0 +1,10 @@
+{
+  "kind": "ClickHouseTimeSeriesQuery",
+  "spec": {
+    "query": "SELECT 1",
+    "builder": {
+      "table": "otel_traces",
+      "exemplars": "yes"
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "kind": "ClickHouseProfileQuery",
+  "spec": {
+    "query": "SELECT FunctionNames AS stack FROM otel_profiles",
+    "builder": {
+      "timeColumn": "Timestamp"
+    }
+  }
+}

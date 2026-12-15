@@ -1,0 +1,41 @@
+{
+  "kind": "ClickHouseTimeSeriesQuery",
+  "spec": {
+    "query": "SELECT\n  $__timeInterval(Timestamp) AS time,\n  ServiceName,\n  SpanAttributes['http.method'] AS `http.method`,\n  count() / $__interval_s AS rate,\n  quantile(0.95)(Duration / 1e6) AS p95_ms\nFROM otel_traces\nWHERE $__timeFilter(Timestamp)\n  AND SpanKind = 'Server'\n  AND ServiceName IN (${service:sqlstring})\nGROUP BY time, ServiceName, `http.method`\nORDER BY time",
+    "builder": {
+      "table": "otel_traces",
+      "timeColumn": "Timestamp",
+      "format": "time_series",
+      "aggregations": [
+        {
+          "function": "rate"
+        },
+        {
+          "function": "p95",
+          "column": "Duration / 1e6",
+          "alias": "p95_ms"
+        }
+      ],
+      "groupBy": ["ServiceName", "SpanAttributes['http.method']"],
+      "filters": [
+        {
+          "column": "SpanKind",
+          "operator": "=",
+          "value": "Server"
+        },
+        {
+          "column": "ServiceName",
+          "operator": "=",
+          "value": "$service"
+        },
+        {
+          "column": "",
+          "operator": "=",
+          "value": ""
+        }
+      ],
+      "exemplars": true
+    },
+    "exemplarQuery": "SELECT Timestamp AS time, ServiceName, Duration / 1e6 AS value, TraceId AS trace_id, SpanId AS span_id\nFROM otel_traces\nWHERE $__timeFilter(Timestamp)\nORDER BY value DESC\nLIMIT 2 BY $__timeInterval(Timestamp)\nLIMIT 300"
+  }
+}

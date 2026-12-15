@@ -1,10 +1,12 @@
 services:
   perses:
-    image: persesdev/perses:main-2026-02-26-739dc289-distroless-debug
+    image: persesdev/perses:main-2026-11-26-4d10594e-distroless-debug
     container_name: perses
     network_mode: host
     environment:
       - PERSES_PLUGIN_ENABLE_DEV=true
+      # The explorers of the plugins are tested too.
+      - PERSES_FRONTEND_EXPLORER_ENABLE=true
       - PERSES_PLUGIN_ARCHIVE_PATHS_0=/etc/perses/development-archives
       - PERSES_PROVISIONING_FOLDERS_0=/etc/perses/provisioning
     volumes:

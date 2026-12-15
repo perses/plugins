@@ -1,0 +1,18 @@
+{
+  "kind": "ClickHouseTimeSeriesQuery",
+  "spec": {
+    "query": "SELECT\n  ServiceName,\n  count() AS count\nFROM otel_traces\nWHERE $__timeFilter(Timestamp)\nGROUP BY ServiceName\nORDER BY count DESC\nLIMIT 10",
+    "builder": {
+      "table": "otel_traces",
+      "timeColumn": "Timestamp",
+      "format": "table",
+      "aggregations": [
+        {
+          "function": "count"
+        }
+      ],
+      "groupBy": ["ServiceName"],
+      "limit": 10
+    }
+  }
+}

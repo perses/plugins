@@ -11,9 +11,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import type { DatasourceSelector } from '@perses-dev/spec';
+import type { ClickHouseQuerySpec } from '../../model/execute-query';
+import type { ClickHouseQueryBuilderSpec } from '../../query-builder/query-builder-types';
 
-export interface ClickHouseLogQuerySpec {
-  query: string;
-  datasource?: DatasourceSelector;
+export interface ClickHouseLogQuerySpec extends ClickHouseQuerySpec {
+  /** State of the query builder, when it wrote the query. The query is the statement that runs. */
+  builder?: ClickHouseQueryBuilderSpec;
 }

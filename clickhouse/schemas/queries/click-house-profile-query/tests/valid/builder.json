@@ -1,0 +1,17 @@
+{
+  "kind": "ClickHouseProfileQuery",
+  "spec": {
+    "query": "SELECT\n  Timestamp AS time,\n  arrayMap((name, file) -> if(name != '', name, file), FunctionNames, MappingFileNames) AS stack,\n  length(TimestampsUnixNano) AS value,\n  SampleType AS name,\n  SampleUnit AS unit\nFROM otel_profiles\nWHERE $__timeFilter(Timestamp)\n  AND ServiceName = 'checkout'",
+    "builder": {
+      "table": "otel_profiles",
+      "timeColumn": "Timestamp",
+      "filters": [
+        {
+          "column": "ServiceName",
+          "operator": "=",
+          "value": "checkout"
+        }
+      ]
+    }
+  }
+}
