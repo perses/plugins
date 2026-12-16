@@ -36,6 +36,11 @@ vi.mock('@perses-dev/plugin-system', async (importOriginal) => {
 });
 
 const SPEC: AlertTableOptions = { defaultGroupBy: [] };
+const MAPPED_AND_UNMAPPED_COLUMNS_SPEC: AlertTableOptions = {
+  defaultGroupBy: [],
+  columns: [{ name: 'severity' }, { name: 'env' }],
+  labelColorMappings: [{ labelKey: 'severity', mode: 'severity' }],
+};
 const CONTENT_DIMENSIONS = { width: 800, height: 600 };
 
 const makeAlert = (id: string, runbookUrl: string, extraLabels: Record<string, string> = {}): Alert => ({
@@ -101,11 +106,7 @@ describe('AlertTablePanel', () => {
     render(
       <QueryClientProvider client={new QueryClient()}>
         <SnackbarProvider>
-          <AlertTablePanel
-            spec={{ defaultGroupBy: [] }}
-            queryResults={queryResults}
-            contentDimensions={CONTENT_DIMENSIONS}
-          />
+          <AlertTablePanel spec={SPEC} queryResults={queryResults} contentDimensions={CONTENT_DIMENSIONS} />
         </SnackbarProvider>
       </QueryClientProvider>,
     );
@@ -122,11 +123,7 @@ describe('AlertTablePanel', () => {
     render(
       <QueryClientProvider client={queryClient}>
         <SnackbarProvider>
-          <AlertTablePanel
-            spec={{ defaultGroupBy: [] }}
-            queryResults={queryResults}
-            contentDimensions={CONTENT_DIMENSIONS}
-          />
+          <AlertTablePanel spec={SPEC} queryResults={queryResults} contentDimensions={CONTENT_DIMENSIONS} />
         </SnackbarProvider>
       </QueryClientProvider>,
     );
@@ -153,16 +150,15 @@ describe('AlertTablePanel', () => {
         },
       },
     ] as unknown as Array<PanelData<AlertsData>>;
-    const spec: AlertTableOptions = {
-      defaultGroupBy: [],
-      columns: [{ name: 'severity' }, { name: 'env' }],
-      labelColorMappings: [{ labelKey: 'severity', mode: 'severity' }],
-    };
 
     render(
       <QueryClientProvider client={new QueryClient()}>
         <SnackbarProvider>
-          <AlertTablePanel spec={spec} queryResults={queryResults} contentDimensions={CONTENT_DIMENSIONS} />
+          <AlertTablePanel
+            spec={MAPPED_AND_UNMAPPED_COLUMNS_SPEC}
+            queryResults={queryResults}
+            contentDimensions={CONTENT_DIMENSIONS}
+          />
         </SnackbarProvider>
       </QueryClientProvider>,
     );

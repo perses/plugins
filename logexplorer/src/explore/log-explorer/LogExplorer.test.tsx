@@ -16,6 +16,7 @@ import type { QueryDefinition } from '@perses-dev/spec';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { ReactElement, ReactNode } from 'react';
+import { useCallback } from 'react';
 
 import { LogExplorer } from './LogExplorer';
 
@@ -44,18 +45,7 @@ vi.mock('@perses-dev/plugin-system', async (importOriginal) => {
     useListPluginMetadata: (): unknown => ({ data: [] }),
     usePluginRegistry: (): unknown => ({ getPlugin: vi.fn() }),
     DataQueriesProvider: ({ children }: { children: ReactNode }): ReactNode => children,
-    MultiQueryEditor: ({
-      onChange,
-      onQueryRun,
-    }: {
-      onChange: (queries: QueryDefinition[]) => void;
-      onQueryRun: () => void;
-    }): ReactElement => (
-      <>
-        <button onClick={() => onChange([makeQuery({ query: '{job="web"}' })])}>Edit</button>
-        <button onClick={onQueryRun}>Run Query</button>
-      </>
-    ),
+    MultiQueryEditor: MultiQueryEditorMock,
   };
 });
 
@@ -64,6 +54,23 @@ function makeQuery(spec: Record<string, unknown>): QueryDefinition {
     kind: 'LogQuery',
     spec: { plugin: { kind: 'LokiLogQuery', spec } },
   };
+}
+
+// Stand-in for the query editor: "Edit" changes the queries, "Run Query" runs them.
+function MultiQueryEditorMock({
+  onChange,
+  onQueryRun,
+}: {
+  onChange: (queries: QueryDefinition[]) => void;
+  onQueryRun: () => void;
+}): ReactElement {
+  const handleEdit = useCallback(() => onChange([makeQuery({ query: '{job="web"}' })]), [onChange]);
+  return (
+    <>
+      <button onClick={handleEdit}>Edit</button>
+      <button onClick={onQueryRun}>Run Query</button>
+    </>
+  );
 }
 
 function renderExplorer(): void {

@@ -18,6 +18,7 @@ import type { Silence, SilencesData } from '@perses-dev/spec';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
+import type { SilenceTableOptions } from './silence-table-model';
 import { SilenceTablePanel } from './SilenceTablePanel';
 
 const mocks = vi.hoisted(() => ({
@@ -32,6 +33,7 @@ vi.mock('@perses-dev/plugin-system', async (importOriginal) => {
   };
 });
 
+const SPEC: SilenceTableOptions = {};
 const CONTENT_DIMENSIONS = { width: 800, height: 600 };
 
 const makeSilence = (id: string): Silence => ({
@@ -60,7 +62,7 @@ describe('SilenceTablePanel', () => {
     render(
       <QueryClientProvider client={queryClient}>
         <SnackbarProvider>
-          <SilenceTablePanel spec={{}} queryResults={queryResults} contentDimensions={CONTENT_DIMENSIONS} />
+          <SilenceTablePanel spec={SPEC} queryResults={queryResults} contentDimensions={CONTENT_DIMENSIONS} />
         </SnackbarProvider>
       </QueryClientProvider>,
     );

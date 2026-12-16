@@ -35,13 +35,18 @@ vi.mock('../../hooks/useCanvasTheme', () => ({
   }),
 }));
 
-function renderNode(url: string): void {
-  const spec: CanvasSpec = {
+const PALETTE_COLORS: string[] = [];
+
+function makeSpec(url: string): CanvasSpec {
+  return {
     nodes: [{ id: 'node', position: { x: 0, y: 0 }, width: 40, height: 40, kind: 'text', label: 'node', url }],
   };
+}
+
+function renderNode(url: string): void {
   render(
     <svg>
-      <PanelNodeLayer spec={spec} seriesByQueryIndex={new Map()} k={1} paletteColors={[]} />
+      <PanelNodeLayer spec={makeSpec(url)} seriesByQueryIndex={new Map()} k={1} paletteColors={PALETTE_COLORS} />
     </svg>,
   );
 }

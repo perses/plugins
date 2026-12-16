@@ -15,6 +15,7 @@ import type * as PluginSystemModule from '@perses-dev/plugin-system';
 import type { QueryDefinition } from '@perses-dev/spec';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { ReactElement, ReactNode } from 'react';
+import { useCallback } from 'react';
 
 import { TempoExplorer } from './TempoExplorer';
 
@@ -39,18 +40,7 @@ vi.mock('@perses-dev/plugin-system', async (importOriginal) => {
     useTimeRange: (): unknown => ({ refresh: mocks.refresh }),
     useDataQueries: (): unknown => ({ queryResults: [], isFetching: false, isLoading: false }),
     DataQueriesProvider: ({ children }: { children: ReactNode }): ReactNode => children,
-    MultiQueryEditor: ({
-      onChange,
-      onQueryRun,
-    }: {
-      onChange: (queries: QueryDefinition[]) => void;
-      onQueryRun: () => void;
-    }): ReactElement => (
-      <>
-        <button onClick={() => onChange([makeQuery({ query: '{ duration > 1s }' })])}>Edit</button>
-        <button onClick={onQueryRun}>Run Query</button>
-      </>
-    ),
+    MultiQueryEditor: MultiQueryEditorMock,
   };
 });
 
@@ -59,6 +49,23 @@ function makeQuery(spec: Record<string, unknown>): QueryDefinition {
     kind: 'TraceQuery',
     spec: { plugin: { kind: 'TempoTraceQuery', spec } },
   };
+}
+
+// Stand-in for the query editor: "Edit" changes the queries, "Run Query" runs them.
+function MultiQueryEditorMock({
+  onChange,
+  onQueryRun,
+}: {
+  onChange: (queries: QueryDefinition[]) => void;
+  onQueryRun: () => void;
+}): ReactElement {
+  const handleEdit = useCallback(() => onChange([makeQuery({ query: '{ duration > 1s }' })]), [onChange]);
+  return (
+    <>
+      <button onClick={handleEdit}>Edit</button>
+      <button onClick={onQueryRun}>Run Query</button>
+    </>
+  );
 }
 
 function renderExplorer(): void {

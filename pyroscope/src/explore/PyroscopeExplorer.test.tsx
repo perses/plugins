@@ -15,6 +15,7 @@ import type * as PluginSystemModule from '@perses-dev/plugin-system';
 import type { QueryDefinition } from '@perses-dev/spec';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { ReactElement, ReactNode } from 'react';
+import { useCallback } from 'react';
 
 import { PyroscopeExplorer } from './PyroscopeExplorer';
 
@@ -38,18 +39,7 @@ vi.mock('@perses-dev/plugin-system', async (importOriginal) => {
     ...actual,
     useTimeRange: (): unknown => ({ refresh: mocks.refresh }),
     DataQueriesProvider: ({ children }: { children: ReactNode }): ReactNode => children,
-    MultiQueryEditor: ({
-      onChange,
-      onQueryRun,
-    }: {
-      onChange: (queries: QueryDefinition[]) => void;
-      onQueryRun: () => void;
-    }): ReactElement => (
-      <>
-        <button onClick={() => onChange([makeQuery({ service: 'web', profileType: 'cpu' })])}>Edit</button>
-        <button onClick={onQueryRun}>Run Query</button>
-      </>
-    ),
+    MultiQueryEditor: MultiQueryEditorMock,
   };
 });
 
@@ -58,6 +48,23 @@ function makeQuery(spec: Record<string, unknown>): QueryDefinition {
     kind: 'ProfileQuery',
     spec: { plugin: { kind: 'PyroscopeProfileQuery', spec } },
   };
+}
+
+// Stand-in for the query editor: "Edit" changes the queries, "Run Query" runs them.
+function MultiQueryEditorMock({
+  onChange,
+  onQueryRun,
+}: {
+  onChange: (queries: QueryDefinition[]) => void;
+  onQueryRun: () => void;
+}): ReactElement {
+  const handleEdit = useCallback(() => onChange([makeQuery({ service: 'web', profileType: 'cpu' })]), [onChange]);
+  return (
+    <>
+      <button onClick={handleEdit}>Edit</button>
+      <button onClick={onQueryRun}>Run Query</button>
+    </>
+  );
 }
 
 function renderExplorer(): void {

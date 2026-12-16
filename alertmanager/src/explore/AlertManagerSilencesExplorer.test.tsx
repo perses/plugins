@@ -17,6 +17,7 @@ import type { QueryDefinition } from '@perses-dev/spec';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactElement, ReactNode } from 'react';
+import { useCallback } from 'react';
 
 import { AlertManagerSilencesExplorer } from './AlertManagerSilencesExplorer';
 
@@ -42,18 +43,7 @@ vi.mock('@perses-dev/plugin-system', async (importOriginal) => {
     useTimeRange: (): unknown => ({ refresh: mocks.refresh }),
     useDatasourceClient: (): unknown => ({ data: { createSilence: mocks.createSilence } }),
     DataQueriesProvider: ({ children }: { children: ReactNode }): ReactNode => children,
-    MultiQueryEditor: ({
-      onChange,
-      onQueryRun,
-    }: {
-      onChange: (queries: QueryDefinition[]) => void;
-      onQueryRun: () => void;
-    }): ReactElement => (
-      <>
-        <button onClick={() => onChange([makeQuery({ filters: ['alertname="Watchdog"'] })])}>Edit</button>
-        <button onClick={onQueryRun}>Run Query</button>
-      </>
-    ),
+    MultiQueryEditor: MultiQueryEditorMock,
   };
 });
 
@@ -62,6 +52,23 @@ function makeQuery(spec: Record<string, unknown>): QueryDefinition {
     kind: 'SilencesQuery',
     spec: { plugin: { kind: 'AlertManagerSilencesQuery', spec } },
   };
+}
+
+// Stand-in for the query editor: "Edit" changes the queries, "Run Query" runs them.
+function MultiQueryEditorMock({
+  onChange,
+  onQueryRun,
+}: {
+  onChange: (queries: QueryDefinition[]) => void;
+  onQueryRun: () => void;
+}): ReactElement {
+  const handleEdit = useCallback(() => onChange([makeQuery({ filters: ['alertname="Watchdog"'] })]), [onChange]);
+  return (
+    <>
+      <button onClick={handleEdit}>Edit</button>
+      <button onClick={onQueryRun}>Run Query</button>
+    </>
+  );
 }
 
 function renderExplorer(queryClient = new QueryClient()): QueryClient {
