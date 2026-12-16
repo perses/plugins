@@ -20,12 +20,12 @@ import (
 )
 
 kind: "PrometheusTimeSeriesQuery"
-spec: close({
-	ds.#selector
+spec: close(__closeAll({
+	ds.#selector...
 	query:             strings.MinRunes(1)
 	seriesNameFormat?: string
 	minStep?:          =~ds.#durationRegex | =~common.#variableSyntaxRegex
 	resolution?:       number
 	instant?:          bool
 	enableExemplars?:  bool
-})
+}))
