@@ -1,7 +1,3 @@
 module: "github.com/perses/plugins/flamechart@v0"
-language: {
-	version: "v0.17.1"
-}
-source: {
-	kind: "git"
-}
+language: version: "v0.18.0"
+source: kind:      "git"

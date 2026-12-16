@@ -48,8 +48,8 @@ kind: "OpenSearchLogQuery"
 // fields are inlined directly into this single `spec: close({...})` struct
 // literal instead of being factored out — do not re-extract a shared base
 // without re-testing the comprehension against it.
-spec: close({
-	ds.#selector
+spec: close(__closeAll({
+	ds.#selector...
 	timestampField?:    strings.MinRunes(1)
 	messageField?:      strings.MinRunes(1)
 	disableTimeFilter?: bool
@@ -67,4 +67,4 @@ spec: close({
 	if queryLanguage != "lucene" && queryLanguage != "dsl" {
 		index?: strings.MinRunes(1)
 	}
-})
+}))

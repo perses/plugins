@@ -14,18 +14,29 @@
 package model
 
 import (
+	"strings"
+
 	"github.com/perses/shared/cue/common"
 	"github.com/perses/spec/cue/datasource"
 )
 
 kind: #kind
-spec: {
-	datasource.#HTTPDatasourceSpec
+spec: __closeAll({
+	datasource.#HTTPDatasourceSpec...
 	scrapeInterval?: =~#durationRegex
-	queryParams?: {[string]: string}
+	queryParams?:    {[string]: string}
 	exemplars?: {
 		enable: bool
+		links?: [...#exemplarLink]
 	}
+})
+
+// A link shown on each exemplar that carries the `traceIDLabel` label.
+// `url` is a template: `${traceId}` is replaced with the value of that label.
+#exemplarLink: {
+	name?:        strings.MinRunes(1)
+	url:          common.#linkURL & strings.MinRunes(1)
+	traceIDLabel: strings.MinRunes(1)
 }
 
 #kind: "PrometheusDatasource"
