@@ -153,8 +153,8 @@ export function SilenceTablePanel({ spec, queryResults, contentDimensions }: Sil
       .then(() => {
         setExpireTarget(null);
         successSnackbar('Silence expired successfully');
-        queryClient.invalidateQueries({ queryKey: ['query', 'AlertsQuery'] });
-        queryClient.invalidateQueries({ queryKey: ['query', 'SilencesQuery'] });
+        queryClient.invalidateQueries({ queryKey: ['query', 'AlertsQuery'], refetchType: 'all' });
+        queryClient.invalidateQueries({ queryKey: ['query', 'SilencesQuery'], refetchType: 'all' });
       })
       .catch(exceptionSnackbar)
       .finally(() => setIsExpiring(false));
