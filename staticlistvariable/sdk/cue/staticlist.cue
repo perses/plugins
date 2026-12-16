@@ -23,7 +23,7 @@ listVarBuilder
 
 // specify the constraints for this variable
 #pluginKind: staticListVar.kind
-#values: [...staticListVar.#value]
+#values:     [...staticListVar.#value]
 
 variable: listVarBuilder.variable & {
 	spec: {

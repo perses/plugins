@@ -62,7 +62,7 @@ This will allow you to use the updates from perses core in your plugin so you ca
 -   "@perses-dev/components": "^0.56.0-beta.1",
     "@perses-dev/dashboards": "^0.56.0-beta.1",
 -   "@perses-dev/plugin-system": "^0.56.0-beta.1",
-    "@perses-dev/spec": "^0.3.0",
+    "@perses-dev/spec": "^0.4.0-beta.1",
     "date-fns": "^4.1.0",
     "date-fns-tz": "^3.2.0",
     "echarts": "5.5.0",

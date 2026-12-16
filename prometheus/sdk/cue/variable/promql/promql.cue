@@ -34,15 +34,15 @@ promVarBuilder
 #name: _ // this is needed for below reference
 
 // specify the constraints for this variable
-#pluginKind: promQLVar.kind
-#metric:     string
-#label:      string | *#name
-#query:      string
+#pluginKind:   promQLVar.kind
+#metric:       string
+#label:        string | *#name
+#query:        string
 #dependencies: [...{...}]
 
 filter: {filterBuilder & {#input: #dependencies}}.filter
 
-queryExpr: [// switch
+queryExpr: [ // switch
 	if #query != _|_ {#query},
 	"group by (\(#label)) (\(#metric){\(filter)})",
 ][0]

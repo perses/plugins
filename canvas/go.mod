@@ -18,6 +18,6 @@ go 1.27.3
 require github.com/perses/perses v0.55.1
 
 require (
-	github.com/perses/spec v0.3.0 // indirect
+	github.com/perses/spec v0.4.0-beta.2 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )
