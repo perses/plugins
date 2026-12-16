@@ -12,7 +12,7 @@
 // limitations under the License.
 
 import type { CursorCoordinates } from '@perses-dev/components';
-import { ChartsProvider, testChartsTheme } from '@perses-dev/components';
+import { ChartsProvider, testChartsTheme, UNPIN_TOOLTIP_HELP_TEXT } from '@perses-dev/components';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { ReactElement } from 'react';
 
@@ -28,12 +28,16 @@ const PINNED_POS: CursorCoordinates = {
   target: null,
 };
 
-function renderTooltip(wrapper?: (children: ReactElement) => ReactElement): void {
+function renderTooltip(
+  wrapper?: (children: ReactElement) => ReactElement,
+  props: { enablePinning?: boolean; onUnpinClick?: () => void } = {},
+): void {
   const tooltip = (
     <AnnotationTooltip
       annotation={ANNOTATION}
       formatWithUserTimeZone={(date) => date.toISOString()}
       pinnedPos={PINNED_POS}
+      {...props}
     />
   );
   render(wrapper ? wrapper(tooltip) : tooltip);
@@ -41,8 +45,8 @@ function renderTooltip(wrapper?: (children: ReactElement) => ReactElement): void
   fireEvent.mouseMove(window, { pageX: 10, pageY: 10, clientX: 10, clientY: 10 });
 }
 
-function getTooltipElement(): Element | null {
-  return screen.getByText('Deploy v1.2.3').closest('[style*="transform"]');
+function getTooltipElement(): HTMLElement {
+  return screen.getByRole('tooltip');
 }
 
 describe('AnnotationTooltip', () => {
@@ -60,6 +64,16 @@ describe('AnnotationTooltip', () => {
         </ChartsProvider>
       ));
       expect(getTooltipElement()).toHaveStyle({ zIndex: '1201' });
+    });
+  });
+
+  describe('unpinning', () => {
+    it('offers an unpin control on a pinned tooltip when pinning is disabled', () => {
+      // As in the panel editor preview, where the ChartsProvider disables pinning but an annotation marker click still pins.
+      const onUnpinClick = vi.fn();
+      renderTooltip(undefined, { enablePinning: false, onUnpinClick });
+      fireEvent.click(screen.getByRole('button', { name: UNPIN_TOOLTIP_HELP_TEXT }));
+      expect(onUnpinClick).toHaveBeenCalledTimes(1);
     });
   });
 });

@@ -11,7 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { Box, Divider, Portal, Stack, Typography } from '@mui/material';
+import { Box, Divider, IconButton, Portal, Stack, Typography } from '@mui/material';
 import type { CursorCoordinates } from '@perses-dev/components';
 import {
   assembleTransform,
@@ -78,6 +78,7 @@ export function AnnotationTooltip({
     <Portal container={containerElement}>
       <Box
         ref={tooltipRef}
+        role="tooltip"
         sx={(theme) => getTooltipStyles(theme, pinnedPos, maxHeight, pinnedTooltipZIndex)}
         style={{ transform }}
       >
@@ -117,18 +118,22 @@ export function AnnotationTooltip({
                   </>
                 )}
               </Box>
-              {enablePinning && (
+              {/* A tooltip can be pinned even when pinning is disabled, so it must always offer a way to unpin it. */}
+              {(enablePinning || isPinned) && (
                 <Stack direction="row" alignItems="center" sx={{ marginLeft: 1, flexShrink: 0 }}>
                   <Typography sx={{ marginRight: 0.5, fontSize: 11, verticalAlign: 'middle' }}>
                     {isPinned ? UNPIN_TOOLTIP_HELP_TEXT : PIN_TOOLTIP_HELP_TEXT}
                   </Typography>
                   {isPinned ? (
-                    <Pin
+                    <IconButton
+                      aria-label={UNPIN_TOOLTIP_HELP_TEXT}
                       onClick={() => {
                         if (onUnpinClick !== undefined) onUnpinClick();
                       }}
-                      sx={{ fontSize: 16, cursor: 'pointer' }}
-                    />
+                      sx={{ padding: 0, color: 'inherit' }}
+                    >
+                      <Pin sx={{ fontSize: 16 }} />
+                    </IconButton>
                   ) : (
                     <PinOutline sx={{ fontSize: 16 }} />
                   )}
