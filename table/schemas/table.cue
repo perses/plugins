@@ -28,11 +28,11 @@ spec: close({
 	pagination?:          bool
 	enableFiltering?:     bool
 	enableSorting?:       bool
-	columnSettings?: [...#columnSettings]
-	cellSettings?: [...#cellSettings]
-	transforms?: [...common.#transform]
-	selection?: common.#selection
-	actions?:   common.#actions
+	columnSettings?:      [...#columnSettings]
+	cellSettings?:        [...#cellSettings]
+	transforms?:          [...common.#transform]
+	selection?:           common.#selection
+	actions?:             common.#actions
 })
 
 #columnSettings: {
@@ -47,7 +47,7 @@ spec: close({
 	sort?:              "asc" | "desc"
 	width?:             number | "auto"
 	hide?:              bool
-	cellSettings?: [...#cellSettings]
+	cellSettings?:      [...#cellSettings]
 	tags?: {
 		delimiter?: strings.MinRunes(1)
 		colorMode?: "auto" | "palette" | "manual"

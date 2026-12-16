@@ -21,15 +21,15 @@ import (
 )
 
 kind: #kind
-spec: {
-	datasource.#HTTPDatasourceSpec
+spec: __closeAll({
+	datasource.#HTTPDatasourceSpec...
 	scrapeInterval?: =~#durationRegex
-	queryParams?: {[string]: string}
+	queryParams?:    {[string]: string}
 	exemplars?: {
 		enable: bool
 		links?: [...#exemplarLink]
 	}
-}
+})
 
 // A link shown on each exemplar that carries the `traceIDLabel` label.
 // `url` is a template: `${traceId}` is replaced with the value of that label.
