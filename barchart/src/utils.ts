@@ -13,10 +13,16 @@
 
 import type { SortOption, VariableStateMap } from '@perses-dev/components';
 import { replaceVariablesInUrl } from '@perses-dev/components';
+import type { Link, URLLink } from '@perses-dev/spec';
 
 import type { ColorOverride } from './bar-chart-model';
 import { DEFAULT_SORT } from './bar-chart-model';
 import type { BarChartData } from './BarChartBase';
+
+/** A category anchor is a data link with a URL. Header links stay in the panel menu. */
+export function isDataLink(link: Link): link is URLLink {
+  return link.placement === 'data' && typeof link.url === 'string' && link.url.length > 0;
+}
 
 const fieldLabelPattern = /\$\{__field\.labels\.([A-Za-z_][A-Za-z0-9_]*)\}/g;
 const fieldParamPattern = /[?&]([^=&]+)=([^&#]*\$\{__field\.labels\.[^}]+\}[^&#]*)/g;

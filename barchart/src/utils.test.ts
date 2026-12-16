@@ -17,6 +17,7 @@ import {
   calculatePercentages,
   fieldLinkParams,
   getOverrideColor,
+  isDataLink,
   sortSeriesData,
   withLiveDashboardVars,
   withLocationTime,
@@ -44,6 +45,19 @@ const MOCK_DATA: BarChartData[] = [
     value: null,
   },
 ];
+
+describe('isDataLink', () => {
+  it('accepts a data link that has a URL', () => {
+    expect(isDataLink({ url: '/d?var-instance=${__field.labels.instance}', placement: 'data' })).toBe(true);
+  });
+
+  it('rejects a header link, a missing placement, an empty URL, and a tag link', () => {
+    expect(isDataLink({ url: '/d?var-instance=${__field.labels.instance}', placement: 'header' })).toBe(false);
+    expect(isDataLink({ url: '/d?var-instance=${__field.labels.instance}' })).toBe(false);
+    expect(isDataLink({ url: '', placement: 'data' })).toBe(false);
+    expect(isDataLink({ name: 'Traffic', tags: ['traffic'], placement: 'data' })).toBe(false);
+  });
+});
 
 describe('barLinkHref', () => {
   const template =
