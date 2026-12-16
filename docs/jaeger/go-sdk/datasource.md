@@ -30,12 +30,19 @@ Set Jaeger plugin for the datasource with a direct URL.
 #### Proxy
 
 ```golang
-import "github.com/perses/plugins/jaeger/sdk/go/datasource"
+import (
+	"github.com/perses/perses/go-sdk/http"
+	"github.com/perses/plugins/jaeger/sdk/go/datasource"
+)
 
-datasource.HTTPProxy("http://jaeger.example.com:16686", httpProxyOptions...)
+datasource.HTTPProxy("http://jaeger.example.com:16686",
+	http.AddAllowedEndpoint("GET", "/api/v3/traces"),
+	http.AddAllowedEndpoint("GET", "/api/v3/services"),
+	http.AddAllowedEndpoint("GET", "/api/v3/operations"),
+)
 ```
 
-Set Jaeger plugin for the datasource with a proxy URL. More info at [HTTP Proxy](https://perses.dev/perses/docs/dac/go/helper/http-proxy).
+Set Jaeger plugin for the datasource with a proxy URL. Without allowed endpoints, the proxy forwards every path and method to Jaeger. More info at [HTTP Proxy](https://perses.dev/perses/docs/dac/go/helper/http-proxy).
 
 ## Example
 

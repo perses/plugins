@@ -58,9 +58,10 @@ spec:
   service: <string> # Optional
   operation: <string> # Optional
   # Kind of the spans to search: internal, server, client, producer or consumer
-  # Needs Jaeger 2.20 or later, older releases ignore it
+  # Needs Jaeger 2.19 or later, older releases ignore it
   spanKind: <string> # Optional
   # JSON object of the tags (span attributes) to match, with string, number or boolean values
+  # Needs Jaeger 2.19 or later, older releases ignore it
   tags: <string> # Optional
   # Duration bounds of the matching spans, e.g. 50ms or 5s
   minDuration: <string> # Optional
@@ -75,7 +76,7 @@ The text fields can contain [variables](https://perses.dev/perses/docs/concepts/
 
 ### Examples
 
-Search the traces of the `frontend` service in which a `GET /api/cart` server span took more than 100ms and answered with a 500 status code:
+Search the traces of the `frontend` service in which a `GET /api/cart` server span took more than 100ms and answered with a 500 status code (the span kind and tags filters need Jaeger 2.19 or later):
 
 ```yaml
 kind: JaegerTraceQuery

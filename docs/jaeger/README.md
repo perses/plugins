@@ -27,7 +27,7 @@ proxy:
         method: GET
 ```
 
-The plugin has been tested with Jaeger 2.10 to 2.22. Filtering the search by span kind needs Jaeger 2.20 or later, older releases ignore that filter. Jaeger 1.x is not supported. See the [compatibility notes](https://github.com/perses/plugins/blob/main/jaeger/README.md#compatibility) of the plugin for the details, and for the datasources saved with the endpoints of the former API.
+The plugin has been tested with Jaeger 2.10 to 2.22. Filtering the search by tags or span kind needs Jaeger 2.19 or later, older releases ignore these filters. Jaeger 1.x is not supported. See the [compatibility notes](https://github.com/perses/plugins/blob/main/jaeger/README.md#compatibility) of the plugin for the details, and for the datasources saved with the endpoints of the former API.
 
 See also technical docs related to this plugin:
 

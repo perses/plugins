@@ -65,7 +65,7 @@ import query "github.com/perses/plugins/jaeger/sdk/go/query"
 query.SpanKind("server")
 ```
 
-Only search the traces with a span of this kind: `internal`, `server`, `client`, `producer` or `consumer`. Needs Jaeger 2.20 or later.
+Only search the traces with a span of this kind: `internal`, `server`, `client`, `producer` or `consumer`. Needs Jaeger 2.19 or later, older releases ignore this filter.
 
 #### Tags
 
@@ -75,7 +75,7 @@ import query "github.com/perses/plugins/jaeger/sdk/go/query"
 query.Tags(`{"http.status_code": 500}`)
 ```
 
-Only search the traces with a span that has these tags (span attributes). The tags are a JSON object with string, number or boolean values.
+Only search the traces with a span that has these tags (span attributes). The tags are a JSON object with string, number or boolean values. Needs Jaeger 2.19 or later, older releases ignore this filter.
 
 #### MinDuration
 
