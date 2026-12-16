@@ -60,7 +60,12 @@ label: <string> # Optional
 labelPosition: <enum = "above" | "below" | "left" | "right" | "center"> # Optional
 labelPadding: <number> # Optional. Must be >= 0
 icon: <string> # Optional. Icon name, used when kind is "icon"
-url: <string> # Optional. Link opened when the node is clicked
+# Link opened in a new tab when the node is clicked. It supports the dashboard variables.
+# It must be a relative URL or use one of the following schemes: http, https, mailto, tel, sms, slack, msteams, vscode,
+# vscode-insiders, zoommtg. Any other scheme (e.g. javascript: or ssh:) is rejected.
+# When the URL contains variables, the URL obtained after the interpolation must follow the same rule, otherwise the
+# node doesn't open it.
+url: <string> # Optional
 background: <string> # Optional. Hex color
 # Image URL. Must use https:// or be a data URI (data:image/png, jpeg, gif, webp, or avif).
 backgroundImage: <string> # Optional. Image URL
