@@ -11,27 +11,29 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import type { Theme } from '@mui/material';
-import { Box, Typography, useTheme } from '@mui/material';
-import type { FormatOptions, TableCellConfigs, TableColumnConfig } from '@perses-dev/components';
+import { Box, Typography } from '@mui/material';
+import type { FormatOptions, TableCellConfigs, TableColumnConfig, TableFeatures } from '@perses-dev/components';
 import { formatValue, Table, transformData, useChartsTheme, useSelection } from '@perses-dev/components';
 import { useSelectionItemActions } from '@perses-dev/dashboards';
 import type { ActionOptions, PanelData, PanelProps, VariableStateMap } from '@perses-dev/plugin-system';
 import { CalculationsMap, replaceVariablesInString, useAllVariableValues } from '@perses-dev/plugin-system';
 import type { JsonData, QueryDataType, TimeSeriesData } from '@perses-dev/spec';
-import type { ColumnFiltersState, PaginationState, RowSelectionState, SortingState } from '@tanstack/react-table';
+import type { PaginationState, Row, RowSelectionState, SortingState } from '@tanstack/react-table';
 import type { ReactElement } from 'react';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import type { CellSettings, ColumnSettings, TableOptions } from '../models';
 import { evaluateConditionalFormatting } from '../models';
-import { resolveTags } from '../models/tag-colors';
+import { resolveTagLabels, resolveTags } from '../models/tag-colors';
 import { buildRawTableData, getTablePanelQueryMode } from '../table-data-utils';
 import { EmbeddedPanel } from './EmbeddedPanel';
 import { TagsCell } from './TagsCell';
 
-type FilterValuesType<T> = Array<{ original: T; formatted: T }>;
+type FilterableValue = string | number;
+
+function isFilterableValue(value: unknown): value is FilterableValue {
+  return typeof value === 'string' || typeof value === 'number';
+}
 
 function parseNumericCellValue(value: unknown): number | undefined {
   if (typeof value === 'number' && Number.isFinite(value)) {
@@ -218,133 +220,6 @@ function generateCellContentConfig(
   };
 }
 
-interface ColumnFilterDropdownProps {
-  allValues: FilterValuesType<string | number>;
-  selectedValues: Array<string | number>;
-  onFilterChange: (values: Array<string | number>) => void;
-  theme: Theme;
-}
-
-function ColumnFilterDropdown({
-  allValues,
-  selectedValues,
-  onFilterChange,
-  theme,
-}: ColumnFilterDropdownProps): ReactElement {
-  const [searchTerm, setSearchTerm] = useState('');
-  const values = [...new Set(allValues)].filter((v) => v !== null).toSorted();
-  const filteredValues = searchTerm
-    ? values.filter((v) => String(v.formatted).toLowerCase().includes(searchTerm.toLowerCase()))
-    : values;
-  if (values.length === 0) {
-    return (
-      <div
-        data-filter-dropdown
-        style={{
-          width: 200,
-          padding: 10,
-          backgroundColor: theme.palette.background.paper,
-          border: `1px solid ${theme.palette.divider}`,
-          borderRadius: 4,
-          boxShadow: theme.shadows[4],
-        }}
-      >
-        <div style={{ color: theme.palette.text.secondary, fontSize: 14 }}>No values found</div>
-      </div>
-    );
-  }
-
-  return (
-    <div
-      data-filter-dropdown
-      style={{
-        width: 200,
-        padding: 10,
-        backgroundColor: theme.palette.background.paper,
-        border: `1px solid ${theme.palette.divider}`,
-        borderRadius: 4,
-        boxShadow: theme.shadows[4],
-        maxHeight: 250,
-        overflowY: 'auto',
-      }}
-    >
-      <input
-        type="text"
-        placeholder="Search..."
-        value={searchTerm}
-        onChange={(e) => setSearchTerm(e.target.value)}
-        style={{
-          width: '100%',
-          padding: '6px 8px',
-          marginBottom: 8,
-          fontSize: 13,
-          border: `1px solid ${theme.palette.divider}`,
-          borderRadius: 4,
-          backgroundColor: theme.palette.background.default,
-          color: theme.palette.text.primary,
-          boxSizing: 'border-box',
-        }}
-      />
-      <div style={{ marginBottom: 8, fontSize: 14, fontWeight: 'bold' }}>
-        <label style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}>
-          <input
-            type="checkbox"
-            checked={selectedValues.length === values.length && values.length > 0}
-            onChange={(e) => onFilterChange(e.target.checked ? values.map((v) => v.original) : [])}
-            style={{ marginRight: 8 }}
-          />
-          <span style={{ color: theme.palette.text.primary }}>Select All ({values.length})</span>
-        </label>
-      </div>
-      <hr
-        style={{
-          margin: '8px 0',
-          border: 'none',
-          borderTop: `1px solid ${theme.palette.divider}`,
-        }}
-      />
-      {filteredValues.map((value, index) => (
-        <div key={`value-${index}`} style={{ marginBottom: 4 }}>
-          <Box
-            component="label"
-            sx={{
-              display: 'flex',
-              alignItems: 'center',
-              cursor: 'pointer',
-              padding: '2px 0',
-              borderRadius: '2px',
-              '&:hover': {
-                backgroundColor: theme.palette.action.hover,
-              },
-            }}
-          >
-            <input
-              type="checkbox"
-              checked={selectedValues.includes(value.original)}
-              onChange={(e) => {
-                if (e.target.checked) {
-                  onFilterChange([...selectedValues, value.original]);
-                } else {
-                  onFilterChange(selectedValues.filter((v) => v !== value.original));
-                }
-              }}
-              style={{ marginRight: 8 }}
-            />
-            <span
-              style={{
-                fontSize: 14,
-                color: theme.palette.text.primary,
-              }}
-            >
-              {value === null || value === undefined || value.formatted === '' ? '(empty)' : String(value.formatted)}
-            </span>
-          </Box>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 /*
  * Generate column config from column definitions, if a column has multiple definitions, the first one will be used.
  * If column is hidden, return undefined.
@@ -356,8 +231,10 @@ function generateColumnConfig(
   allVariables: VariableStateMap,
   gaugeRangeByColumn: Record<string, GaugeRange>,
   globalCellSettings: CellSettings[] = [],
+  cellConfigs: TableCellConfigs = {},
   defaultEnableSorting = false,
   categoricalPalette: string[] = [],
+  enableFiltering = false,
 ): TableColumnConfig<Record<string, unknown>> | undefined {
   for (const column of columnSettings) {
     if (column.name === name) {
@@ -378,6 +255,13 @@ function generateColumnConfig(
         width,
         align,
         dataLink: modifiedDataLink,
+        ...buildColumnFilteringConfig({
+          name,
+          column,
+          cellConfigs,
+          globalCellSettings,
+          enableFiltering,
+        }),
         ...generateCellContentConfig(column, gaugeRangeByColumn[name], globalCellSettings, categoricalPalette),
       };
     }
@@ -387,6 +271,93 @@ function generateColumnConfig(
     accessorKey: name,
     header: name,
     enableSorting: defaultEnableSorting,
+    ...(enableFiltering ? buildFilteringConfig(name, undefined, cellConfigs) : {}),
+  };
+}
+
+type ColumnFilteringConfig = Pick<
+  TableColumnConfig<Record<string, unknown>>,
+  'enableColumnFilter' | 'getUniqueValues' | 'filterFn'
+>;
+
+function getDisplayValue(val: FilterableValue, format: FormatOptions | undefined): FilterableValue {
+  if (typeof val === 'number' && format) {
+    return formatValue(val, format);
+  }
+  return val;
+}
+
+function buildColumnFilteringConfig({
+  name,
+  column,
+  cellConfigs,
+  globalCellSettings,
+  enableFiltering,
+}: {
+  name: string;
+  column: ColumnSettings;
+  cellConfigs: TableCellConfigs;
+  globalCellSettings: CellSettings[];
+  enableFiltering: boolean;
+}): Partial<ColumnFilteringConfig> {
+  if (!enableFiltering || column.plugin !== undefined) {
+    return {};
+  }
+  if (column.tags !== undefined) {
+    return buildTagsFilteringConfig(name, column, globalCellSettings);
+  }
+  return buildFilteringConfig(name, column.format, cellConfigs);
+}
+
+function buildFilteringConfig(
+  columnName: string,
+  format: FormatOptions | undefined,
+  cellConfigs: TableCellConfigs,
+): ColumnFilteringConfig {
+  const toDisplayValue = (val: FilterableValue): FilterableValue => getDisplayValue(val, format);
+
+  return {
+    enableColumnFilter: true,
+    getUniqueValues: (row: Record<string, unknown>, index: number): FilterableValue[] => {
+      const cellConfig = cellConfigs[`${index}_${columnName}`];
+      const val = cellConfig?.text ?? row[columnName];
+      if (val === '') {
+        return [];
+      }
+      if (isFilterableValue(val)) {
+        return [toDisplayValue(val)];
+      }
+      return [];
+    },
+    filterFn: (
+      row: Row<TableFeatures, Record<string, unknown>>,
+      _columnId: string,
+      filterValue: FilterableValue[],
+    ): boolean => {
+      const cellConfig = cellConfigs[`${row.index}_${columnName}`];
+      const val = cellConfig?.text ?? row.original[columnName];
+
+      return isFilterableValue(val) && filterValue.includes(toDisplayValue(val));
+    },
+  };
+}
+
+function buildTagsFilteringConfig(
+  columnName: string,
+  column: ColumnSettings,
+  globalCellSettings: CellSettings[],
+): ColumnFilteringConfig {
+  const getLabels = (val: unknown): string[] => resolveTagLabels(val, column, globalCellSettings);
+
+  return {
+    enableColumnFilter: true,
+    getUniqueValues: (row: Record<string, unknown>): string[] =>
+      getLabels(row[columnName]).filter((label) => label !== ''),
+    filterFn: (
+      row: Row<TableFeatures, Record<string, unknown>>,
+      _columnId: string,
+      filterValue: FilterableValue[],
+    ): boolean => getLabels(row.original[columnName]).some((label) => filterValue.includes(label)),
   };
 }
 
@@ -400,7 +371,6 @@ export function getTablePanelQueryOptions(spec: TableOptions): { mode: 'instant'
 export type TableProps = PanelProps<TableOptions, TimeSeriesData | JsonData>;
 
 export function TablePanel({ contentDimensions, spec, queryResults }: TableProps): ReactElement | null {
-  const theme = useTheme();
   const allVariables = useAllVariableValues();
 
   const selectionEnabled = spec.selection?.enabled ?? false;
@@ -415,11 +385,7 @@ export function TablePanel({ contentDimensions, spec, queryResults }: TableProps
     variableState: allVariables,
   });
 
-  const filteredDataRef = useRef<Array<Record<string, unknown>>>([]);
-  // Refs used to keep the filter row in sync with the table's horizontal
-  const [panelContainer, setPanelContainer] = useState<HTMLDivElement | null>(null);
-  const filterRowInnerRef = useRef<HTMLDivElement>(null);
-  const filterCellRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const dataRef = useRef<Array<Record<string, unknown>>>([]);
 
   // Convert selectionMap to TanStack's RowSelectionState format
   const rowSelection = useMemo((): RowSelectionState => {
@@ -436,8 +402,8 @@ export function TablePanel({ contentDimensions, spec, queryResults }: TableProps
       for (const [id, isSelected] of Object.entries(newRowSelection)) {
         if (isSelected) {
           const index = parseInt(id, 10);
-          if (filteredDataRef.current[index] !== undefined) {
-            newSelection.push({ id, item: filteredDataRef.current[index] });
+          if (dataRef.current[index] !== undefined) {
+            newSelection.push({ id, item: dataRef.current[index] });
           }
         }
       }
@@ -482,49 +448,6 @@ export function TablePanel({ contentDimensions, spec, queryResults }: TableProps
     return result;
   }, [data, spec.columnSettings]);
 
-  const columnsFormat = useMemo(() => {
-    const columnsFormat: Record<string, FormatOptions> = {};
-    const settings = spec?.columnSettings;
-    if (settings) {
-      for (let i = 0; i < settings.length; i++) {
-        const { name, format } = settings[i] || {};
-        if (name && format) {
-          columnsFormat[name] = format;
-        }
-      }
-    }
-
-    return columnsFormat;
-  }, [spec]);
-
-  const columnUniqueValues = useMemo(() => {
-    const uniqueValues: Record<string, FilterValuesType<string | number>> = {};
-
-    for (const key of keys) {
-      const formatOption = columnsFormat?.[key];
-      uniqueValues[key] = [];
-      const usedValues: Map<string, true> = new Map();
-      for (const row of data) {
-        const val = row[key];
-        if (val === '' || val === null || val === undefined) {
-          continue;
-        }
-        if (usedValues.get(String(val))) {
-          continue;
-        }
-
-        if (typeof val === 'string' || typeof val === 'number') {
-          uniqueValues[key].push({
-            original: val,
-            formatted: formatOption && typeof val === 'number' ? formatValue(val, formatOption) : val,
-          });
-          usedValues.set(String(val), true);
-        }
-      }
-    }
-    return uniqueValues;
-  }, [data, keys, columnsFormat]);
-
   const gaugeRangeByColumn = useMemo(() => {
     const result: Record<string, GaugeRange> = {};
 
@@ -557,81 +480,7 @@ export function TablePanel({ contentDimensions, spec, queryResults }: TableProps
     return Array.isArray(palette) ? palette.filter((color): color is string => typeof color === 'string') : [];
   }, [chartsTheme]);
 
-  const columns: Array<TableColumnConfig<Record<string, unknown>>> = useMemo(() => {
-    const columns: Array<TableColumnConfig<Record<string, unknown>>> = [];
-    const customizedColumns = new Set<string>();
-
-    // Process columnSettings if they exist
-    for (const columnSetting of spec.columnSettings ?? []) {
-      if (customizedColumns.has(columnSetting.name)) continue; // Skip duplicates
-
-      const columnConfig = generateColumnConfig(
-        columnSetting.name,
-        spec.columnSettings ?? [],
-        allVariables,
-        gaugeRangeByColumn,
-        spec.cellSettings ?? [],
-        spec.enableSorting ?? false,
-        categoricalPalette,
-      );
-      if (columnConfig !== undefined) {
-        columns.push(columnConfig);
-        customizedColumns.add(columnSetting.name);
-      }
-    }
-
-    // Add remaining columns if defaultColumnHidden is false
-    if (!spec.defaultColumnHidden) {
-      for (const key of keys) {
-        if (!customizedColumns.has(key)) {
-          const columnConfig = generateColumnConfig(
-            key,
-            spec.columnSettings ?? [],
-            allVariables,
-            gaugeRangeByColumn,
-            spec.cellSettings ?? [],
-            spec.enableSorting ?? false,
-            categoricalPalette,
-          );
-          if (columnConfig !== undefined) {
-            columns.push(columnConfig);
-          }
-        }
-      }
-    }
-
-    return columns;
-  }, [
-    keys,
-    spec.columnSettings,
-    spec.defaultColumnHidden,
-    spec.enableSorting,
-    allVariables,
-    gaugeRangeByColumn,
-    spec.cellSettings,
-    categoricalPalette,
-  ]);
-
-  // Filtering state — declared before cellConfigs so filteredData is available for cell config evaluation
-  const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
-
-  // filter data based on the current filters
-  const filteredData = useMemo(() => {
-    if (!spec.enableFiltering || columnFilters.length === 0) {
-      return data;
-    }
-
-    return data.filter((row) => {
-      return columnFilters.every((filter) => {
-        const value = row[filter.id];
-        const filterValues = filter.value as Array<string | number>;
-
-        if (!filterValues || filterValues.length === 0) return true;
-
-        return filterValues.includes(value as string | number);
-      });
-    });
-  }, [data, columnFilters, spec.enableFiltering]);
+  const enableFiltering = spec.enableFiltering ?? false;
 
   // Generate cell settings that will be used by the table to render cells (text color, background color, ...)
   const cellConfigs: TableCellConfigs = useMemo(() => {
@@ -642,17 +491,13 @@ export function TablePanel({ contentDimensions, spec, queryResults }: TableProps
 
     const result: TableCellConfigs = {};
 
-    let index = 0;
-    for (const row of filteredData) {
+    data.forEach((row, index) => {
       // Transforming key to object to extend the row with undefined values if the key is not present
       // for checking the cell config "Misc" condition with "null"
-      const keysAsObj = keys.reduce(
-        (acc, key) => {
-          acc[key] = undefined;
-          return acc;
-        },
-        {} as Record<string, undefined>,
-      );
+      const keysAsObj = keys.reduce<Record<string, undefined>>((acc, key) => {
+        acc[key] = undefined;
+        return acc;
+      }, {});
 
       const extendRow = {
         ...keysAsObj,
@@ -683,11 +528,71 @@ export function TablePanel({ contentDimensions, spec, queryResults }: TableProps
           result[`${index}_${key}`] = cellConfig;
         }
       }
-      index++;
-    }
+    });
 
     return result;
-  }, [filteredData, keys, spec.cellSettings, spec.columnSettings]);
+  }, [data, keys, spec.cellSettings, spec.columnSettings]);
+
+  const columns: Array<TableColumnConfig<Record<string, unknown>>> = useMemo(() => {
+    const columns: Array<TableColumnConfig<Record<string, unknown>>> = [];
+    const customizedColumns = new Set<string>();
+
+    // Process columnSettings if they exist
+    for (const columnSetting of spec.columnSettings ?? []) {
+      if (customizedColumns.has(columnSetting.name)) continue; // Skip duplicates
+
+      const columnConfig = generateColumnConfig(
+        columnSetting.name,
+        spec.columnSettings ?? [],
+        allVariables,
+        gaugeRangeByColumn,
+        spec.cellSettings ?? [],
+        cellConfigs,
+        spec.enableSorting ?? false,
+        categoricalPalette,
+        enableFiltering,
+      );
+      if (columnConfig !== undefined) {
+        columns.push(columnConfig);
+        customizedColumns.add(columnSetting.name);
+      }
+    }
+
+    // Add remaining columns if defaultColumnHidden is false
+    if (!spec.defaultColumnHidden) {
+      for (const key of keys) {
+        if (!customizedColumns.has(key)) {
+          const columnConfig = generateColumnConfig(
+            key,
+            spec.columnSettings ?? [],
+            allVariables,
+            gaugeRangeByColumn,
+            spec.cellSettings ?? [],
+            cellConfigs,
+            spec.enableSorting ?? false,
+            categoricalPalette,
+            enableFiltering,
+          );
+          if (columnConfig !== undefined) {
+            columns.push(columnConfig);
+          }
+        }
+      }
+    }
+
+    return columns;
+  }, [
+    keys,
+    spec.columnSettings,
+    spec.defaultColumnHidden,
+    spec.enableSorting,
+    allVariables,
+    gaugeRangeByColumn,
+    cellConfigs,
+    spec.cellSettings,
+    categoricalPalette,
+    enableFiltering,
+  ]);
 
   function generateDefaultSortingState(): SortingState {
     return (
@@ -704,68 +609,10 @@ export function TablePanel({ contentDimensions, spec, queryResults }: TableProps
 
   const [sorting, setSorting] = useState<SortingState>(generateDefaultSortingState());
 
-  const [filterAnchorEl, setFilterAnchorEl] = useState<{ [key: string]: HTMLElement | null }>({});
-  const [openFilterColumn, setOpenFilterColumn] = useState<string | null>(null);
-
-  // get selected values for a column
-  const getSelectedFilterValues = (columnId: string): Array<string | number> => {
-    const filter = columnFilters.find((f) => f.id === columnId);
-    return filter ? (filter.value as Array<string | number>) : [];
-  };
-
-  // update column filter
-  const updateColumnFilter = (columnId: string, values: Array<string | number>): void => {
-    const newFilters = columnFilters.filter((f) => f.id !== columnId);
-    if (values.length > 0) {
-      newFilters.push({ id: columnId, value: values });
-    }
-    setColumnFilters(newFilters);
-  };
-
-  // Handle filter clicks
-  const handleFilterClick = (event: React.MouseEvent<HTMLButtonElement>, columnId: string): void => {
-    event.preventDefault();
-    event.stopPropagation();
-
-    if (openFilterColumn === columnId) {
-      handleFilterClose();
-      return;
-    }
-
-    setFilterAnchorEl({ ...filterAnchorEl, [columnId]: event.currentTarget });
-    setOpenFilterColumn(columnId);
-  };
-
-  const handleFilterClose = useCallback((): void => {
-    setFilterAnchorEl({});
-    setOpenFilterColumn(null);
-  }, []);
-
-  // Close filter when clicking outside
-  useEffect(() => {
-    if (!openFilterColumn) return;
-
-    const handleClick = (e: MouseEvent): void => {
-      const target = e.target as Element;
-      if (!target.closest('[data-filter-dropdown]') && !target.closest('button')) {
-        handleFilterClose();
-      }
-    };
-
-    const timer = setTimeout(() => {
-      document.addEventListener('click', handleClick);
-    }, 100);
-
-    return (): void => {
-      clearTimeout(timer);
-      document.removeEventListener('click', handleClick);
-    };
-  }, [openFilterColumn, handleFilterClose]);
-
-  // Keep ref in sync with filtered data for use in selection handler
+  // Keep ref in sync with data for use in selection handler
   useLayoutEffect(() => {
-    filteredDataRef.current = filteredData;
-  }, [filteredData]);
+    dataRef.current = data;
+  }, [data]);
 
   const [pagination, setPagination] = useState<PaginationState | undefined>(
     spec.pagination ? { pageIndex: 0, pageSize: 10 } : undefined,
@@ -777,245 +624,46 @@ export function TablePanel({ contentDimensions, spec, queryResults }: TableProps
     setPagination(undefined);
   }
 
-  // Sync the filter row's horizontal position with the table scroll.
-  useEffect(() => {
-    if (!spec.enableFiltering) {
-      return;
-    }
-
-    const scrollContainer = panelContainer?.querySelector<HTMLElement>('.MuiTableContainer-root');
-    const filterRowInner = filterRowInnerRef.current;
-
-    if (!scrollContainer || !filterRowInner) {
-      return;
-    }
-
-    const syncFilterRowScroll = (): void => {
-      filterRowInner.style.transform = `translateX(-${scrollContainer.scrollLeft}px)`;
-
-      setOpenFilterColumn((current) => (current === null ? current : null));
-      setFilterAnchorEl((current) => (Object.keys(current).length === 0 ? current : {}));
-    };
-
-    filterRowInner.style.transform = `translateX(-${scrollContainer.scrollLeft}px)`;
-
-    scrollContainer.addEventListener('scroll', syncFilterRowScroll, { passive: true });
-    return (): void => {
-      scrollContainer.removeEventListener('scroll', syncFilterRowScroll);
-    };
-  }, [panelContainer, spec.enableFiltering]);
-
-  // Sync filter cell widths with the actual rendered table column widths to keep them aligned.
-  useEffect(() => {
-    if (!spec.enableFiltering) {
-      return;
-    }
-
-    const scrollContainer = panelContainer?.querySelector<HTMLElement>('.MuiTableContainer-root');
-    if (!scrollContainer) {
-      return;
-    }
-
-    const syncColumnWidths = (): void => {
-      const headerCells = scrollContainer.querySelectorAll<HTMLElement>('thead tr th');
-
-      columns.forEach((_, idx) => {
-        const headerCell = headerCells[idx];
-        const filterCell = filterCellRefs.current[idx];
-        if (!headerCell || !filterCell) {
-          return;
-        }
-
-        const width = `${headerCell.getBoundingClientRect().width}px`;
-        filterCell.style.width = width;
-        filterCell.style.minWidth = width;
-        filterCell.style.maxWidth = width;
-      });
-    };
-
-    // Re-sync whenever the header row's size changes.
-    const resizeObserver = new ResizeObserver(syncColumnWidths);
-    // The virtualized table may render or replace its header row after this effect runs,
-    // so follow the current header row instead of observing a missing or detached one.
-    let headerRow: Element | null = null;
-    const observeHeaderRow = (): void => {
-      const currentHeaderRow = scrollContainer.querySelector('thead tr');
-      if (currentHeaderRow === headerRow) {
-        return;
-      }
-      if (headerRow) {
-        resizeObserver.unobserve(headerRow);
-      }
-      headerRow = currentHeaderRow;
-      if (headerRow) {
-        resizeObserver.observe(headerRow);
-      }
-      syncColumnWidths();
-    };
-
-    observeHeaderRow();
-    const mutationObserver = new MutationObserver(observeHeaderRow);
-    mutationObserver.observe(scrollContainer, { childList: true, subtree: true });
-
-    return (): void => {
-      mutationObserver.disconnect();
-      resizeObserver.disconnect();
-    };
-  }, [panelContainer, spec.enableFiltering, columns]);
-
   if (contentDimensions === undefined) {
     return null;
   }
 
-  if (!data?.length) {
-    return (
-      <Box
-        sx={{
-          display: 'flex',
-          justifyContent: 'center',
-          alignItems: 'center',
-          height: '100%',
-        }}
-      >
-        <Typography>No data</Typography>
-      </Box>
-    );
-  }
-
   return (
-    <div ref={setPanelContainer} style={{ display: 'contents' }}>
+    <Box sx={{ width: contentDimensions.width, height: contentDimensions.height }}>
       {confirmDialog}
-      {spec.enableFiltering && (
-        <div
-          style={{
-            overflow: 'hidden',
-            background: theme.palette.background.default,
-            borderBottom: `1px solid ${theme.palette.divider}`,
-            width: contentDimensions.width,
-            boxSizing: 'border-box',
+      <Box sx={{ display: data.length ? 'block' : 'none' }}>
+        <Table
+          data={data}
+          columns={columns}
+          cellConfigs={cellConfigs}
+          height={contentDimensions.height}
+          width={contentDimensions.width}
+          density={spec.density}
+          defaultColumnWidth={spec.defaultColumnWidth}
+          defaultColumnHeight={spec.defaultColumnHeight}
+          sorting={sorting}
+          onSortingChange={setSorting}
+          pagination={pagination}
+          onPaginationChange={setPagination}
+          checkboxSelection={selectionEnabled}
+          rowSelection={rowSelection}
+          onRowSelectionChange={handleRowSelectionChange}
+          getItemActions={({ id, data }) => getItemActionButtons({ id, data: data as Record<string, unknown> })}
+          hasItemActions={actionButtons && actionButtons.length > 0}
+        />
+      </Box>
+      {!data.length && (
+        <Box
+          sx={{
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            height: '100%',
           }}
         >
-          <div
-            ref={filterRowInnerRef}
-            style={{
-              display: 'flex',
-              width: 'max-content',
-              willChange: 'transform',
-            }}
-          >
-            {columns.map((column, idx) => {
-              const filters = getSelectedFilterValues(column.accessorKey as string);
-              const columnWidth = column.width || spec.defaultColumnWidth;
-              const anchorEl = filterAnchorEl[column.accessorKey as string];
-
-              return (
-                <div
-                  key={`column-${column.accessorKey}`}
-                  ref={(el) => {
-                    filterCellRefs.current[idx] = el;
-                  }}
-                  style={{
-                    padding: '8px',
-                    borderRight: idx < columns.length - 1 ? `1px solid ${theme.palette.divider}` : 'none',
-                    // These are just a starting size for the first paint —
-                    // the width-sync effect above overwrites them with the
-                    // table's actual rendered column widths.
-                    width: columnWidth,
-                    minWidth: columnWidth,
-                    maxWidth: columnWidth,
-                    display: 'flex',
-                    alignItems: 'center',
-                    position: 'relative',
-                    boxSizing: 'border-box',
-                    flex: 'none',
-                  }}
-                >
-                  <span
-                    style={{
-                      marginRight: 8,
-                      fontSize: '12px',
-                      color: theme.palette.text.secondary,
-                      flex: 1,
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    {filters.length ? `${filters.length} items` : 'All'}
-                  </span>
-                  <button
-                    onClick={(e) => {
-                      handleFilterClick(e, column.accessorKey as string);
-                    }}
-                    style={{
-                      border: `1px solid ${theme.palette.divider}`,
-                      background: theme.palette.background.paper,
-                      cursor: 'pointer',
-                      fontSize: '12px',
-                      color: filters.length ? theme.palette.primary.main : theme.palette.text.secondary,
-                      padding: '4px 8px',
-                      borderRadius: '4px',
-                      minWidth: '20px',
-                      height: '24px',
-                      flexShrink: 0,
-                      transition: 'all 0.2s ease',
-                    }}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.background = theme.palette.action.hover;
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.background = theme.palette.background.paper;
-                    }}
-                    type="button"
-                  >
-                    ▼
-                  </button>
-
-                  {openFilterColumn === column.accessorKey &&
-                    anchorEl &&
-                    createPortal(
-                      <div
-                        style={{
-                          position: 'fixed',
-                          top: anchorEl.getBoundingClientRect().bottom + 4,
-                          left: anchorEl.getBoundingClientRect().left,
-                          zIndex: theme.zIndex.modal,
-                        }}
-                      >
-                        <ColumnFilterDropdown
-                          allValues={columnUniqueValues[column.accessorKey as string] || []}
-                          selectedValues={filters}
-                          onFilterChange={(values) => updateColumnFilter(column.accessorKey as string, values)}
-                          theme={theme}
-                        />
-                      </div>,
-                      document.body,
-                    )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
+          <Typography>No data</Typography>
+        </Box>
       )}
-      <Table
-        data={filteredData}
-        columns={columns}
-        cellConfigs={cellConfigs}
-        height={spec.enableFiltering ? contentDimensions.height - 40 : contentDimensions.height}
-        width={contentDimensions.width}
-        density={spec.density}
-        defaultColumnWidth={spec.defaultColumnWidth}
-        defaultColumnHeight={spec.defaultColumnHeight}
-        sorting={sorting}
-        onSortingChange={setSorting}
-        pagination={pagination}
-        onPaginationChange={setPagination}
-        checkboxSelection={selectionEnabled}
-        rowSelection={rowSelection}
-        onRowSelectionChange={handleRowSelectionChange}
-        getItemActions={({ id, data }) => getItemActionButtons({ id, data: data as Record<string, unknown> })}
-        hasItemActions={actionButtons && actionButtons.length > 0}
-      />
-    </div>
+    </Box>
   );
 }

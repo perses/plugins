@@ -4,7 +4,7 @@ go 1.27.3
 
 require (
 	github.com/perses/perses v0.55.1
-	github.com/perses/spec v0.3.0
+	github.com/perses/spec v0.4.0-beta.2
 )
 
 require (

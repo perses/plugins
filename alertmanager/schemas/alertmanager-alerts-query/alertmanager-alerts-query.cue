@@ -18,12 +18,12 @@ import (
 )
 
 kind: "AlertManagerAlertsQuery"
-spec: close({
-	alertsDs.#selector
-	filters?: [...string]
+spec: close(__closeAll({
+	alertsDs.#selector...
+	filters?:     [...string]
 	active?:      bool
 	silenced?:    bool
 	inhibited?:   bool
 	unprocessed?: bool
 	receiver?:    string
-})
+}))

@@ -46,13 +46,13 @@ _renameAnonymousFields: {
 
 // Function to return the last key of a map
 _getLastKey: {
-	#map: struct.MinFields(1)
+	#map:   struct.MinFields(1)
 	output: [for k, _ in #map {k}][len(#map)-1]
 }
 
 // Function to return the last value of a map
 _getLastValue: {
-	#map: struct.MinFields(1)
+	#map:   struct.MinFields(1)
 	output: [for _, v in #map {v}][len(#map)-1]
 }
 
@@ -88,11 +88,11 @@ spec: {
 				"\(name)": {
 					if settings.indexes != _|_ if len(settings.indexes) > 0 {
 						_index: {_getLastKey & {#map: settings.indexes}}.output
-						index: strconv.Atoi(_index)
+						index:  strconv.Atoi(_index)
 					}
 					if settings.hides != _|_ if len(settings.hides) > 0 {
 						_hide: {_getLastKey & {#map: settings.hides}}.output
-						hide: _hide == "true"
+						hide:  _hide == "true"
 					}
 					if settings.headers != _|_ if len(settings.headers) > 0 {
 						header: {_getLastKey & {#map: settings.headers}}.output
@@ -102,12 +102,13 @@ spec: {
 		}
 
 		// Function to rename a field if it was renamed by a transformation
-		_reuseMatchingName: this={
+		_reuseMatchingName: {
+			let this = self
 			#var: string
 			output: [
 				// Check if the column was renamed by a transform
 				for k, v in _columnSettingsFromTransform if #var == (*v.header | null) {k},
-				{_renameAnonymousFields & {#var: this.#var}}.output,
+				{_renameAnonymousFields & {#var: this.#var...}}.output,
 			][0]
 		}
 
@@ -234,7 +235,7 @@ spec: {
 
 					// Unit override → format (only emit if unit is recognized by Perses)
 					if settings.units != _|_ if len(settings.units) > 0 {
-						_unitStr: {_getLastKey & {#map: settings.units}}.output
+						_unitStr:      {_getLastKey & {#map: settings.units}}.output
 						_resolvedUnit: *commonMigrate.#mapping.unit[_unitStr] | null
 						if _resolvedUnit != null {
 							format: unit: _resolvedUnit
@@ -334,7 +335,7 @@ spec: {
 					}]
 				}
 				if mapping.type != "value" {
-					condition: [//switch
+					condition: [ //switch
 						if mapping.type == "range" {
 							kind: "Range"
 							spec: {
@@ -355,7 +356,7 @@ spec: {
 						if mapping.type == "special" {
 							kind: "Misc"
 							spec: {
-								value: [//switch
+								value: [ //switch
 									if mapping.options.match == "nan" {"NaN"},
 									if mapping.options.match == "null+nan" {"null"},
 									mapping.options.match,

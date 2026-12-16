@@ -6,7 +6,7 @@ The Table plugin displays data in a structured tabular format in Perses dashboar
 
 ## Main customizations
 
-- **General settings**: configure table-wide behavior like pagination and column filtering.
+- **General settings**: configure table-wide behavior like pagination and column filtering. When filtering is enabled, each column header (except columns rendering an embedded panel) shows a filter button that lists the column's **displayed values** (after cell settings and unit formatting are applied), not the raw underlying values.
 - **Column settings**: customize each column independently (for example configure unit & visibility, add external link, define conditional formatting rules).
 - **Cell settings**: define conditional formatting rules that apply globally across matching cells.
 - **Item actions**: add row/item selection actions to trigger links or interactions from selected items.
@@ -37,6 +37,9 @@ Some visualizations like `GaugeChart` have their customization options fully sup
 Table columns can render their values as colored tags. This is configured with `tags` in `columnSettings`, and is
 useful to identify specific values at a glance, like a status, an environment or a severity. When `delimiter` is set,
 a value like `prod,eu,critical` is split into one tag per part.
+
+When column filtering is enabled, the filter of a tag column lists each tag as it is displayed, and keeps the rows that
+have any of the selected tags.
 
 Each tag gets the background color of the first matching cell setting of the column, then of the first matching global
 cell setting. Tags without one are colored according to `colorMode`:

@@ -31,14 +31,14 @@ import (
 promVarBuilder
 
 // specify the constraints for this variable
-#pluginKind: labelNamesVar.kind
-#metric:     string
-#query:      string
+#pluginKind:   labelNamesVar.kind
+#metric:       string
+#query:        string
 #dependencies: [...{...}]
 
 filter: {filterBuilder & {#input: #dependencies}}.filter
 
-queryExpr: [// switch
+queryExpr: [ // switch
 	if #query != _|_ {#query},
 	#metric + "{" + filter + "}",
 ][0]
