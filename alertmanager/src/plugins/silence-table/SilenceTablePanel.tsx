@@ -13,8 +13,13 @@
 
 import {
   Box,
+  Button,
+  FormControl,
   IconButton,
   InputAdornment,
+  InputLabel,
+  MenuItem,
+  Select,
   Stack,
   Table,
   TableBody,
@@ -30,17 +35,20 @@ import {
 import { Dialog, useSnackbar } from '@perses-dev/components';
 import type { PanelProps } from '@perses-dev/plugin-system';
 import { useDatasourceClient } from '@perses-dev/plugin-system';
-import type { Silence, SilencesData } from '@perses-dev/spec';
+import type { Silence, SilencesData, SilenceState } from '@perses-dev/spec';
 import { useQueryClient } from '@tanstack/react-query';
 import DeleteIcon from 'mdi-material-ui/Delete';
 import MagnifyIcon from 'mdi-material-ui/Magnify';
+import PlusIcon from 'mdi-material-ui/Plus';
 import type { ReactElement } from 'react';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useId, useMemo, useState } from 'react';
 
 import { MatchersList } from '../../components/MatchersList';
+import { SilenceForm } from '../../components/SilenceForm';
 import { StatusBadge } from '../../components/StatusBadge';
 import type { AlertManagerClient } from '../../model';
 import { extractDatasourceSelector } from '../../model';
+import type { PostableSilence } from '../../model/api-types';
 import type {
   SilenceAction,
   SilenceColumnDefinition,
@@ -48,8 +56,8 @@ import type {
   SilenceTableOptions,
 } from './silence-table-model';
 import {
-  ALL_SILENCE_ACTIONS,
   DEFAULT_COLUMN_HEADERS,
+  DEFAULT_SILENCE_ACTIONS,
   DEFAULT_SILENCE_COLUMNS,
   getSilenceDuration,
   inferSortMode,
@@ -92,15 +100,14 @@ function renderSilenceCell(silence: Silence, field: SilenceFieldName): ReactElem
 function SilenceRow({
   silence,
   columnDefs,
-  allowedActions,
+  showActions,
   onExpire,
 }: {
   silence: Silence;
   columnDefs: SilenceColumnDefinition[];
-  allowedActions: SilenceAction[];
+  showActions: boolean;
   onExpire: (silence: Silence) => void;
 }): ReactElement {
-  const showActions = allowedActions.length > 0;
   const isExpired = silence.state === 'expired';
 
   return (
@@ -111,20 +118,18 @@ function SilenceRow({
       {showActions && (
         <TableCell>
           <Stack direction="row" spacing={0.5}>
-            {allowedActions.includes('expire') && (
-              <Tooltip title={isExpired ? 'Already expired' : 'Expire silence'}>
-                <span>
-                  <IconButton
-                    size="small"
-                    aria-label="Expire silence"
-                    onClick={() => onExpire(silence)}
-                    disabled={isExpired}
-                  >
-                    <DeleteIcon fontSize="small" />
-                  </IconButton>
-                </span>
-              </Tooltip>
-            )}
+            <Tooltip title={isExpired ? 'Already expired' : 'Expire silence'}>
+              <span>
+                <IconButton
+                  size="small"
+                  aria-label="Expire silence"
+                  onClick={() => onExpire(silence)}
+                  disabled={isExpired}
+                >
+                  <DeleteIcon fontSize="small" />
+                </IconButton>
+              </span>
+            </Tooltip>
           </Stack>
         </TableCell>
       )}
@@ -140,10 +145,40 @@ export function SilenceTablePanel({ spec, queryResults, contentDimensions }: Sil
   const datasourceSelector = useMemo(() => extractDatasourceSelector(queryResults), [queryResults]);
   const { data: amClient } = useDatasourceClient<AlertManagerClient>(datasourceSelector);
   const queryClient = useQueryClient();
+  const statusFilterLabelId = useId();
 
   const [expireTarget, setExpireTarget] = useState<Silence | null>(null);
   const [isExpiring, setIsExpiring] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createKey, setCreateKey] = useState(0);
+  const [isCreating, setIsCreating] = useState(false);
   const { successSnackbar, exceptionSnackbar } = useSnackbar();
+
+  const handleOpenCreate = useCallback(() => {
+    setCreateKey((previous) => previous + 1);
+    setCreateOpen(true);
+  }, []);
+
+  const handleCreateSubmit = useCallback(
+    async (silence: PostableSilence) => {
+      if (!amClient) {
+        exceptionSnackbar(new Error('Alertmanager datasource is unavailable'));
+        return;
+      }
+      setIsCreating(true);
+      await amClient
+        .createSilence(silence)
+        .then(() => {
+          setCreateOpen(false);
+          successSnackbar('Silence created successfully');
+          queryClient.invalidateQueries({ queryKey: ['query', 'AlertsQuery'], refetchType: 'all' });
+          queryClient.invalidateQueries({ queryKey: ['query', 'SilencesQuery'], refetchType: 'all' });
+        })
+        .catch(exceptionSnackbar)
+        .finally(() => setIsCreating(false));
+    },
+    [amClient, queryClient, successSnackbar, exceptionSnackbar],
+  );
 
   const handleExpire = useCallback(async () => {
     if (!amClient || !expireTarget) return;
@@ -161,12 +196,14 @@ export function SilenceTablePanel({ spec, queryResults, contentDimensions }: Sil
   }, [amClient, expireTarget, queryClient, successSnackbar, exceptionSnackbar]);
 
   const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | SilenceState>('all');
 
   const effectiveActions = useMemo<SilenceAction[]>(
-    () => spec.allowedActions ?? ALL_SILENCE_ACTIONS,
+    () => spec.allowedActions ?? DEFAULT_SILENCE_ACTIONS,
     [spec.allowedActions],
   );
-  const showActionsColumn = effectiveActions.length > 0;
+  const showActionsColumn = effectiveActions.includes('expire');
+  const canCreate = effectiveActions.includes('create');
 
   const columnDefs = useMemo(() => {
     if (!spec.columns || spec.columns.length === 0) return DEFAULT_SILENCE_COLUMNS;
@@ -174,6 +211,7 @@ export function SilenceTablePanel({ spec, queryResults, contentDimensions }: Sil
     const extra = spec.columns.filter((c) => !defaultNames.has(c.name));
     return [...DEFAULT_SILENCE_COLUMNS, ...extra];
   }, [spec.columns]);
+  const totalColumns = columnDefs.length + (showActionsColumn ? 1 : 0);
 
   const initialSort = useMemo(() => getInitialSilenceSort(columnDefs), [columnDefs]);
   const [sortState, setSortState] = useState<SilenceSortState | null>(initialSort);
@@ -194,97 +232,151 @@ export function SilenceTablePanel({ spec, queryResults, contentDimensions }: Sil
 
   const filteredSilences = useMemo(() => {
     const term = search.trim().toLowerCase();
-    if (!term) return allSilences;
     return allSilences.filter((s) => {
+      if (statusFilter !== 'all' && s.state !== statusFilter) return false;
+      if (!term) return true;
       if (s.state.toLowerCase().includes(term)) return true;
       if (s.createdBy.toLowerCase().includes(term)) return true;
       if (s.comment?.toLowerCase().includes(term)) return true;
       return s.matchers.some((m) => m.name.toLowerCase().includes(term) || m.value.toLowerCase().includes(term));
     });
-  }, [allSilences, search]);
+  }, [allSilences, search, statusFilter]);
 
   const silences = useMemo(() => {
     if (!sortState) return filteredSilences;
     return [...filteredSilences].toSorted((a, b) => compareSilencesByColumn(a, b, sortState));
   }, [filteredSilences, sortState]);
 
-  if (allSilences.length === 0) {
-    return (
-      <Box
-        sx={{
-          display: 'flex',
-          justifyContent: 'center',
-          alignItems: 'center',
-          height: contentDimensions?.height ?? '100%',
-        }}
-      >
-        <Typography>No silences to display</Typography>
-      </Box>
-    );
-  }
-
   return (
-    <TableContainer sx={{ height: contentDimensions?.height, overflow: 'auto' }}>
-      <Box sx={{ px: 1, py: 0.5 }}>
-        <TextField
-          size="small"
-          placeholder="Search silences..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          fullWidth
-          slotProps={{
-            htmlInput: { 'aria-label': 'Search silences' },
-            input: {
-              startAdornment: (
-                <InputAdornment position="start">
-                  <MagnifyIcon fontSize="small" />
-                </InputAdornment>
-              ),
-            },
+    <>
+      {allSilences.length === 0 ? (
+        <Box
+          sx={{
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            height: contentDimensions?.height ?? '100%',
           }}
-        />
-      </Box>
-      <Table size="small" stickyHeader>
-        <TableHead>
-          <TableRow>
-            {columnDefs.map((col, colIdx) => (
-              <TableCell key={colIdx} sortDirection={sortState?.fieldName === col.name ? sortState.direction : false}>
-                {col.enableSorting !== false ? (
-                  <TableSortLabel
-                    active={sortState?.fieldName === col.name}
-                    direction={sortState?.fieldName === col.name ? sortState.direction : 'asc'}
-                    onClick={() => handleSortClick(col)}
-                  >
-                    {col.header ?? DEFAULT_COLUMN_HEADERS[col.name]}
-                  </TableSortLabel>
+        >
+          <Stack spacing={1.5} alignItems="center">
+            <Typography>No silences to display</Typography>
+            {canCreate && (
+              <Button
+                variant="outlined"
+                size="small"
+                startIcon={<PlusIcon fontSize="small" />}
+                onClick={handleOpenCreate}
+                disabled={!amClient}
+              >
+                Create Silence
+              </Button>
+            )}
+          </Stack>
+        </Box>
+      ) : (
+        <Stack spacing={1} sx={{ height: contentDimensions?.height, overflow: 'hidden' }}>
+          <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap sx={{ px: 1, pt: 0.5 }}>
+            <TextField
+              size="small"
+              placeholder="Search silences..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              sx={{ flexGrow: 1, minWidth: 160 }}
+              slotProps={{
+                htmlInput: { 'aria-label': 'Search silences' },
+                input: {
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <MagnifyIcon fontSize="small" />
+                    </InputAdornment>
+                  ),
+                },
+              }}
+            />
+            <FormControl size="small" sx={{ minWidth: 130 }}>
+              <InputLabel id={statusFilterLabelId}>Status</InputLabel>
+              <Select
+                labelId={statusFilterLabelId}
+                value={statusFilter}
+                label="Status"
+                onChange={(e) => setStatusFilter(e.target.value as 'all' | SilenceState)}
+              >
+                <MenuItem value="all">All</MenuItem>
+                <MenuItem value="active">Active</MenuItem>
+                <MenuItem value="pending">Pending</MenuItem>
+                <MenuItem value="expired">Expired</MenuItem>
+              </Select>
+            </FormControl>
+            {canCreate && (
+              <Button
+                variant="outlined"
+                size="small"
+                startIcon={<PlusIcon fontSize="small" />}
+                onClick={handleOpenCreate}
+                disabled={!amClient}
+                sx={{ whiteSpace: 'nowrap', flexShrink: 0 }}
+              >
+                Create Silence
+              </Button>
+            )}
+          </Stack>
+          <TableContainer sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
+            <Table size="small" stickyHeader>
+              <TableHead>
+                <TableRow>
+                  {columnDefs.map((col, colIdx) => (
+                    <TableCell
+                      key={colIdx}
+                      sortDirection={sortState?.fieldName === col.name ? sortState.direction : false}
+                    >
+                      {col.enableSorting !== false ? (
+                        <TableSortLabel
+                          active={sortState?.fieldName === col.name}
+                          direction={sortState?.fieldName === col.name ? sortState.direction : 'asc'}
+                          onClick={() => handleSortClick(col)}
+                        >
+                          {col.header ?? DEFAULT_COLUMN_HEADERS[col.name]}
+                        </TableSortLabel>
+                      ) : (
+                        (col.header ?? DEFAULT_COLUMN_HEADERS[col.name])
+                      )}
+                    </TableCell>
+                  ))}
+                  {showActionsColumn && <TableCell>Actions</TableCell>}
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {silences.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={totalColumns} align="center" sx={{ py: 4 }}>
+                      <Typography color="text.secondary">No matching silences</Typography>
+                    </TableCell>
+                  </TableRow>
                 ) : (
-                  (col.header ?? DEFAULT_COLUMN_HEADERS[col.name])
+                  silences.map((silence, idx) => (
+                    <SilenceRow
+                      key={silence.id || String(idx)}
+                      silence={silence}
+                      columnDefs={columnDefs}
+                      showActions={showActionsColumn}
+                      onExpire={setExpireTarget}
+                    />
+                  ))
                 )}
-              </TableCell>
-            ))}
-            {showActionsColumn && <TableCell>Actions</TableCell>}
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {silences.length === 0 ? (
-            <TableRow>
-              <TableCell colSpan={99} align="center" sx={{ py: 4 }}>
-                <Typography color="text.secondary">No matching silences</Typography>
-              </TableCell>
-            </TableRow>
-          ) : (
-            silences.map((silence) => (
-              <SilenceRow
-                key={silence.id}
-                silence={silence}
-                columnDefs={columnDefs}
-                allowedActions={effectiveActions}
-                onExpire={setExpireTarget}
-              />
-            ))
-          )}
-        </TableBody>
-      </Table>
+              </TableBody>
+            </Table>
+          </TableContainer>
+        </Stack>
+      )}
+      {canCreate && (
+        <SilenceForm
+          key={createKey}
+          open={createOpen}
+          onClose={() => setCreateOpen(false)}
+          onSubmit={handleCreateSubmit}
+          isSubmitting={isCreating}
+        />
+      )}
       <Dialog open={!!expireTarget} onClose={() => setExpireTarget(null)}>
         <Dialog.Header onClose={() => setExpireTarget(null)}>Expire Silence</Dialog.Header>
         <Dialog.Content>
@@ -297,6 +389,6 @@ export function SilenceTablePanel({ spec, queryResults, contentDimensions }: Sil
           </Dialog.PrimaryButton>
         </Dialog.Actions>
       </Dialog>
-    </TableContainer>
+    </>
   );
 }

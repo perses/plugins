@@ -17,6 +17,7 @@ import type { AlertTableOptions } from './alert-table-model';
 import { AlertTableColumnsEditor } from './AlertTableColumnsEditor';
 import { AlertTableDeduplicationEditor } from './AlertTableDeduplicationEditor';
 import { AlertTableLabelsEditor } from './AlertTableLabelsEditor';
+import { AlertTableLinksEditor } from './AlertTableLinksEditor';
 import { AlertTableOptionsEditor } from './AlertTableOptionsEditor';
 import type { AlertTablePanelProps } from './AlertTablePanel';
 import { AlertTablePanel } from './AlertTablePanel';
@@ -31,6 +32,7 @@ export const AlertTable: PanelPlugin<AlertTableOptions, AlertTablePanelProps> = 
     { label: 'General', content: AlertTableOptionsEditor },
     { label: 'Columns', content: AlertTableColumnsEditor },
     { label: 'Labels', content: AlertTableLabelsEditor },
+    { label: 'Alert Links', content: AlertTableLinksEditor },
     { label: 'Deduplication', content: AlertTableDeduplicationEditor },
   ],
   createInitialOptions: () => ({

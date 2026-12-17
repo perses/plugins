@@ -1,0 +1,12 @@
+{
+  "kind": "AlertTable",
+  "spec": {
+    "links": [
+      {
+        "name": "Logs",
+        "url": "https://logs.example.com",
+        "openInNewTab": true
+      }
+    ]
+  }
+}

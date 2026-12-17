@@ -15,7 +15,10 @@ package panel
 
 func DefaultGroupBy(labels ...string) Option {
 	return func(builder *Builder) error {
-		builder.DefaultGroupBy = labels
+		if labels == nil {
+			labels = []string{}
+		}
+		builder.DefaultGroupBy = &labels
 		return nil
 	}
 }
@@ -36,7 +39,10 @@ func Deduplication(config DeduplicationConfig) Option {
 
 func AllowedActions(actions ...AlertAction) Option {
 	return func(builder *Builder) error {
-		builder.AllowedActions = actions
+		if actions == nil {
+			actions = []AlertAction{}
+		}
+		builder.AllowedActions = &actions
 		return nil
 	}
 }
@@ -51,6 +57,27 @@ func RunbookAnnotationKey(key string) Option {
 func LabelColorMappings(mappings ...LabelColorMapping) Option {
 	return func(builder *Builder) error {
 		builder.LabelColorMappings = mappings
+		return nil
+	}
+}
+
+func ShowLabels(show bool) Option {
+	return func(builder *Builder) error {
+		builder.ShowLabels = &show
+		return nil
+	}
+}
+
+func HiddenLabels(labels ...string) Option {
+	return func(builder *Builder) error {
+		builder.HiddenLabels = labels
+		return nil
+	}
+}
+
+func Links(links ...AlertLink) Option {
+	return func(builder *Builder) error {
+		builder.Links = links
 		return nil
 	}
 }

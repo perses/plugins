@@ -17,6 +17,7 @@ import type { PanelData } from '@perses-dev/plugin-system';
 import type { Alert, AlertsData } from '@perses-dev/spec';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 import type { AlertTableOptions } from './alert-table-model';
 import { AlertTablePanel } from './AlertTablePanel';
@@ -38,29 +39,44 @@ vi.mock('@perses-dev/plugin-system', async (importOriginal) => {
 const SPEC: AlertTableOptions = { defaultGroupBy: [] };
 const CONTENT_DIMENSIONS = { width: 800, height: 600 };
 
-const makeAlert = (id: string, runbookUrl: string, extraLabels: Record<string, string> = {}): Alert => ({
+const makeAlert = (id: string, overrides: Partial<Alert> = {}): Alert => ({
   id,
   name: `Alert-${id}`,
   state: 'firing',
-  labels: { alertname: `Alert-${id}`, ...extraLabels },
-  annotations: { runbook_url: runbookUrl },
+  labels: { alertname: `Alert-${id}`, severity: 'critical', namespace: 'prod', noisy: 'hide-me' },
+  annotations: {
+    summary: 'CPU usage is high',
+    description: 'Container CPU exceeded 95% for 5m',
+    runbook_url: 'https://runbooks.example.com/alert',
+    extra_note: 'Check recent deploys',
+  },
   severity: 'critical',
   startsAt: '2024-01-01T00:00:00Z',
   endsAt: '2024-01-01T01:00:00Z',
-  updatedAt: '2024-01-01T00:00:00Z',
-  receivers: [],
+  updatedAt: '2024-01-01T00:05:00Z',
+  sourceURL: 'https://prometheus.example.com/graph?g0.expr=up%3D%3D0',
+  receivers: ['oncall-team'],
+  ...overrides,
 });
 
-const renderPanel = (runbookUrl: string): void => {
-  const queryResults = [{ data: { alerts: [makeAlert('a', runbookUrl)] } }] as unknown as Array<PanelData<AlertsData>>;
+const renderPanel = (
+  alerts: Alert[],
+  spec: AlertTableOptions = SPEC,
+  expandAll = true,
+  queryClient: QueryClient = new QueryClient(),
+): QueryClient => {
+  const queryResults = [{ data: { alerts } }] as unknown as Array<PanelData<AlertsData>>;
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={queryClient}>
       <SnackbarProvider>
-        <AlertTablePanel spec={SPEC} queryResults={queryResults} contentDimensions={CONTENT_DIMENSIONS} />
+        <AlertTablePanel spec={spec} queryResults={queryResults} contentDimensions={CONTENT_DIMENSIONS} />
       </SnackbarProvider>
     </QueryClientProvider>,
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Expand all groups' }));
+  if (expandAll) {
+    fireEvent.click(screen.getByRole('button', { name: 'Expand all groups' }));
+  }
+  return queryClient;
 };
 
 describe('AlertTablePanel runbook link', () => {
@@ -71,7 +87,7 @@ describe('AlertTablePanel runbook link', () => {
     'runbooks/alert',
     '//runbooks.example.com/alert',
   ])('links to %s', (url) => {
-    renderPanel(url);
+    renderPanel([makeAlert('a', { annotations: { runbook_url: url } })]);
     expect(screen.getByRole('link', { name: 'View runbook' })).toHaveAttribute('href', url);
   });
 
@@ -83,7 +99,7 @@ describe('AlertTablePanel runbook link', () => {
     "data:text/html,<script>alert('XSS')</script>",
     "javascript:alert('XSS Attack!')",
   ])('does not link to %s', (url) => {
-    renderPanel(url);
+    renderPanel([makeAlert('a', { annotations: { runbook_url: url } })]);
     expect(screen.queryByRole('link', { name: 'View runbook' })).not.toBeInTheDocument();
   });
 });
@@ -94,21 +110,7 @@ describe('AlertTablePanel', () => {
   });
 
   it('auto-expands alerts on initial render when defaultGroupBy is empty', () => {
-    const queryResults = [{ data: { alerts: [makeAlert('a', ''), makeAlert('b', '')] } }] as unknown as Array<
-      PanelData<AlertsData>
-    >;
-
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <SnackbarProvider>
-          <AlertTablePanel
-            spec={{ defaultGroupBy: [] }}
-            queryResults={queryResults}
-            contentDimensions={CONTENT_DIMENSIONS}
-          />
-        </SnackbarProvider>
-      </QueryClientProvider>,
-    );
+    renderPanel([makeAlert('a'), makeAlert('b')], { defaultGroupBy: [] }, false);
 
     expect(screen.getByText('Alert-a')).toBeInTheDocument();
     expect(screen.getByText('Alert-b')).toBeInTheDocument();
@@ -117,19 +119,7 @@ describe('AlertTablePanel', () => {
   it('invalidates both AlertsQuery and SilencesQuery with refetchType all when silencing an alert', async () => {
     const queryClient = new QueryClient();
     const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
-    const queryResults = [{ data: { alerts: [makeAlert('a', '')] } }] as unknown as Array<PanelData<AlertsData>>;
-
-    render(
-      <QueryClientProvider client={queryClient}>
-        <SnackbarProvider>
-          <AlertTablePanel
-            spec={{ defaultGroupBy: [] }}
-            queryResults={queryResults}
-            contentDimensions={CONTENT_DIMENSIONS}
-          />
-        </SnackbarProvider>
-      </QueryClientProvider>,
-    );
+    renderPanel([makeAlert('a')], { defaultGroupBy: [] }, false, queryClient);
 
     fireEvent.click(screen.getByRole('button', { name: 'Silence alert' }));
     fireEvent.change(screen.getByLabelText(/Creator/), { target: { value: 'alice' } });
@@ -143,34 +133,271 @@ describe('AlertTablePanel', () => {
   });
 
   it('wraps group row summary chips for mapped and unmapped columns', () => {
-    const queryResults = [
-      {
-        data: {
-          alerts: [
-            makeAlert('a', '', { severity: 'critical', env: 'prod' }),
-            makeAlert('b', '', { severity: 'warning', env: 'staging' }),
-          ],
-        },
-      },
-    ] as unknown as Array<PanelData<AlertsData>>;
+    const alerts = [
+      makeAlert('a', { labels: { alertname: 'Alert-a', severity: 'critical', env: 'prod' } }),
+      makeAlert('b', { labels: { alertname: 'Alert-b', severity: 'warning', env: 'staging' } }),
+    ];
     const spec: AlertTableOptions = {
       defaultGroupBy: [],
       columns: [{ name: 'severity' }, { name: 'env' }],
       labelColorMappings: [{ labelKey: 'severity', mode: 'severity' }],
     };
 
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <SnackbarProvider>
-          <AlertTablePanel spec={spec} queryResults={queryResults} contentDimensions={CONTENT_DIMENSIONS} />
-        </SnackbarProvider>
-      </QueryClientProvider>,
-    );
+    renderPanel(alerts, spec, false);
 
     const mappedChipStack = screen.getByText('1 critical').closest('.MuiStack-root');
     const unmappedChipStack = screen.getByText('1 prod').closest('.MuiStack-root');
 
     expect(mappedChipStack).toHaveStyle({ flexWrap: 'wrap' });
     expect(unmappedChipStack).toHaveStyle({ flexWrap: 'wrap' });
+  });
+});
+
+describe('AlertTablePanel source action', () => {
+  it('renders a View source link when sourceURL is safe', () => {
+    renderPanel([makeAlert('a')]);
+    const sourceLink = screen.getByRole('link', { name: 'View source' });
+    expect(sourceLink).toHaveAttribute('href', 'https://prometheus.example.com/graph?g0.expr=up%3D%3D0');
+    expect(sourceLink).toHaveAttribute('target', '_blank');
+  });
+
+  it('omits View source link when sourceURL is unsafe', () => {
+    renderPanel([makeAlert('a', { sourceURL: 'javascript:alert(1)' })]);
+    expect(screen.queryByRole('link', { name: 'View source' })).not.toBeInTheDocument();
+  });
+
+  it('omits View source link when source action is disabled', () => {
+    renderPanel([makeAlert('a')], { defaultGroupBy: [], allowedActions: ['silence', 'runbook'] });
+    expect(screen.queryByRole('link', { name: 'View source' })).not.toBeInTheDocument();
+  });
+});
+
+describe('AlertTablePanel label visibility', () => {
+  it('omits hiddenLabels from the Labels cell', () => {
+    renderPanel([makeAlert('a')], { defaultGroupBy: [], hiddenLabels: ['noisy'] });
+    expect(screen.getByText('namespace=prod')).toBeInTheDocument();
+    expect(screen.queryByText('noisy=hide-me')).not.toBeInTheDocument();
+  });
+
+  it('omits Labels column when showLabels is false and keeps group summary chips visible', () => {
+    const alerts = [
+      makeAlert('a', { labels: { alertname: 'HighCPU', severity: 'critical' } }),
+      makeAlert('b', { suppressed: true, labels: { alertname: 'HighCPU', severity: 'warning' } }),
+    ];
+    renderPanel(alerts, { defaultGroupBy: ['alertname'], showLabels: false }, false);
+
+    expect(screen.queryByRole('columnheader', { name: 'Labels' })).not.toBeInTheDocument();
+    expect(screen.getByText('1 firing')).toBeInTheDocument();
+    expect(screen.getByText('1 silenced')).toBeInTheDocument();
+  });
+});
+
+describe('AlertTablePanel configured data links', () => {
+  it('renders resolved links per alert and omits links with missing placeholders', () => {
+    const alerts = [
+      makeAlert('a', { labels: { alertname: 'Alert-a', pod: 'api-0' } }),
+      makeAlert('b', { labels: { alertname: 'Alert-b' } }),
+    ];
+    renderPanel(alerts, {
+      defaultGroupBy: [],
+      links: [
+        { name: 'Pod Logs', url: 'https://logs.example.com/pods/${labels.pod}', openNewTab: true },
+        { name: 'Alert Page', url: 'https://alerts.example.com/${alertname}', openNewTab: false },
+        { name: 'Duplicate Source', url: '${sourceURL}', openNewTab: true },
+      ],
+    });
+
+    // Custom links live inside the unified Actions column menu, not a separate Links column
+    expect(screen.queryByRole('columnheader', { name: 'Links' })).not.toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Actions' })).toBeInTheDocument();
+
+    const menuButtons = screen.getAllByRole('button', { name: 'Alert links' });
+    expect(menuButtons).toHaveLength(2);
+
+    // Open menu on first alert (has pod label -> Pod Logs + Alert Page; Duplicate Source is deduplicated)
+    userEvent.click(menuButtons[0]!);
+    expect(screen.queryByRole('button', { name: 'Show JSON' })).not.toBeInTheDocument();
+
+    const podLogsItem = screen.getByRole('menuitem', { name: 'Pod Logs' });
+    expect(podLogsItem).toHaveAttribute('href', 'https://logs.example.com/pods/api-0');
+    expect(podLogsItem).toHaveAttribute('target', '_blank');
+
+    const alertPageItem = screen.getByRole('menuitem', { name: 'Alert Page' });
+    expect(alertPageItem).toHaveAttribute('href', 'https://alerts.example.com/Alert-a');
+    expect(alertPageItem).not.toHaveAttribute('target');
+    expect(screen.queryByRole('menuitem', { name: 'Duplicate Source' })).not.toBeInTheDocument();
+  });
+});
+
+describe('AlertTablePanel expandable inline details', () => {
+  it('expands on alert row click, displays full details, toggles JSON + Copy, and collapses on second click', () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+
+    const alert = makeAlert('a', {
+      suppressed: true,
+      suppressedBy: [{ type: 'silence', id: 'sil-123' }],
+    });
+    renderPanel([alert], {
+      defaultGroupBy: [],
+      hiddenLabels: ['noisy'],
+      links: [{ name: 'Namespace Dashboard', url: 'https://dash.example.com/${labels.namespace}' }],
+    });
+
+    userEvent.click(screen.getByText('Alert-a'));
+
+    expect(screen.getByText('CPU usage is high')).toBeInTheDocument();
+    expect(screen.getByText('Container CPU exceeded 95% for 5m')).toBeInTheDocument();
+    expect(screen.getByText('Check recent deploys')).toBeInTheDocument();
+    // runbook_url is deduplicated from Annotations when Runbook is already shown in Links
+    expect(screen.queryByRole('link', { name: 'Open runbook_url' })).not.toBeInTheDocument();
+    expect(screen.getByText(/Started At:/)).toBeInTheDocument();
+    expect(screen.getByText(/Updated At:/)).toBeInTheDocument();
+    expect(screen.getByText('oncall-team')).toBeInTheDocument();
+    expect(screen.getByText('silence: sil-123')).toBeInTheDocument();
+    // Hidden labels are still shown in expanded details
+    expect(screen.getByText('noisy=hide-me')).toBeInTheDocument();
+    // Links section shows Source, Runbook, and configured custom link
+    expect(screen.getByRole('link', { name: 'Source' })).toHaveAttribute(
+      'href',
+      'https://prometheus.example.com/graph?g0.expr=up%3D%3D0',
+    );
+    expect(screen.getByRole('link', { name: 'Runbook' })).toHaveAttribute('href', 'https://runbooks.example.com/alert');
+    expect(screen.getByRole('link', { name: 'Namespace Dashboard' })).toHaveAttribute(
+      'href',
+      'https://dash.example.com/prod',
+    );
+
+    // Toggle inline Raw JSON and copy JSON
+    userEvent.click(screen.getByRole('button', { name: 'Show JSON' }));
+    expect(screen.getByText(/"id": "a"/)).toBeInTheDocument();
+
+    userEvent.click(screen.getByRole('button', { name: 'Copy JSON' }));
+    expect(writeText).toHaveBeenCalledWith(JSON.stringify(alert, null, 2));
+
+    // Collapse inline details by clicking the row again
+    userEvent.click(screen.getByText('Alert-a'));
+    expect(screen.queryByText('CPU usage is high')).not.toBeInTheDocument();
+  });
+
+  it('allows expanding multiple alert rows simultaneously', () => {
+    renderPanel(
+      [
+        makeAlert('a', { annotations: { summary: 'Summary A' } }),
+        makeAlert('b', { annotations: { summary: 'Summary B' } }),
+      ],
+      { defaultGroupBy: [] },
+    );
+
+    userEvent.click(screen.getByText('Alert-a'));
+    userEvent.click(screen.getByText('Alert-b'));
+
+    expect(screen.getByText('Summary A')).toBeInTheDocument();
+    expect(screen.getByText('Summary B')).toBeInTheDocument();
+  });
+
+  it('does not expand details when clicking an action button inside a row', () => {
+    renderPanel([makeAlert('a')], { defaultGroupBy: [] });
+
+    userEvent.click(screen.getByRole('button', { name: 'Silence alert' }));
+    expect(screen.queryByText('CPU usage is high')).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('honors allowedActions in expanded details and deduplicates matching custom links', () => {
+    renderPanel([makeAlert('a')], {
+      defaultGroupBy: [],
+      allowedActions: ['silence'],
+      links: [{ name: 'Custom Source', url: '${sourceURL}' }],
+    });
+
+    userEvent.click(screen.getByText('Alert-a'));
+
+    // Built-in Source and Runbook are hidden when disabled in allowedActions
+    expect(screen.queryByRole('link', { name: 'Source' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Runbook' })).not.toBeInTheDocument();
+    // runbook_url still appears under Annotations as a compact icon link when Runbook link is disabled
+    expect(screen.getByRole('link', { name: 'Open runbook_url' })).toHaveAttribute(
+      'href',
+      'https://runbooks.example.com/alert',
+    );
+    // Custom Source is NOT excluded because built-in source is disabled
+    expect(screen.getByRole('link', { name: 'Custom Source' })).toHaveAttribute(
+      'href',
+      'https://prometheus.example.com/graph?g0.expr=up%3D%3D0',
+    );
+  });
+
+  it('deduplicates runbook_url from Annotations when replaced by a custom Alert Link', () => {
+    renderPanel([makeAlert('a')], {
+      defaultGroupBy: [],
+      allowedActions: ['silence'],
+      links: [{ name: 'Playbook', url: '${annotations.runbook_url}' }],
+    });
+
+    userEvent.click(screen.getByText('Alert-a'));
+
+    expect(screen.getByRole('link', { name: 'Playbook' })).toHaveAttribute(
+      'href',
+      'https://runbooks.example.com/alert',
+    );
+    expect(screen.queryByRole('link', { name: 'Open runbook_url' })).not.toBeInTheDocument();
+  });
+
+  it('preserves expanded groups when sorting or searching alerts', () => {
+    const alerts = [
+      makeAlert('a', { labels: { alertname: 'Alpha', region: 'eu-west-1', severity: 'warning' } }),
+      makeAlert('b', { labels: { alertname: 'Beta', region: 'us-east-1', severity: 'critical' } }),
+    ];
+    renderPanel(alerts, { defaultGroupBy: ['region'] }, false);
+
+    // Expand all groups
+    userEvent.click(screen.getByRole('button', { name: 'Expand all groups' }));
+    expect(screen.getByText('Alert-a')).toBeInTheDocument();
+    expect(screen.getByText('Alert-b')).toBeInTheDocument();
+
+    // Sort by Alert Name -> groups remain expanded
+    userEvent.click(screen.getByRole('button', { name: 'Alert Name' }));
+    expect(screen.getByText('Alert-a')).toBeInTheDocument();
+    expect(screen.getByText('Alert-b')).toBeInTheDocument();
+
+    // Search for Alpha -> matching group remains expanded
+    userEvent.type(screen.getByLabelText('Search alerts'), 'Alpha');
+    expect(screen.getByText('Alert-a')).toBeInTheDocument();
+    expect(screen.queryByText('Alert-b')).not.toBeInTheDocument();
+  });
+
+  it('supports accessible expand/collapse buttons on groups and alert rows and handles duplicate IDs', () => {
+    const alerts = [
+      makeAlert('', {
+        name: 'DupAlert',
+        labels: { alertname: 'DupAlert', region: 'eu' },
+        annotations: { summary: 'First copy' },
+      }),
+      makeAlert('', {
+        name: 'DupAlert',
+        labels: { alertname: 'DupAlert', region: 'eu' },
+        annotations: { summary: 'Second copy' },
+      }),
+    ];
+    renderPanel(alerts, { defaultGroupBy: ['region'], deduplication: { mode: 'none' } }, false);
+
+    // Single group auto-expands; collapse and re-expand via accessible chevron button
+    const collapseGroupBtn = screen.getByRole('button', { name: 'Collapse group region=eu' });
+    expect(collapseGroupBtn).toHaveAttribute('aria-expanded', 'true');
+    userEvent.click(collapseGroupBtn);
+    expect(screen.queryAllByText('DupAlert')).toHaveLength(0);
+
+    userEvent.click(screen.getByRole('button', { name: 'Expand group region=eu' }));
+    const expandRowButtons = screen.getAllByRole('button', { name: 'Expand DupAlert details' });
+    expect(expandRowButtons).toHaveLength(2);
+
+    // Expanding first duplicate row only opens first copy, not second
+    userEvent.click(expandRowButtons[0]!);
+    expect(screen.getByText('First copy')).toBeInTheDocument();
+    expect(screen.queryByText('Second copy')).not.toBeInTheDocument();
   });
 });

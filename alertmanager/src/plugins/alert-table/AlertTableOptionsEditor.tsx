@@ -11,7 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { Autocomplete, Checkbox, Chip, FormControlLabel, TextField } from '@mui/material';
+import { Autocomplete, Box, Checkbox, Chip, FormControlLabel, Stack, TextField } from '@mui/material';
 import { OptionsEditorGroup } from '@perses-dev/components';
 import type { OptionsEditorProps } from '@perses-dev/plugin-system';
 import { produce } from 'immer';
@@ -24,6 +24,7 @@ import { ALL_ALERT_ACTIONS } from './alert-table-model';
 const ACTION_LABELS: Record<AlertAction, string> = {
   silence: 'Silence alert',
   runbook: 'View runbook',
+  source: 'View source',
 };
 
 export function AlertTableOptionsEditor(props: OptionsEditorProps<AlertTableOptions>): ReactElement {
@@ -33,9 +34,10 @@ export function AlertTableOptionsEditor(props: OptionsEditorProps<AlertTableOpti
 
   const handleGroupByChange = useCallback(
     (_event: SyntheticEvent, newValue: string[]): void => {
+      const sanitized = [...new Set(newValue.map((entry) => entry.trim()).filter(Boolean))];
       onChange(
         produce(value, (draft) => {
-          draft.defaultGroupBy = newValue.length > 0 ? newValue : undefined;
+          draft.defaultGroupBy = sanitized;
         }),
       );
     },
@@ -61,11 +63,10 @@ export function AlertTableOptionsEditor(props: OptionsEditorProps<AlertTableOpti
           const current = draft.allowedActions ?? [...ALL_ALERT_ACTIONS];
           if (checked) {
             if (!current.includes(action)) current.push(action);
+            draft.allowedActions = current;
           } else {
-            const idx = current.indexOf(action);
-            if (idx >= 0) current.splice(idx, 1);
+            draft.allowedActions = current.filter((a) => a !== action);
           }
-          draft.allowedActions = current;
         }),
       );
     },
@@ -102,35 +103,41 @@ export function AlertTableOptionsEditor(props: OptionsEditorProps<AlertTableOpti
               {...params}
               size="small"
               placeholder="Type a label key or $variable and press Enter"
-              helperText="Label keys to group alerts by. Supports $variable interpolation."
+              helperText="Label keys to group alerts by. Leave empty to show alerts ungrouped. Supports $variable interpolation."
             />
           )}
         />
       </OptionsEditorGroup>
       <OptionsEditorGroup title="Actions">
-        {ALL_ALERT_ACTIONS.map((action) => (
-          <FormControlLabel
-            key={action}
-            control={
-              <Checkbox
-                checked={effectiveActions.includes(action)}
-                onChange={(e) => handleToggle(action, e.target.checked)}
-                size="small"
+        <Stack spacing={1}>
+          {ALL_ALERT_ACTIONS.map((action) => (
+            <Box key={action}>
+              <FormControlLabel
+                control={
+                  <Checkbox
+                    checked={effectiveActions.includes(action)}
+                    onChange={(e) => handleToggle(action, e.target.checked)}
+                    size="small"
+                  />
+                }
+                label={ACTION_LABELS[action]}
               />
-            }
-            label={ACTION_LABELS[action]}
-          />
-        ))}
-      </OptionsEditorGroup>
-      <OptionsEditorGroup title="Runbook">
-        <TextField
-          size="small"
-          fullWidth
-          value={value.runbookAnnotationKey ?? ''}
-          onChange={handleRunbookKeyChange}
-          placeholder="runbook_url"
-          helperText="Annotation key used to extract the runbook URL. Defaults to runbook_url."
-        />
+              {action === 'runbook' && effectiveActions.includes('runbook') && (
+                <Box sx={{ pl: 3.5, pt: 0.5, pb: 0.5 }}>
+                  <TextField
+                    size="small"
+                    fullWidth
+                    label="Runbook annotation key"
+                    value={value.runbookAnnotationKey ?? ''}
+                    onChange={handleRunbookKeyChange}
+                    placeholder="runbook_url"
+                    helperText="Annotation key used to extract the runbook URL. Defaults to runbook_url."
+                  />
+                </Box>
+              )}
+            </Box>
+          ))}
+        </Stack>
       </OptionsEditorGroup>
     </>
   );

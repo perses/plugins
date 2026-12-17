@@ -11,9 +11,18 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import type { VariableStateMap } from '@perses-dev/plugin-system';
 import type { Alert } from '@perses-dev/spec';
 
-import { deduplicateAlerts, extractLabelKeys, getGroupKey, getGroupSummary } from './alert-table-model';
+import {
+  deduplicateAlerts,
+  extractLabelKeys,
+  getGroupKey,
+  getGroupSummary,
+  isSafeUrl,
+  resolveAlertLink,
+  resolveAlertLinks,
+} from './alert-table-model';
 
 const makeAlert = (overrides: Partial<Alert> = {}): Alert => ({
   id: 'abc123',
@@ -196,5 +205,270 @@ describe('getGroupSummary', () => {
     expect(summary.firing).toBe(2);
     expect(summary.suppressed).toBe(1);
     expect(summary.labelCounts?.['severity']).toEqual({ critical: 2, warning: 1 });
+  });
+});
+
+describe('isSafeUrl', () => {
+  it.each([
+    'https://example.com/alerts',
+    'http://example.com/alerts',
+    '/relative/path',
+    'relative/path',
+    '//example.com/alerts',
+  ])('accepts safe URL %s', (url) => {
+    expect(isSafeUrl(url)).toBe(true);
+  });
+
+  it.each([
+    '',
+    '   ',
+    'javascript:alert(1)',
+    '  javascript:alert(1)',
+    'data:text/html,<script>alert(1)</script>',
+    'file:///etc/passwd',
+    'mailto:user@example.com',
+  ])('rejects unsafe or empty URL %s', (url) => {
+    expect(isSafeUrl(url)).toBe(false);
+  });
+});
+
+describe('resolveAlertLink', () => {
+  const fullAlert = makeAlert({
+    name: 'HighCPU',
+    sourceURL: 'https://prometheus.example.com/graph?g0.expr=up%3D%3D0',
+    labels: {
+      alertname: 'HighCPU',
+      namespace: 'production',
+      pod: 'api-0',
+      'app.kubernetes.io/name': 'orders',
+    },
+    annotations: {
+      summary: 'High CPU usage',
+      ticket_id: 'INC-42',
+      bad_url: 'javascript:alert(1)',
+    },
+  });
+
+  it('interpolates labels, annotations, alertname, sourceURL, and dashboard variables', () => {
+    const variableState: VariableStateMap = {
+      cluster: { value: 'eu-west-1', loading: false },
+    };
+
+    const resolved = resolveAlertLink(
+      {
+        name: 'Logs for ${labels.pod} ($cluster)',
+        url: 'https://logs.example.com/$cluster/${labels.namespace}/${labels.pod}?alert=${alertname}&ticket=${annotations.ticket_id}&app=${labels.app.kubernetes.io/name}',
+      },
+      fullAlert,
+      variableState,
+    );
+
+    expect(resolved).toEqual({
+      name: 'Logs for api-0 (eu-west-1)',
+      url: 'https://logs.example.com/eu-west-1/production/api-0?alert=HighCPU&ticket=INC-42&app=orders',
+      openNewTab: true,
+    });
+  });
+
+  it('interpolates ${sourceURL} directly and preserves openNewTab: false', () => {
+    const resolved = resolveAlertLink({ name: 'Prometheus', url: '${sourceURL}', openNewTab: false }, fullAlert, {});
+
+    expect(resolved).toEqual({
+      name: 'Prometheus',
+      url: 'https://prometheus.example.com/graph?g0.expr=up%3D%3D0',
+      openNewTab: false,
+    });
+  });
+
+  it('falls back to resolved URL when link name is empty', () => {
+    const resolved = resolveAlertLink({ name: '', url: 'https://example.com/${alertname}' }, fullAlert, {});
+    expect(resolved).toEqual({
+      name: 'https://example.com/HighCPU',
+      url: 'https://example.com/HighCPU',
+      openNewTab: true,
+    });
+  });
+
+  it('returns undefined when referenced ${sourceURL} is missing', () => {
+    const alertWithoutSource = makeAlert({ sourceURL: undefined });
+    expect(resolveAlertLink({ name: 'Source', url: '${sourceURL}' }, alertWithoutSource, {})).toBeUndefined();
+  });
+
+  it('returns undefined when referenced ${labels.<key>} is missing or empty', () => {
+    expect(
+      resolveAlertLink({ name: 'Pod', url: 'https://example.com/${labels.missing}' }, fullAlert, {}),
+    ).toBeUndefined();
+
+    const alertWithEmptyLabel = makeAlert({ labels: { alertname: 'HighCPU', pod: '' } });
+    expect(
+      resolveAlertLink({ name: 'Pod', url: 'https://example.com/${labels.pod}' }, alertWithEmptyLabel, {}),
+    ).toBeUndefined();
+  });
+
+  it('returns undefined when referenced ${annotations.<key>} is missing or empty', () => {
+    expect(
+      resolveAlertLink({ name: 'Ticket', url: 'https://tickets.example.com/${annotations.missing}' }, fullAlert, {}),
+    ).toBeUndefined();
+
+    const alertWithEmptyAnnotation = makeAlert({ annotations: { ticket_id: '' } });
+    expect(
+      resolveAlertLink(
+        { name: 'Ticket', url: 'https://tickets.example.com/${annotations.ticket_id}' },
+        alertWithEmptyAnnotation,
+        {},
+      ),
+    ).toBeUndefined();
+  });
+
+  it('rejects unsafe resolved URLs such as javascript:', () => {
+    expect(resolveAlertLink({ name: 'Bad', url: 'javascript:alert(${alertname})' }, fullAlert, {})).toBeUndefined();
+    expect(resolveAlertLink({ name: 'Bad Annotation', url: '${annotations.bad_url}' }, fullAlert, {})).toBeUndefined();
+  });
+
+  it('returns undefined when link URL is empty or whitespace', () => {
+    expect(resolveAlertLink({ name: 'Empty', url: '   ' }, fullAlert, {})).toBeUndefined();
+  });
+
+  it('URI-encodes query placeholders while preserving path slashes and full-URL placeholders', () => {
+    const alertWithSpaces = makeAlert({
+      name: 'High CPU & Memory',
+      labels: {
+        alertname: 'High CPU & Memory',
+        pod: 'api 0/1',
+        playbook_path: 'docs/support/playbook/high cpu',
+      },
+      annotations: { runbook_url: 'https://runbooks.example.com/a/b?x=1&y=2' },
+    });
+
+    expect(
+      resolveAlertLink(
+        { name: 'Logs', url: 'https://logs.example.com/?alert=${alertname}&pod=${labels.pod}' },
+        alertWithSpaces,
+        {},
+      ),
+    ).toEqual({
+      name: 'Logs',
+      url: 'https://logs.example.com/?alert=High%20CPU%20%26%20Memory&pod=api%200%2F1',
+      openNewTab: true,
+    });
+
+    expect(
+      resolveAlertLink(
+        { name: 'Playbook Path', url: 'https://ops.example.com/${labels.playbook_path}' },
+        alertWithSpaces,
+        {},
+      ),
+    ).toEqual({
+      name: 'Playbook Path',
+      url: 'https://ops.example.com/docs/support/playbook/high%20cpu',
+      openNewTab: true,
+    });
+
+    expect(resolveAlertLink({ name: 'Runbook', url: '${annotations.runbook_url}' }, alertWithSpaces, {})).toEqual({
+      name: 'Runbook',
+      url: 'https://runbooks.example.com/a/b?x=1&y=2',
+      openNewTab: true,
+    });
+  });
+
+  it('prevents query/fragment injection in path placeholders, encodes ${sourceURL} inside query strings, and avoids double variable interpolation', () => {
+    const variableState: VariableStateMap = {
+      cluster: { value: 'eu-west-1', loading: false },
+    };
+    const trickyAlert = makeAlert({
+      name: 'App#1?x=2',
+      sourceURL: 'https://prom.example.com/graph?g0.expr=up{cluster="$cluster"}&g0.tab=1',
+      labels: {
+        alertname: 'App#1?x=2',
+        path: '/evil.com/phish',
+        blank: '   ',
+        varLike: '$cluster',
+      },
+    });
+
+    // Path placeholder encodes ? and # while preserving /
+    expect(
+      resolveAlertLink(
+        { name: 'Logs', url: 'https://logs.example.com/alerts/${alertname}?env=$cluster' },
+        trickyAlert,
+        variableState,
+      ),
+    ).toEqual({
+      name: 'Logs',
+      url: 'https://logs.example.com/alerts/App%231%3Fx%3D2?env=eu-west-1',
+      openNewTab: true,
+    });
+
+    // ${sourceURL} inside a query string is URI-encoded and its internal $cluster is not double-interpolated
+    expect(
+      resolveAlertLink(
+        { name: 'Ticket', url: 'https://tickets.example.com/new?source=${sourceURL}' },
+        trickyAlert,
+        variableState,
+      ),
+    ).toEqual({
+      name: 'Ticket',
+      url: `https://tickets.example.com/new?source=${encodeURIComponent(trickyAlert.sourceURL!)}`,
+      openNewTab: true,
+    });
+
+    // Standalone ${sourceURL} is not double-interpolated with dashboard variables
+    expect(resolveAlertLink({ name: 'Prom', url: '${sourceURL}' }, trickyAlert, variableState)).toEqual({
+      name: 'Prom',
+      url: 'https://prom.example.com/graph?g0.expr=up{cluster="$cluster"}&g0.tab=1',
+      openNewTab: true,
+    });
+
+    // Relative path template cannot turn into protocol-relative //evil.com
+    expect(resolveAlertLink({ name: 'Rel', url: '/${labels.path}' }, trickyAlert, {})).toBeUndefined();
+
+    // Whitespace-only values, prototype keys, and empty keys are rejected
+    expect(
+      resolveAlertLink({ name: 'Blank', url: 'https://example.com/${labels.blank}' }, trickyAlert, {}),
+    ).toBeUndefined();
+    expect(
+      resolveAlertLink({ name: 'Proto', url: 'https://example.com/${labels.toString}' }, trickyAlert, {}),
+    ).toBeUndefined();
+    expect(
+      resolveAlertLink({ name: 'EmptyKey', url: 'https://example.com/${labels.}' }, trickyAlert, {}),
+    ).toBeUndefined();
+
+    // Label value containing $cluster is not expanded by dashboard variables in URL or name
+    expect(
+      resolveAlertLink(
+        { name: 'Label ${labels.varLike}', url: 'https://example.com/?v=${labels.varLike}' },
+        trickyAlert,
+        variableState,
+      ),
+    ).toEqual({
+      name: 'Label $cluster',
+      url: 'https://example.com/?v=%24cluster',
+      openNewTab: true,
+    });
+  });
+});
+
+describe('resolveAlertLinks', () => {
+  const alert = makeAlert({
+    name: 'HighCPU',
+    sourceURL: 'https://prometheus.example.com/graph?g0.expr=up%3D%3D0',
+    labels: { alertname: 'HighCPU', dashboard: 'overview' },
+    annotations: { runbook_url: 'https://runbooks.example.com/high-cpu' },
+  });
+
+  it('deduplicates links matching excluded built-in URLs and duplicate custom destinations', () => {
+    const resolved = resolveAlertLinks(
+      [
+        { name: 'Prometheus', url: '${sourceURL}' },
+        { name: 'Runbook Copy', url: '${annotations.runbook_url}' },
+        { name: 'Dashboard', url: 'https://dash.example.com/${labels.dashboard}' },
+        { name: 'Dashboard Duplicate', url: 'https://dash.example.com/overview' },
+      ],
+      alert,
+      {},
+      ['https://prometheus.example.com/graph?g0.expr=up%3D%3D0', 'https://runbooks.example.com/high-cpu'],
+    );
+
+    expect(resolved).toEqual([{ name: 'Dashboard', url: 'https://dash.example.com/overview', openNewTab: true }]);
   });
 });
