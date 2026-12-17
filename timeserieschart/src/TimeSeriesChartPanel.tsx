@@ -217,7 +217,6 @@ function TimeSeriesChartPanelComponent(props: TimeSeriesChartProps): ReactElemen
               seriesIndex,
               querySettings,
               queryHasMultipleResults: series.length > 1,
-              seriesLabels: timeSeries.labels,
             }),
             seriesLabels: timeSeries.labels,
             yAxisIndex: formatToYAxisIndex.get(querySettings?.format?.unit ?? '') ?? 0,
@@ -290,7 +289,6 @@ function TimeSeriesChartPanelComponent(props: TimeSeriesChartProps): ReactElemen
           seriesIndex,
           querySettings: querySettings,
           queryHasMultipleResults: series.length > 1,
-          seriesLabels: timeSeries.labels,
         });
 
         // When we initially load the chart, we want to show all series, but

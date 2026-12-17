@@ -85,14 +85,8 @@ colorMode: <enum = "fixed" | "fixed-single" | "series">
 colorValue: <string> # Optional
 # seriesColors assigns colors to individual series; used only when colorMode is "series".
 seriesColors: # Optional
-  - matcher:
-      # type "name" matches the series display name; type "label" matches a label key/value pair
-      type: <enum = "name" | "label">
-      # For type "name": the series name to match. When regex is true this is a partial RE2 regular expression
-      value: <string>
-      regex: <boolean> # Optional, default false; only meaningful for type "name"
-      name: <string>   # label key; only for type "label"
-    colorValue: <string> # hexadecimal color code
+  - regex: <string> # JavaScript regular expression matched against the series display name
+    color: <string> # hexadecimal color code
 # lineStyle overrides the panel-level line style for this query's series
 lineStyle: <enum = "solid" | "dashed" | "dotted"> # Optional
 # areaOpacity overrides the panel-level area opacity for this query's series (between 0 and 1)
@@ -103,6 +97,16 @@ format: <Format specification> # Optional
 # legend calculations and CSV export keep the original (positive) values.
 negativeY: <boolean> # Optional
 ```
+
+### Series color matching
+
+Per-series colors use the shared regex-only color override editor. The first matching
+pattern wins; empty and invalid patterns are skipped, and unmatched series use the
+selected palette. Use anchors such as `^p99$` to match an exact display name.
+
+The previous `{ matcher, colorValue }` entries (exact names, RE2 expressions, and label
+matchers) are no longer supported. Replace them with `{ regex, color }` entries.
+Patterns now use JavaScript regular expression syntax rather than RE2.
 
 ### Negative Y edge cases & compatibility
 

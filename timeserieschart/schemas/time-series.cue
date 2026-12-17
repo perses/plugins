@@ -81,16 +81,8 @@ spec: close({
 }]
 
 #seriesColor: {
-	matcher: {
-		type:   "name"
-		value:  string
-		regex?: bool
-	} | {
-		type:  "label"
-		name:  string
-		value: string
-	}
-	colorValue: =~"^#(?:[0-9a-fA-F]{3}){1,2}$" // hexadecimal color code
+	regex: string
+	color: =~"^#(?:[0-9a-fA-F]{3}){1,2}$" // hexadecimal color code
 }
 
 #lineStyle: "solid" | "dashed" | "dotted"

@@ -20,45 +20,45 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-func TestSeriesColorMatcherMarshaling(t *testing.T) {
+func TestSeriesColorMarshaling(t *testing.T) {
 	tests := []struct {
 		name        string
-		matcher     SeriesColorMatcher
+		override    SeriesColor
 		required    map[string]string
 		notExpected []string
 	}{
 		{
-			name:        "name matcher includes an empty value",
-			matcher:     SeriesColorMatcher{Type: NameMatcherType},
-			required:    map[string]string{"type": "name", "value": ""},
-			notExpected: []string{"name"},
+			name:        "regex override",
+			override:    SeriesColor{Regex: "^p99$", Color: "#abcdef"},
+			required:    map[string]string{"regex": "^p99$", "color": "#abcdef"},
+			notExpected: []string{"matcher", "colorValue"},
 		},
 		{
-			name:        "label matcher includes empty name and value",
-			matcher:     SeriesColorMatcher{Type: LabelMatcherType},
-			required:    map[string]string{"type": "label", "name": "", "value": ""},
-			notExpected: []string{"regex"},
+			name:        "empty regex is preserved",
+			override:    SeriesColor{Color: "#555"},
+			required:    map[string]string{"regex": "", "color": "#555"},
+			notExpected: []string{"matcher", "colorValue"},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			jsonBytes, err := json.Marshal(tt.matcher)
+			jsonBytes, err := json.Marshal(tt.override)
 			if err != nil {
-				t.Fatalf("Failed to marshal matcher as JSON: %v", err)
+				t.Fatalf("Failed to marshal color override as JSON: %v", err)
 			}
 			var jsonFields map[string]any
 			if err := json.Unmarshal(jsonBytes, &jsonFields); err != nil {
-				t.Fatalf("Failed to unmarshal matcher JSON: %v", err)
+				t.Fatalf("Failed to unmarshal color override JSON: %v", err)
 			}
 
-			yamlBytes, err := yaml.Marshal(tt.matcher)
+			yamlBytes, err := yaml.Marshal(tt.override)
 			if err != nil {
-				t.Fatalf("Failed to marshal matcher as YAML: %v", err)
+				t.Fatalf("Failed to marshal color override as YAML: %v", err)
 			}
 			var yamlFields map[string]any
 			if err := yaml.Unmarshal(yamlBytes, &yamlFields); err != nil {
-				t.Fatalf("Failed to unmarshal matcher YAML: %v", err)
+				t.Fatalf("Failed to unmarshal color override YAML: %v", err)
 			}
 
 			for key, want := range tt.required {

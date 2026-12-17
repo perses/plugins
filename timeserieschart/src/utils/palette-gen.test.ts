@@ -236,54 +236,54 @@ describe('getSeriesColor', () => {
       ...overrides,
     });
 
-    it('matches a series by exact name', () => {
-      const props = makeProps([{ matcher: { type: 'name', value: 'p99' }, colorValue: '#abcdef' }]);
+    it('matches an exact display name using anchors', () => {
+      const props = makeProps([{ regex: '^p99$', color: '#abcdef' }]);
       expect(getSeriesColor(props)).toEqual('#abcdef');
     });
 
     it('matches a series by name regex', () => {
-      const props = makeProps([{ matcher: { type: 'name', value: '^p9', regex: true }, colorValue: '#abcdef' }]);
+      const props = makeProps([{ regex: '^p9', color: '#abcdef' }]);
       expect(getSeriesColor(props)).toEqual('#abcdef');
     });
 
-    it('falls through on an exact name mismatch', () => {
-      const props = makeProps([{ matcher: { type: 'name', value: 'p50' }, colorValue: '#abcdef' }]);
+    it('falls through when no regex matches', () => {
+      const props = makeProps([{ regex: '^p50$', color: '#abcdef' }]);
       // No series color matched, so the Auto palette generates a color from the name.
       expect(getSeriesColor(props)).toEqual(getAutoPaletteColor('p99', fallbackColor));
     });
 
     it('falls through on an invalid regex without throwing', () => {
-      const props = makeProps([{ matcher: { type: 'name', value: '(', regex: true }, colorValue: '#abcdef' }]);
+      const props = makeProps([{ regex: '(', color: '#abcdef' }]);
       expect(() => getSeriesColor(props)).not.toThrow();
       expect(getSeriesColor(props)).toEqual(getAutoPaletteColor('p99', fallbackColor));
     });
 
-    it('matches a series by label value', () => {
-      const props = makeProps([{ matcher: { type: 'label', name: 'le', value: '0.99' }, colorValue: '#abcdef' }], {
-        seriesLabels: { le: '0.99' },
-      });
+    it('skips invalid and empty regex patterns before a matching override', () => {
+      const props = makeProps([
+        { regex: '(', color: '#111111' },
+        { regex: '', color: '#222222' },
+        { regex: 'p99', color: '#abcdef' },
+      ]);
       expect(getSeriesColor(props)).toEqual('#abcdef');
     });
 
-    it('falls through on a label mismatch', () => {
-      const props = makeProps([{ matcher: { type: 'label', name: 'le', value: '0.5' }, colorValue: '#abcdef' }], {
-        seriesLabels: { le: '0.99' },
-      });
+    it('falls through on an empty regex', () => {
+      const props = makeProps([{ regex: '', color: '#abcdef' }]);
       expect(getSeriesColor(props)).toEqual(getAutoPaletteColor('p99', fallbackColor));
     });
 
     it('applies the first matching series color when several match', () => {
       const props = makeProps([
-        { matcher: { type: 'name', value: 'p99' }, colorValue: '#111111' },
-        { matcher: { type: 'name', value: '^p9', regex: true }, colorValue: '#222222' },
+        { regex: 'p99', color: '#111111' },
+        { regex: '^p9', color: '#222222' },
       ]);
       expect(getSeriesColor(props)).toEqual('#111111');
     });
 
     it('preserves an empty color from the first matching series color', () => {
       const props = makeProps([
-        { matcher: { type: 'name', value: 'p99' }, colorValue: '' },
-        { matcher: { type: 'name', value: 'p99' }, colorValue: '#222222' },
+        { regex: 'p99', color: '' },
+        { regex: 'p99', color: '#222222' },
       ]);
       expect(getSeriesColor(props)).toEqual('');
     });
@@ -293,10 +293,10 @@ describe('getSeriesColor', () => {
     });
 
     it('falls through to the palette when colorMode is not series', () => {
-      const props = makeProps([{ matcher: { type: 'name', value: 'p99' }, colorValue: '#abcdef' }], {
+      const props = makeProps([{ regex: 'p99', color: '#abcdef' }], {
         querySettings: {
           queryIndex: 0,
-          seriesColors: [{ matcher: { type: 'name', value: 'p99' }, colorValue: '#abcdef' }],
+          seriesColors: [{ regex: 'p99', color: '#abcdef' }],
         },
       });
       expect(getSeriesColor(props)).toEqual(getAutoPaletteColor('p99', fallbackColor));

@@ -26,8 +26,8 @@ import {
   Typography,
   useTheme,
 } from '@mui/material';
-import type { FormatOptions } from '@perses-dev/components';
-import { FormatControls, OptionsColorPicker } from '@perses-dev/components';
+import type { ColorOverride, FormatOptions } from '@perses-dev/components';
+import { ColorOverridesEditor, FormatControls, OptionsColorPicker } from '@perses-dev/components';
 import { generateQueryNames, useDataQueriesContext } from '@perses-dev/plugin-system';
 import { produce } from 'immer';
 import CloseIcon from 'mdi-material-ui/Close';
@@ -37,16 +37,15 @@ import type { ReactElement } from 'react';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 
 import { ColorModeSelect } from './components/ColorModeSelect';
-import { DEFAULT_COLOR_VALUE, SeriesColorsInput } from './components/SeriesColorsInput';
 import type {
   QuerySettingsOptions,
-  SeriesColor,
   TimeSeriesChartOptions,
   TimeSeriesChartOptionsEditorProps,
 } from './time-series-chart-model';
 import { DEFAULT_AREA_OPACITY, LINE_STYLE_CONFIG, OPACITY_CONFIG } from './time-series-chart-model';
 
 const NO_INDEX_AVAILABLE = -1; // invalid array index value used to represent the fact that no query index is available
+const DEFAULT_COLOR_VALUE = '#555';
 
 export function QuerySettingsEditor(props: TimeSeriesChartOptionsEditorProps): ReactElement {
   const { onChange, value } = props;
@@ -98,9 +97,7 @@ export function QuerySettingsEditor(props: TimeSeriesChartOptionsEditorProps): R
                   querySettings.colorMode = newColorMode;
                   querySettings.colorValue = undefined;
                   if (!querySettings.seriesColors || querySettings.seriesColors.length === 0) {
-                    querySettings.seriesColors = [
-                      { matcher: { type: 'name', value: '' }, colorValue: DEFAULT_COLOR_VALUE },
-                    ];
+                    querySettings.seriesColors = [{ regex: '', color: DEFAULT_COLOR_VALUE }];
                   }
                   break;
                 default:
@@ -200,7 +197,7 @@ export function QuerySettingsEditor(props: TimeSeriesChartOptionsEditorProps): R
     });
   };
 
-  const handleSeriesColorsChange = (i: number, seriesColors: SeriesColor[]): void => {
+  const handleSeriesColorsChange = (i: number, seriesColors: ColorOverride[]): void => {
     updateQuerySettings(i, (qs) => {
       qs.seriesColors = seriesColors;
     });
@@ -376,7 +373,7 @@ interface QuerySettingsInputProps {
   // Optional control handlers
   onAddColor: () => void;
   onRemoveColor: () => void;
-  onSeriesColorsChange: (seriesColors: SeriesColor[]) => void;
+  onSeriesColorsChange: (seriesColors: ColorOverride[]) => void;
   onAddLineStyle: () => void;
   onRemoveLineStyle: () => void;
   onAddAreaOpacity: () => void;
@@ -503,7 +500,7 @@ function QuerySettingsInput({
             {colorMode === 'series' ? (
               <Stack spacing={1}>
                 <ColorModeSelect value={colorMode} onChange={onColorModeChange} />
-                <SeriesColorsInput value={seriesColors ?? []} onChange={onSeriesColorsChange} />
+                <ColorOverridesEditor value={seriesColors} onChange={onSeriesColorsChange} />
               </Stack>
             ) : (
               <>

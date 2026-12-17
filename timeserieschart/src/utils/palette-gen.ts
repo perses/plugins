@@ -11,12 +11,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import type { Labels } from '@perses-dev/spec';
+import { getOverrideColor } from '@perses-dev/components';
 
 import type { QuerySettingsOptions, TimeSeriesChartVisualOptions } from '../time-series-chart-model';
 import { CATEGORICAL_PALETTE_SCHEMES } from '../time-series-chart-model';
 import { getConsistentColor } from './palette';
-import { matchesSeriesColor } from './series-color-matcher';
 
 export interface SeriesColorProps {
   defaultCategoricalPalette: string[];
@@ -26,14 +25,12 @@ export interface SeriesColorProps {
   seriesIndex: number;
   querySettings?: QuerySettingsOptions;
   queryHasMultipleResults?: boolean;
-  seriesLabels?: Labels;
 }
 
 function getQueryColorOverride({
   querySettings,
   queryHasMultipleResults,
   seriesName,
-  seriesLabels,
 }: SeriesColorProps): string | undefined {
   switch (querySettings?.colorMode) {
     case 'fixed':
@@ -41,9 +38,7 @@ function getQueryColorOverride({
     case 'fixed-single':
       return queryHasMultipleResults ? undefined : querySettings.colorValue || undefined;
     case 'series':
-      return querySettings.seriesColors?.find((seriesColor) =>
-        matchesSeriesColor(seriesColor, seriesName, seriesLabels),
-      )?.colorValue;
+      return getOverrideColor(seriesName, querySettings.seriesColors);
     default:
       return undefined;
   }

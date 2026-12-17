@@ -341,46 +341,57 @@ describe('TimeSeriesChartPanel', () => {
       expect(getExemplarSeries()[0]).toBe(initialSeries[0]);
     });
 
-    it('keeps exemplar matching query-local and preserves negative Y, color, and axis overrides', () => {
-      const firstSeries = MOCK_TIME_SERIES_DATA_MULTIVALUE.series[0];
-      const group = MOCK_TIME_SERIES_EXEMPLARS[0];
-      if (!firstSeries || !group) throw new Error('Missing exemplar fixture');
-      const data = {
-        ...MOCK_TIME_SERIES_DATA_MULTIVALUE,
-        series: [{ ...firstSeries, name: 'first query' }],
-        exemplars: [group],
-      };
-      renderPanel(
-        data,
-        {
-          ...TEST_TIME_SERIES_PANEL.spec,
-          querySettings: [
-            { queryIndex: 1, negativeY: true, colorMode: 'fixed', colorValue: '#ff0000', format: { unit: 'bytes' } },
-          ],
-        },
-        [
+    it.each(['fixed', 'series'] as const)(
+      'keeps exemplar matching query-local with %s color overrides',
+      (colorMode) => {
+        const firstSeries = MOCK_TIME_SERIES_DATA_MULTIVALUE.series[0];
+        const group = MOCK_TIME_SERIES_EXEMPLARS[0];
+        if (!firstSeries || !group) throw new Error('Missing exemplar fixture');
+        const data = {
+          ...MOCK_TIME_SERIES_DATA_MULTIVALUE,
+          series: [{ ...firstSeries, name: 'first query' }],
+          exemplars: [group],
+        };
+        renderPanel(
+          data,
           {
-            ...data,
-            series: [{ ...firstSeries, name: 'second query' }],
-            exemplars: [
-              { ...group, seriesLabels: Object.fromEntries(Object.entries(group.seriesLabels).toReversed()) },
+            ...TEST_TIME_SERIES_PANEL.spec,
+            querySettings: [
+              {
+                queryIndex: 1,
+                negativeY: true,
+                colorMode,
+                ...(colorMode === 'series'
+                  ? { seriesColors: [{ regex: '^second query$', color: '#ff0000' }] }
+                  : { colorValue: '#ff0000' }),
+                format: { unit: 'bytes' },
+              },
             ],
           },
-          { ...data, series: [] },
-        ],
-      );
-      const initialSeries = getExemplarSeries();
-      expect(initialSeries).toHaveLength(2);
-      expect(initialSeries[1]).toMatchObject({ color: '#ff0000', yAxisIndex: 1 });
-      expect(initialSeries[1]?.data?.[0]).toMatchObject({
-        value: [group.exemplars[0]?.timestamp, -(group.exemplars[0]?.value ?? 0)],
-        exemplar: group.exemplars[0],
-      });
-      userEvent.click(getLegendByName('first query'));
-      expect(getExemplarSeries()).toEqual([initialSeries[0]]);
-      userEvent.click(getLegendByName('second query'));
-      expect(getExemplarSeries()[0]).toBe(initialSeries[1]);
-    });
+          [
+            {
+              ...data,
+              series: [{ ...firstSeries, name: 'second query' }],
+              exemplars: [
+                { ...group, seriesLabels: Object.fromEntries(Object.entries(group.seriesLabels).toReversed()) },
+              ],
+            },
+            { ...data, series: [] },
+          ],
+        );
+        const initialSeries = getExemplarSeries();
+        expect(initialSeries).toHaveLength(2);
+        expect(initialSeries[1]).toMatchObject({ color: '#ff0000', yAxisIndex: 1 });
+        expect(initialSeries[1]?.data?.[0]).toMatchObject({
+          value: [group.exemplars[0]?.timestamp, -(group.exemplars[0]?.value ?? 0)],
+          exemplar: group.exemplars[0],
+        });
+        userEvent.click(getLegendByName('first query'));
+        expect(getExemplarSeries()).toEqual([initialSeries[0]]);
+        userEvent.click(getLegendByName('second query'));
+        expect(getExemplarSeries()[0]).toBe(initialSeries[1]);
+      },
+    );
   });
 
   it('reuses sample arrays and legend statistics when selecting series', () => {

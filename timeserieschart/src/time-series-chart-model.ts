@@ -11,7 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import type { FormatOptions, ThresholdOptions } from '@perses-dev/components';
+import type { ColorOverride, FormatOptions, ThresholdOptions } from '@perses-dev/components';
 import type { LegendSpecOptions, OptionsEditorProps } from '@perses-dev/plugin-system';
 import type { Definition } from '@perses-dev/spec';
 import { schemeCategory10, schemeDark2, schemeSet1, schemeSet2, schemeSet3, schemeTableau10 } from 'd3-scale-chromatic';
@@ -40,27 +40,11 @@ export interface TimeSeriesChartOptions {
   querySettings?: QuerySettingsOptions[];
 }
 
-/**
- * Matches a single series within a query, either by its display name
- * (exact or RE2 regular expression) or by one of its labels.
- */
-export type SeriesColorMatcher =
-  | { type: 'name'; value: string; regex?: boolean }
-  | { type: 'label'; name: string; value: string };
-
-/**
- * Assigns a fixed color to the series within a query that match `matcher`.
- */
-export interface SeriesColor {
-  matcher: SeriesColorMatcher;
-  colorValue: string;
-}
-
 export interface QuerySettingsOptions {
   queryIndex: number;
   colorMode?: 'fixed' | 'fixed-single' | 'series';
   colorValue?: string;
-  seriesColors?: SeriesColor[];
+  seriesColors?: ColorOverride[];
   lineStyle?: LineStyleType;
   areaOpacity?: number;
   format?: FormatOptions;

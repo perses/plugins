@@ -14,8 +14,6 @@
 package timeseries
 
 import (
-	"encoding/json"
-
 	"github.com/perses/perses/go-sdk/common"
 	"github.com/perses/perses/go-sdk/panel"
 )
@@ -136,75 +134,9 @@ const (
 	SeriesMode      ColorMode = "series"
 )
 
-type SeriesColorMatcherType string
-
-const (
-	NameMatcherType  SeriesColorMatcherType = "name"
-	LabelMatcherType SeriesColorMatcherType = "label"
-)
-
-type SeriesColorMatcher struct {
-	Type  SeriesColorMatcherType `json:"type" yaml:"type"`
-	Name  string                 `json:"name,omitempty" yaml:"name,omitempty"`
-	Value string                 `json:"value,omitempty" yaml:"value,omitempty"`
-	Regex bool                   `json:"regex,omitempty" yaml:"regex,omitempty"`
-}
-
-type nameSeriesColorMatcher struct {
-	Type  SeriesColorMatcherType `json:"type" yaml:"type"`
-	Value string                 `json:"value" yaml:"value"`
-	Regex bool                   `json:"regex,omitempty" yaml:"regex,omitempty"`
-}
-
-type labelSeriesColorMatcher struct {
-	Type  SeriesColorMatcherType `json:"type" yaml:"type"`
-	Name  string                 `json:"name" yaml:"name"`
-	Value string                 `json:"value" yaml:"value"`
-}
-
-func (matcher SeriesColorMatcher) MarshalJSON() ([]byte, error) {
-	switch matcher.Type {
-	case NameMatcherType:
-		return json.Marshal(nameSeriesColorMatcher{
-			Type:  matcher.Type,
-			Value: matcher.Value,
-			Regex: matcher.Regex,
-		})
-	case LabelMatcherType:
-		return json.Marshal(labelSeriesColorMatcher{
-			Type:  matcher.Type,
-			Name:  matcher.Name,
-			Value: matcher.Value,
-		})
-	default:
-		type seriesColorMatcherAlias SeriesColorMatcher
-		return json.Marshal(seriesColorMatcherAlias(matcher))
-	}
-}
-
-func (matcher SeriesColorMatcher) MarshalYAML() (any, error) {
-	switch matcher.Type {
-	case NameMatcherType:
-		return nameSeriesColorMatcher{
-			Type:  matcher.Type,
-			Value: matcher.Value,
-			Regex: matcher.Regex,
-		}, nil
-	case LabelMatcherType:
-		return labelSeriesColorMatcher{
-			Type:  matcher.Type,
-			Name:  matcher.Name,
-			Value: matcher.Value,
-		}, nil
-	default:
-		type seriesColorMatcherAlias SeriesColorMatcher
-		return seriesColorMatcherAlias(matcher), nil
-	}
-}
-
 type SeriesColor struct {
-	Matcher    SeriesColorMatcher `json:"matcher" yaml:"matcher"`
-	ColorValue string             `json:"colorValue" yaml:"colorValue"`
+	Regex string `json:"regex" yaml:"regex"`
+	Color string `json:"color" yaml:"color"`
 }
 
 type QuerySettingsItem struct {

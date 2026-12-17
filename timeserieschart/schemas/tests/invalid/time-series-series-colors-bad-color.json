@@ -6,11 +6,8 @@
         "queryIndex": 0,
         "seriesColors": [
           {
-            "matcher": {
-              "type": "name",
-              "value": "p99"
-            },
-            "colorValue": "red"
+            "regex": "p99",
+            "color": "red"
           }
         ]
       }

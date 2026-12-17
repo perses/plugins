@@ -13,7 +13,7 @@
 
 import { ChartsProvider, testChartsTheme } from '@perses-dev/components';
 import type * as PluginSystemModule from '@perses-dev/plugin-system';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { QuerySettingsEditor } from './QuerySettingsEditor';
@@ -42,7 +42,7 @@ const withQuerySettings = (querySettings: TimeSeriesChartOptions['querySettings'
 });
 
 describe('QuerySettingsEditor series colors', () => {
-  it('seeds a default name row when the Color mode is set to series', async () => {
+  it('seeds a default regex override when the Color mode is set to series', async () => {
     const onChange = vi.fn();
     renderEditor(withQuerySettings([{ queryIndex: 0, colorMode: 'fixed', colorValue: '#abcdef' }]), onChange);
 
@@ -56,104 +56,78 @@ describe('QuerySettingsEditor series colors', () => {
             queryIndex: 0,
             colorMode: 'series',
             colorValue: undefined,
-            seriesColors: [{ matcher: { type: 'name', value: '' }, colorValue: expect.any(String) }],
+            seriesColors: [{ regex: '', color: '#555' }],
           }),
         ],
       }),
     );
   });
 
-  it('renders a name matcher with a regex toggle', () => {
+  it('renders the shared regex-only editor', () => {
     renderEditor(
       withQuerySettings([
         {
           queryIndex: 0,
           colorMode: 'series',
-          seriesColors: [{ matcher: { type: 'name', value: 'p99' }, colorValue: '#abcdef' }],
+          seriesColors: [{ regex: '^p99$', color: '#abcdef' }],
         },
       ]),
     );
 
-    expect(screen.getByRole('combobox', { name: /Match by/ })).toHaveTextContent('Name');
-    expect(screen.getByLabelText('match name as regular expression')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Regex' })).toHaveValue('^p99$');
+    expect(screen.queryByRole('combobox', { name: /Match by/ })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('match name as regular expression')).not.toBeInTheDocument();
   });
 
-  it.each(['(', '(a)\\1', 'a(?=b)'])('shows an error for invalid or unsupported RE2 syntax: %s', (pattern) => {
-    renderEditor(
-      withQuerySettings([
-        {
-          queryIndex: 0,
-          colorMode: 'series',
-          seriesColors: [{ matcher: { type: 'name', value: pattern, regex: true }, colorValue: '#abcdef' }],
-        },
-      ]),
-    );
-
-    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getByText('Invalid or unsupported RE2 expression')).toBeInTheDocument();
-  });
-
-  it('does not validate exact names as regex expressions', () => {
-    renderEditor(
-      withQuerySettings([
-        {
-          queryIndex: 0,
-          colorMode: 'series',
-          seriesColors: [{ matcher: { type: 'name', value: '(', regex: false }, colorValue: '#abcdef' }],
-        },
-      ]),
-    );
-
-    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveAttribute('aria-invalid', 'false');
-    expect(screen.queryByText('Invalid or unsupported RE2 expression')).not.toBeInTheDocument();
-  });
-
-  it('switches a row to a label matcher', async () => {
+  it('edits a regex while preserving the color and other query settings', () => {
     const onChange = vi.fn();
     renderEditor(
       withQuerySettings([
         {
           queryIndex: 0,
           colorMode: 'series',
-          seriesColors: [{ matcher: { type: 'name', value: 'p99' }, colorValue: '#abcdef' }],
+          lineStyle: 'dashed',
+          seriesColors: [{ regex: 'p99', color: '#abcdef' }],
         },
       ]),
       onChange,
     );
 
-    await userEvent.click(screen.getByRole('combobox', { name: /Match by/ }));
-    await userEvent.click(screen.getByRole('option', { name: 'Label' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Regex' }), { target: { value: '^p9\\d$' } });
 
     expect(onChange).toHaveBeenCalledWith(
       expect.objectContaining({
         querySettings: [
           expect.objectContaining({
-            seriesColors: [{ matcher: { type: 'label', name: '', value: '' }, colorValue: '#abcdef' }],
+            queryIndex: 0,
+            lineStyle: 'dashed',
+            seriesColors: [{ regex: '^p9\\d$', color: '#abcdef' }],
           }),
         ],
       }),
     );
   });
 
-  it('edits a label matcher name and value', () => {
+  it('edits a color using the shared picker', async () => {
     const onChange = vi.fn();
     renderEditor(
       withQuerySettings([
         {
           queryIndex: 0,
           colorMode: 'series',
-          seriesColors: [{ matcher: { type: 'label', name: '', value: '' }, colorValue: '#abcdef' }],
+          seriesColors: [{ regex: 'p99', color: '#abcdef' }],
         },
       ]),
       onChange,
     );
 
-    fireEvent.change(screen.getByRole('textbox', { name: 'Label' }), { target: { value: 'le' } });
-    expect(onChange).toHaveBeenLastCalledWith(
+    await userEvent.click(screen.getByRole('button', { name: 'change p99 color' }));
+    await userEvent.click(screen.getByRole('button', { name: 'change color to #d32f2f' }));
+    expect(onChange).toHaveBeenCalledWith(
       expect.objectContaining({
         querySettings: [
           expect.objectContaining({
-            seriesColors: [{ matcher: { type: 'label', name: 'le', value: '' }, colorValue: '#abcdef' }],
+            seriesColors: [{ regex: 'p99', color: '#d32f2f' }],
           }),
         ],
       }),
@@ -168,44 +142,54 @@ describe('QuerySettingsEditor series colors', () => {
           queryIndex: 0,
           colorMode: 'series',
           seriesColors: [
-            { matcher: { type: 'name', value: 'p50' }, colorValue: '#111111' },
-            { matcher: { type: 'name', value: 'p99' }, colorValue: '#222222' },
+            { regex: 'p50', color: '#111111' },
+            { regex: 'p99', color: '#222222' },
           ],
         },
       ]),
       onChange,
     );
 
-    await userEvent.click(screen.getByLabelText('delete series color 1'));
+    await userEvent.click(screen.getByRole('button', { name: 'delete color override n°1' }));
 
     expect(onChange).toHaveBeenCalledWith(
       expect.objectContaining({
         querySettings: [
           expect.objectContaining({
-            seriesColors: [{ matcher: { type: 'name', value: 'p99' }, colorValue: '#222222' }],
+            seriesColors: [{ regex: 'p99', color: '#222222' }],
           }),
         ],
       }),
     );
   });
 
-  it('adds a second series color row with the Add Series Color button', async () => {
+  it('appends a regex override using the shared add button', async () => {
     const onChange = vi.fn();
     renderEditor(
       withQuerySettings([
         {
           queryIndex: 0,
           colorMode: 'series',
-          seriesColors: [{ matcher: { type: 'name', value: 'p99' }, colorValue: '#abcdef' }],
+          seriesColors: [{ regex: 'p99', color: '#abcdef' }],
         },
       ]),
       onChange,
     );
 
-    await userEvent.click(screen.getByRole('button', { name: /Add Series Color/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Add Color Override' }));
 
-    const call = onChange.mock.calls.at(-1)?.[0] as TimeSeriesChartOptions;
-    expect(call.querySettings?.[0]?.seriesColors).toHaveLength(2);
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        querySettings: [
+          expect.objectContaining({
+            seriesColors: [
+              { regex: 'p99', color: '#abcdef' },
+              { regex: '', color: '#555' },
+            ],
+          }),
+        ],
+      }),
+    );
   });
 
   it('clears series colors when the Color section is removed', async () => {
@@ -215,14 +199,13 @@ describe('QuerySettingsEditor series colors', () => {
         {
           queryIndex: 0,
           colorMode: 'series',
-          seriesColors: [{ matcher: { type: 'name', value: 'p99' }, colorValue: '#abcdef' }],
+          seriesColors: [{ regex: 'p99', color: '#abcdef' }],
         },
       ]),
       onChange,
     );
 
-    const section = screen.getByText('Color').closest('div') as HTMLElement;
-    await userEvent.click(within(section).getByLabelText('Remove Color'));
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Color' }));
 
     expect(onChange).toHaveBeenCalledWith(
       expect.objectContaining({
