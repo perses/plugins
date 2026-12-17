@@ -671,8 +671,9 @@ export function AlertTablePanel({ spec, queryResults, contentDimensions }: Alert
   );
   const showActionsColumn = effectiveActions.length > 0 || configuredLinks.length > 0;
   const actionSlotCount = effectiveActions.length + (configuredLinks.length > 0 ? 1 : 0);
-  const actionsColumnWidth = Math.max(76, actionSlotCount * 34 + 32);
-  const statusColumnWidth = 160;
+  const actionsColumnWidth = Math.max(72, actionSlotCount * 32 + 28);
+  const statusColumnWidth = 136;
+  const alertNameColumnWidth = 190;
   const runbookAnnotationKey = spec.runbookAnnotationKey || 'runbook_url';
   const showLabels = spec.showLabels ?? true;
   const hiddenLabelSet = useMemo(() => new Set(spec.hiddenLabels ?? []), [spec.hiddenLabels]);
@@ -894,10 +895,10 @@ export function AlertTablePanel({ spec, queryResults, contentDimensions }: Alert
             tableLayout: 'fixed',
             minWidth:
               statusColumnWidth +
-              240 +
-              columnDefs.length * 130 +
+              alertNameColumnWidth +
+              columnDefs.length * 100 +
               (hasDuplicates ? 100 : 0) +
-              (showLabels ? 240 : 0) +
+              (showLabels ? 180 : 0) +
               (showActionsColumn ? actionsColumnWidth : 0),
           }}
         >
@@ -916,7 +917,7 @@ export function AlertTablePanel({ spec, queryResults, contentDimensions }: Alert
                 </TableSortLabel>
               </TableCell>
               <TableCell
-                sx={hasFlexibleColumn ? { width: 240 } : undefined}
+                sx={hasFlexibleColumn ? { width: alertNameColumnWidth } : undefined}
                 sortDirection={sortState?.columnName === SORT_COL_ALERTNAME ? sortState.direction : false}
               >
                 <TableSortLabel
@@ -946,7 +947,7 @@ export function AlertTablePanel({ spec, queryResults, contentDimensions }: Alert
                 </TableCell>
               ))}
               {hasDuplicates && <TableCell sx={{ width: 100 }}>Duplicates</TableCell>}
-              {showLabels && <TableCell sx={columnDefs.length > 0 ? { width: '22%' } : undefined}>Labels</TableCell>}
+              {showLabels && <TableCell sx={columnDefs.length > 0 ? { width: '20%' } : undefined}>Labels</TableCell>}
               {showActionsColumn && <TableCell sx={{ width: actionsColumnWidth }}>Actions</TableCell>}
             </TableRow>
           </TableHead>
