@@ -250,6 +250,10 @@ This transformation pivots multi-series rows into a **time × label** matrix (Gr
 - Missing series at a given time stay sparse (no cell)
 - On duplicate `(row, label)`, the last value wins
 
+When this transformation is enabled, the table uses a range query and builds one row per sample before it applies any transformation. The place of Pivot by label in the list does not change that. Disabling it leaves the previous behavior in place: one row per series, from the latest sample.
+
+The other transformations then see this expanded input, so their result can differ from the same transformations on an instant query.
+
 Useful for checkerboard / heat-map style tables (metric values per label over time) combined with Table `cellSettings` range colors.
 
 Before (one row per series sample):
