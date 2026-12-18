@@ -69,6 +69,7 @@ export function StatusHistoryPanel(props: StatusHistoryChartPanelProps): ReactEl
                 yAxisCategories={yAxisCategories}
                 data={statusHistoryData ?? []}
                 timeScale={timeScale}
+                width={width}
                 height={height}
                 colors={colors}
               />
