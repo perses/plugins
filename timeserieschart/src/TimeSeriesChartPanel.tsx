@@ -65,6 +65,7 @@ import {
   convertPanelYAxis,
   getThresholdSeries,
   convertPercentThreshold,
+  getYAxisBounds,
 } from './utils/data-transform';
 import { getSeriesColor } from './utils/palette-gen';
 
@@ -140,6 +141,9 @@ function TimeSeriesChartPanelComponent(props: TimeSeriesChartProps): ReactElemen
   const echartsYAxis = useMemo(() => {
     return convertPanelYAxis(yAxis);
   }, [yAxis]);
+
+  // The min and max applied to the chart, so the percent thresholds are placed within the displayed range.
+  const { min: yAxisMin, max: yAxisMax } = getYAxisBounds(yAxis);
 
   // The left axis is the panel unit, unless every query overrides it.
   // Extra units keep the querySettings order and are drawn on the right.
@@ -370,9 +374,9 @@ function TimeSeriesChartPanelComponent(props: TimeSeriesChartProps): ReactElemen
         const stepOption: StepOptions = {
           color: thresholdLineColor,
           value:
-            // yAxis is passed here since it corresponds to dashboard JSON instead of the already converted ECharts yAxis
+            // The bounds are taken from the dashboard JSON instead of the already converted ECharts yAxis
             thresholds.mode === 'percent'
-              ? convertPercentThreshold(step.value, timeChartData, yAxis?.max, yAxis?.min)
+              ? convertPercentThreshold(step.value, timeChartData, yAxisMax, yAxisMin)
               : step.value,
         };
         const thresholdName = step.name ?? `Threshold ${index + 1}`;
@@ -410,8 +414,8 @@ function TimeSeriesChartPanelComponent(props: TimeSeriesChartProps): ReactElemen
     selectedLegendItems,
     legend,
     visual,
-    yAxis?.max,
-    yAxis?.min,
+    yAxisMax,
+    yAxisMin,
     categoricalPalette,
     chartsTheme.thresholds,
     muiTheme.palette.primary.main,
