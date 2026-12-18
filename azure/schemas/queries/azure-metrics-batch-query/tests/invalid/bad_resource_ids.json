@@ -1,0 +1,13 @@
+{
+  "kind": "AzureMetricsBatchQuery",
+  "spec": {
+    "datasource": {
+      "kind": "AzureRegionalMetricsDatasource",
+      "name": "my-datasource"
+    },
+    "subscriptionId": "00000000-0000-0000-0000-000000000000",
+    "resourceIds": [],
+    "metricNamespace": "Microsoft.Compute/virtualMachines",
+    "metricNames": ["Percentage CPU"]
+  }
+}
