@@ -21,7 +21,7 @@ import React from 'react';
 import type { VectorSelector, StartOrEnd, MatrixSelector } from './ast';
 import type ASTNode from './ast';
 import { matchType, vectorMatchCardinality, nodeType } from './ast';
-import { maybeParenthesizeBinopChild, escapeString } from './utils';
+import { maybeParenthesizeBinopChild, escapeString, maybeQuoteLabelName, metricContainsExtendedCharset } from './utils';
 
 // Styled components that reproduce the theming of CodeMirror:
 
@@ -70,7 +70,7 @@ export const labelNameList = (labels: string[]): React.ReactNode[] => {
     return (
       <span key={i}>
         {i !== 0 && ', '}
-        <PromQLLabelName>{l}</PromQLLabelName>
+        <PromQLLabelName>{maybeQuoteLabelName(l)}</PromQLLabelName>
       </span>
     );
   });
@@ -124,20 +124,33 @@ const formatAtAndOffset = (timestamp: number | null, startOrEnd: StartOrEnd, off
 };
 
 const formatSelector = (node: VectorSelector | MatrixSelector): ReactElement => {
-  const matchLabels = node.matchers
-    .filter((m) => !(m.name === '__name__' && m.type === matchType.equal && m.value === node.name))
-    .map((m, i) => (
-      <span key={i}>
-        {i !== 0 && ','}
-        <PromQLLabelName>{m.name}</PromQLLabelName>
-        {m.type}
-        <PromQLString>&quot;{escapeString(m.value)}&quot;</PromQLString>
-      </span>
-    ));
+  // A metric name outside the classic charset can only be written as a quoted
+  // string, which goes first inside the braces: {"my.metric", job="x"}.
+  const metricExtendedCharset = metricContainsExtendedCharset(node.name);
+  const matchLabels: ReactNode[] = [];
+  if (metricExtendedCharset) {
+    matchLabels.push(
+      <span key="__name__">
+        <PromQLString>&quot;{escapeString(node.name)}&quot;</PromQLString>
+      </span>,
+    );
+  }
+  matchLabels.push(
+    ...node.matchers
+      .filter((m) => !(m.name === '__name__' && m.type === matchType.equal && m.value === node.name))
+      .map((m, i) => (
+        <span key={i}>
+          {(i !== 0 || metricExtendedCharset) && ','}
+          <PromQLLabelName>{maybeQuoteLabelName(m.name)}</PromQLLabelName>
+          {m.type}
+          <PromQLString>&quot;{escapeString(m.value)}&quot;</PromQLString>
+        </span>
+      )),
+  );
 
   return (
     <>
-      <PromQLMetricName>{node.name}</PromQLMetricName>
+      {!metricExtendedCharset && <PromQLMetricName>{node.name}</PromQLMetricName>}
       {matchLabels.length > 0 && (
         <>
           {'{'}

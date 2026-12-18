@@ -18,7 +18,17 @@ import { convertTimeToDuration, formatDuration } from '@perses-dev/spec';
 import type { VectorSelector, StartOrEnd, MatrixSelector } from './ast';
 import type ASTNode from './ast';
 import { matchType, vectorMatchCardinality, nodeType } from './ast';
-import { aggregatorsWithParam, maybeParenthesizeBinopChild, escapeString } from './utils';
+import {
+  aggregatorsWithParam,
+  maybeParenthesizeBinopChild,
+  escapeString,
+  maybeQuoteLabelName,
+  metricContainsExtendedCharset,
+} from './utils';
+
+const labelNameList = (labels: string[], separator = ', '): string => {
+  return labels.map((ln) => maybeQuoteLabelName(ln)).join(separator);
+};
 
 const serializeAtAndOffset = (timestamp: number | null, startOrEnd: StartOrEnd, offset: number): string => {
   let at = '';
@@ -41,12 +51,19 @@ const serializeAtAndOffset = (timestamp: number | null, startOrEnd: StartOrEnd, 
 const serializeSelector = (node: VectorSelector | MatrixSelector): string => {
   const matchers = node.matchers
     .filter((m) => !(m.name === '__name__' && m.type === matchType.equal && m.value === node.name))
-    .map((m) => `${m.name}${m.type}"${escapeString(m.value)}"`);
+    .map((m) => `${maybeQuoteLabelName(m.name)}${m.type}"${escapeString(m.value)}"`);
+
+  // A metric name outside the classic charset can only be written as a quoted
+  // string, which goes first inside the braces: {"my.metric", job="x"}.
+  const metricExtendedCharset = metricContainsExtendedCharset(node.name);
+  if (metricExtendedCharset) {
+    matchers.unshift(`"${escapeString(node.name)}"`);
+  }
 
   const range = node.type === nodeType.matrixSelector ? `[${formatDuration(convertTimeToDuration(node.range))}]` : '';
   const atAndOffset = serializeAtAndOffset(node.timestamp, node.startOrEnd, node.offset);
 
-  return `${node.name}${matchers.length > 0 ? `{${matchers.join(',')}}` : ''}${range}${atAndOffset}`;
+  return `${metricExtendedCharset ? '' : node.name}${matchers.length > 0 ? `{${matchers.join(',')}}` : ''}${range}${atAndOffset}`;
 };
 
 const serializeNode = (node: ASTNode, indent = 0, pretty = false, initialIndent = true): string => {
@@ -61,9 +78,9 @@ const serializeNode = (node: ASTNode, indent = 0, pretty = false, initialIndent 
     case nodeType.aggregation: {
       let grouping = '';
       if (node.without) {
-        grouping = ` without(${node.grouping.join(', ')}) `;
+        grouping = ` without(${labelNameList(node.grouping)}) `;
       } else if (node.grouping.length > 0) {
-        grouping = ` by(${node.grouping.join(', ')}) `;
+        grouping = ` by(${labelNameList(node.grouping)}) `;
       }
 
       return `${initialInd}${node.op}${grouping}(${childListSeparator}${
@@ -117,13 +134,13 @@ const serializeNode = (node: ASTNode, indent = 0, pretty = false, initialIndent 
       // group_left / group_right must follow on() or ignoring(), even when the label list is empty.
       if (vm !== null && (vm.labels.length > 0 || vm.on || groupModifier)) {
         if (vm.on) {
-          matching = ` on(${vm.labels.join(', ')})`;
+          matching = ` on(${labelNameList(vm.labels)})`;
         } else {
-          matching = ` ignoring(${vm.labels.join(', ')})`;
+          matching = ` ignoring(${labelNameList(vm.labels)})`;
         }
 
         if (groupModifier) {
-          grouping = ` group_${vm.card === vectorMatchCardinality.manyToOne ? 'left' : 'right'}(${vm.include.join(',')})`;
+          grouping = ` group_${vm.card === vectorMatchCardinality.manyToOne ? 'left' : 'right'}(${labelNameList(vm.include, ',')})`;
         }
       }
 
