@@ -74,7 +74,10 @@ const renderPanel = (
     </QueryClientProvider>,
   );
   if (expandAll) {
-    fireEvent.click(screen.getByRole('button', { name: 'Expand all groups' }));
+    const expandAllButton = screen.queryByRole('button', { name: 'Expand all groups' });
+    if (expandAllButton) {
+      fireEvent.click(expandAllButton);
+    }
   }
   return queryClient;
 };
@@ -109,11 +112,14 @@ describe('AlertTablePanel', () => {
     mocks.createSilence.mockClear();
   });
 
-  it('auto-expands alerts on initial render when defaultGroupBy is empty', () => {
+  it('renders alerts directly without an Ungrouped header or expand controls when defaultGroupBy is empty', () => {
     renderPanel([makeAlert('a'), makeAlert('b')], { defaultGroupBy: [] }, false);
 
     expect(screen.getByText('Alert-a')).toBeInTheDocument();
     expect(screen.getByText('Alert-b')).toBeInTheDocument();
+    expect(screen.queryByText('Ungrouped')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Expand all groups' })).not.toBeInTheDocument();
+    expect(screen.getByText('2 alerts')).toBeInTheDocument();
   });
 
   it('invalidates both AlertsQuery and SilencesQuery with refetchType all when silencing an alert', async () => {
@@ -132,24 +138,35 @@ describe('AlertTablePanel', () => {
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['query', 'SilencesQuery'], refetchType: 'all' });
   });
 
-  it('wraps group row summary chips for mapped and unmapped columns', () => {
+  it('renders lightweight dot-and-text group summaries for mapped and unmapped columns', () => {
     const alerts = [
-      makeAlert('a', { labels: { alertname: 'Alert-a', severity: 'critical', env: 'prod' } }),
-      makeAlert('b', { labels: { alertname: 'Alert-b', severity: 'warning', env: 'staging' } }),
+      makeAlert('a', { labels: { alertname: 'Alert-a', region: 'eu-west-1', severity: 'critical', env: 'prod' } }),
+      makeAlert('b', { labels: { alertname: 'Alert-b', region: 'eu-west-1', severity: 'warning', env: 'staging' } }),
+      makeAlert('c', { labels: { alertname: 'Alert-c', region: 'eu-west-1', severity: 'info', env: 'dev' } }),
     ];
     const spec: AlertTableOptions = {
-      defaultGroupBy: [],
+      defaultGroupBy: ['region'],
       columns: [{ name: 'severity' }, { name: 'env' }],
       labelColorMappings: [{ labelKey: 'severity', mode: 'severity' }],
     };
 
     renderPanel(alerts, spec, false);
 
-    const mappedChipStack = screen.getByText('1 critical').closest('.MuiStack-root');
-    const unmappedChipStack = screen.getByText('1 prod').closest('.MuiStack-root');
+    // Collapse the single auto-expanded group so only the group summary row is inspected
+    userEvent.click(screen.getByRole('button', { name: 'Collapse group region=eu-west-1' }));
 
-    expect(mappedChipStack).toHaveStyle({ flexWrap: 'wrap' });
-    expect(unmappedChipStack).toHaveStyle({ flexWrap: 'wrap' });
+    const groupRow = screen.getByText('eu-west-1').closest('tr')!;
+    const cells = groupRow.querySelectorAll('td');
+    expect(cells[0]).toHaveTextContent('3 firing');
+    expect(cells[1]).toHaveTextContent('eu-west-1');
+    // Mapped severity column shows first 2 severities in severity order + overflow count
+    expect(cells[2]).toHaveTextContent('critical');
+    expect(cells[2]).toHaveTextContent('warning');
+    expect(cells[2]).toHaveTextContent('+1');
+    // Unmapped column with 3+ distinct values collapses to compact count
+    expect(cells[3]).toHaveTextContent('3 values');
+    // Zero MUI Chips on group rows
+    expect(groupRow.querySelectorAll('.MuiChip-root')).toHaveLength(0);
   });
 });
 
@@ -179,7 +196,7 @@ describe('AlertTablePanel label visibility', () => {
     expect(screen.queryByText('noisy=hide-me')).not.toBeInTheDocument();
   });
 
-  it('omits Labels column when showLabels is false and keeps group summary chips visible', () => {
+  it('omits Labels column when showLabels is false and aligns group status and name with table columns', () => {
     const alerts = [
       makeAlert('a', { labels: { alertname: 'HighCPU', severity: 'critical' } }),
       makeAlert('b', { suppressed: true, labels: { alertname: 'HighCPU', severity: 'warning' } }),
@@ -187,8 +204,94 @@ describe('AlertTablePanel label visibility', () => {
     renderPanel(alerts, { defaultGroupBy: ['alertname'], showLabels: false }, false);
 
     expect(screen.queryByRole('columnheader', { name: 'Labels' })).not.toBeInTheDocument();
-    expect(screen.getByText('1 firing')).toBeInTheDocument();
-    expect(screen.getByText('1 silenced')).toBeInTheDocument();
+    const groupRow = screen.getByText('HighCPU').closest('tr')!;
+    const cells = groupRow.querySelectorAll('td');
+    expect(cells[0]).toHaveTextContent('1 firing');
+    expect(cells[0]).toHaveTextContent('1 silenced');
+    expect(cells[1]).toHaveTextContent('HighCPU');
+    expect(groupRow.querySelectorAll('.MuiChip-root')).toHaveLength(0);
+  });
+
+  it('formats multi-key group labels and omits grouped labels from child Labels chips while keeping them in details', () => {
+    const alerts = [
+      makeAlert('a', {
+        labels: { alertname: 'Alert-a', region: 'eu-west-1', team: 'payments', cluster: 'prod-1' },
+      }),
+    ];
+    renderPanel(alerts, { defaultGroupBy: ['region', 'team'] }, false);
+
+    // Group row renders muted keys + bold values separated by spaced middle dot
+    const groupRow = screen.getByText('eu-west-1').closest('tr')!;
+    expect(groupRow).toHaveTextContent('region: eu-west-1 · team: payments');
+
+    // Single group auto-expands: child row omits grouped labels from Labels cell but keeps ungrouped ones
+    expect(screen.getByText('cluster=prod-1')).toBeInTheDocument();
+    expect(screen.queryByText('region=eu-west-1')).not.toBeInTheDocument();
+    expect(screen.queryByText('team=payments')).not.toBeInTheDocument();
+
+    // Expanding alert details still displays all labels including grouped keys
+    userEvent.click(screen.getByText('Alert-a'));
+    expect(screen.getByText('region=eu-west-1')).toBeInTheDocument();
+    expect(screen.getByText('team=payments')).toBeInTheDocument();
+  });
+
+  it('handles uniform summaries, partial coverage, empty values, uncolumned label mappings, and status ordering', () => {
+    const alerts = [
+      makeAlert('a', {
+        state: 'pending',
+        labels: { alertname: 'Alert-a', region: '', service: 'api', tier: 'gold', noisy: 'x', team: 'core' },
+      }),
+      makeAlert('b', {
+        state: 'resolved',
+        labels: { alertname: 'Alert-b', region: '', service: 'api', noisy: 'y', team: 'core' },
+      }),
+    ];
+    renderPanel(
+      alerts,
+      {
+        defaultGroupBy: ['region'],
+        columns: [{ name: 'service' }, { name: 'tier' }],
+        hiddenLabels: ['noisy'],
+        labelColorMappings: [
+          { labelKey: 'tier', mode: 'auto' },
+          { labelKey: 'team', mode: 'auto' },
+          { labelKey: 'noisy', mode: 'auto' },
+          { labelKey: 'region', mode: 'auto' },
+        ],
+      },
+      false,
+    );
+
+    userEvent.click(screen.getByRole('button', { name: 'Collapse group region=' }));
+    const groupRow = screen.getByText('(empty)').closest('tr')!;
+    const cells = groupRow.querySelectorAll('td');
+
+    // Status ordering: pending before resolved
+    expect(cells[0]).toHaveTextContent('1 pending1 resolved');
+    // Missing/empty group value falls back to (empty)
+    expect(cells[1]).toHaveTextContent('region: (empty)');
+    // Uniform single value across all alerts omits ×2 count
+    expect(cells[2]).toHaveTextContent('api');
+    expect(cells[2]).not.toHaveTextContent('×');
+    // Partial coverage (only 1 of 2 alerts has tier=gold) keeps ×1 count
+    expect(cells[3]).toHaveTextContent('gold×1');
+    // Labels cell renders uncolumned, non-hidden, non-groupBy mappings prefixed with key
+    expect(cells[4]).toHaveTextContent('team:core');
+    expect(cells[4]).not.toHaveTextContent('noisy');
+  });
+
+  it('handles duplicate alert IDs safely in ungrouped flat mode', () => {
+    const alerts = [
+      makeAlert('', { name: 'FlatDup', labels: { alertname: 'FlatDup' }, annotations: { summary: 'Copy 1' } }),
+      makeAlert('', { name: 'FlatDup', labels: { alertname: 'FlatDup' }, annotations: { summary: 'Copy 2' } }),
+    ];
+    renderPanel(alerts, { defaultGroupBy: [], deduplication: { mode: 'none' } }, false);
+
+    const expandButtons = screen.getAllByRole('button', { name: 'Expand FlatDup details' });
+    expect(expandButtons).toHaveLength(2);
+    userEvent.click(expandButtons[0]!);
+    expect(screen.getByText('Copy 1')).toBeInTheDocument();
+    expect(screen.queryByText('Copy 2')).not.toBeInTheDocument();
   });
 });
 

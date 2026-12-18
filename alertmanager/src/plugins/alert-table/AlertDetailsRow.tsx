@@ -41,6 +41,7 @@ import { getLabelColor, getSafeContrastText } from './label-colors';
 export interface AlertDetailsRowProps {
   alert: Alert;
   colSpan: number;
+  grouped?: boolean;
   mappingsByKey: Map<string, LabelColorMapping>;
   runbookAnnotationKey: string;
   sourceUrl?: string;
@@ -104,6 +105,7 @@ function DetailRowLabel({ children }: { children: string }): ReactElement {
 export function AlertDetailsRow({
   alert,
   colSpan,
+  grouped = true,
   mappingsByKey,
   runbookAnnotationKey,
   sourceUrl,
@@ -167,7 +169,7 @@ export function AlertDetailsRow({
 
   return (
     <TableRow>
-      <TableCell colSpan={colSpan} sx={{ pt: 0, pb: 1.5, pl: 7.5, pr: 2 }}>
+      <TableCell colSpan={colSpan} sx={{ pt: 0, pb: 1.5, pl: grouped ? 7.5 : 5.5, pr: 2 }}>
         <Paper variant="outlined" sx={{ p: 2, bgcolor: 'background.default' }}>
           <Stack spacing={1.5}>
             <Stack

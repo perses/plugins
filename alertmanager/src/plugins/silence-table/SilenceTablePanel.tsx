@@ -85,7 +85,7 @@ function renderSilenceCell(silence: Silence, field: SilenceFieldName): ReactElem
       return (
         <Tooltip title={silence.comment ?? ''}>
           <Typography
-            variant="body2"
+            variant="body1"
             sx={{ maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
           >
             {silence.comment ?? ''}
@@ -321,7 +321,17 @@ export function SilenceTablePanel({ spec, queryResults, contentDimensions }: Sil
             )}
           </Stack>
           <TableContainer sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
-            <Table size="small" stickyHeader>
+            <Table
+              size="small"
+              stickyHeader
+              sx={(theme) => ({
+                '& .MuiTableCell-root:not([colspan])': {
+                  fontSize: theme.typography.body1.fontSize,
+                  lineHeight: theme.typography.body1.lineHeight,
+                  py: 1,
+                },
+              })}
+            >
               <TableHead>
                 <TableRow>
                   {columnDefs.map((col, colIdx) => (

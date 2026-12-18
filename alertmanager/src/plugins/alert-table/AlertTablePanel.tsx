@@ -91,7 +91,7 @@ import {
   SORT_COL_STATUS,
 } from './alert-table-sorting';
 import { AlertDetailsRow } from './AlertDetailsRow';
-import { getLabelColor, getSafeContrastText } from './label-colors';
+import { getLabelColor, getSafeContrastText, getSeverityWeight } from './label-colors';
 
 export type AlertTablePanelProps = PanelProps<AlertTableOptions, AlertsData>;
 
@@ -101,49 +101,267 @@ interface AlertGroup {
   summary: GroupSummary;
 }
 
-function GroupSummaryChips({ summary }: { summary: GroupSummary }): ReactElement {
+const MAX_VISIBLE_SUMMARY_VALUES = 2;
+
+const STATUS_DISPLAY_ORDER = ['firing', 'pending', 'suppressed', 'inactive', 'resolved'];
+
+interface StatusDisplayConfig {
+  label: string;
+  dotColor: string;
+  textColor: string;
+  fontWeight: number;
+}
+
+function getStatusDisplayConfig(status: string): StatusDisplayConfig {
+  switch (status) {
+    case 'firing':
+      return { label: 'firing', dotColor: 'error.main', textColor: 'text.primary', fontWeight: 500 };
+    case 'suppressed':
+      return { label: 'silenced', dotColor: 'warning.main', textColor: 'text.secondary', fontWeight: 400 };
+    case 'pending':
+      return { label: 'pending', dotColor: 'text.secondary', textColor: 'text.primary', fontWeight: 400 };
+    case 'resolved':
+      return { label: 'resolved', dotColor: 'success.main', textColor: 'text.secondary', fontWeight: 400 };
+    default:
+      return { label: status, dotColor: 'text.secondary', textColor: 'text.secondary', fontWeight: 400 };
+  }
+}
+
+function buildKeyedAlerts(alerts: Alert[]): Array<{ alert: Alert; key: string }> {
+  const counts = new Map<string, number>();
+  return alerts.map((alert) => {
+    const baseKey = alert.id || JSON.stringify(alert.labels);
+    const occurrence = counts.get(baseKey) ?? 0;
+    counts.set(baseKey, occurrence + 1);
+    return {
+      alert,
+      key: occurrence === 0 ? baseKey : `${baseKey}#${occurrence}`,
+    };
+  });
+}
+
+function GroupStatusSummary({ summary }: { summary: GroupSummary }): ReactElement | null {
+  const rawCounts = summary.labelCounts?.[SORT_COL_STATUS];
+  const fallbackCounts: Array<[string, number]> = [
+    ['firing', summary.firing],
+    ['pending', summary.pending],
+    ['suppressed', summary.suppressed],
+  ];
+  const entries: Array<[string, number]> = (rawCounts ? Object.entries(rawCounts) : fallbackCounts).filter(
+    ([, count]) => count > 0,
+  );
+
+  if (entries.length === 0) {
+    return null;
+  }
+
+  entries.sort(([statusA], [statusB]) => {
+    const idxA = STATUS_DISPLAY_ORDER.indexOf(statusA);
+    const idxB = STATUS_DISPLAY_ORDER.indexOf(statusB);
+    const weightA = idxA === -1 ? STATUS_DISPLAY_ORDER.length : idxA;
+    const weightB = idxB === -1 ? STATUS_DISPLAY_ORDER.length : idxB;
+    if (weightA !== weightB) return weightA - weightB;
+    return statusA.localeCompare(statusB);
+  });
+
+  const tooltipBreakdown = entries
+    .map(([status, count]) => `${count} ${getStatusDisplayConfig(status).label}`)
+    .join(', ');
+  const tooltipTitle = `${summary.total} alert${summary.total === 1 ? '' : 's'}: ${tooltipBreakdown}`;
+
   return (
-    <Stack direction="row" spacing={0.5}>
-      {summary.firing > 0 && <Chip label={`${summary.firing} firing`} color="error" size="small" />}
-      {summary.suppressed > 0 && <Chip label={`${summary.suppressed} silenced`} color="warning" size="small" />}
-      {summary.pending > 0 && <Chip label={`${summary.pending} pending`} color="default" size="small" />}
-    </Stack>
+    <Tooltip title={tooltipTitle}>
+      <Stack spacing={0.25} sx={{ minWidth: 0 }}>
+        {entries.map(([status, count]) => {
+          const config = getStatusDisplayConfig(status);
+          return (
+            <Stack key={status} direction="row" spacing={0.75} alignItems="center">
+              <Box
+                sx={{
+                  width: 7,
+                  height: 7,
+                  borderRadius: '50%',
+                  bgcolor: config.dotColor,
+                  flexShrink: 0,
+                }}
+              />
+              <Typography
+                variant="body1"
+                color={config.textColor}
+                fontWeight={config.fontWeight}
+                noWrap
+                sx={{ fontVariantNumeric: 'tabular-nums', lineHeight: 1.35 }}
+              >
+                {count} {config.label}
+              </Typography>
+            </Stack>
+          );
+        })}
+      </Stack>
+    </Tooltip>
   );
 }
 
-function LabelValueSummaryChips({
+function sortSummaryEntries(counts: Record<string, number>, mode?: LabelColorMapping['mode']): Array<[string, number]> {
+  return Object.entries(counts).toSorted(([valA, countA], [valB, countB]) => {
+    if (mode === 'severity') {
+      const weightDiff = getSeverityWeight(valA) - getSeverityWeight(valB);
+      if (weightDiff !== 0) return weightDiff;
+    }
+    if (countB !== countA) return countB - countA;
+    return valA.localeCompare(valB);
+  });
+}
+
+function LabelValueSummary({
   summary,
   mapping,
+  showKey = false,
 }: {
   summary: GroupSummary;
   mapping: LabelColorMapping;
+  showKey?: boolean;
 }): ReactElement | null {
-  const theme = useTheme();
   const counts = summary.labelCounts?.[mapping.labelKey];
   if (!counts || Object.keys(counts).length === 0) {
     return null;
   }
 
+  const entries = sortSummaryEntries(counts, mapping.mode);
+  const covered = entries.reduce((acc, [, count]) => acc + count, 0);
+  const isUniform = entries.length === 1 && covered === summary.total;
+  const visible = entries.slice(0, MAX_VISIBLE_SUMMARY_VALUES);
+  const overflow = entries.length - visible.length;
+  const formattedEntries = entries
+    .map(([value, count]) => {
+      const displayValue = value || '(empty)';
+      return isUniform ? displayValue : `${displayValue} ×${count}`;
+    })
+    .join(', ');
+  const tooltipText = showKey ? `${mapping.labelKey}: ${formattedEntries}` : formattedEntries;
+
   return (
-    <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
-      {Object.entries(counts)
-        .toSorted(([, a], [, b]) => b - a)
-        .map(([value, count]) => {
+    <Tooltip title={tooltipText}>
+      <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap sx={{ minWidth: 0 }}>
+        {showKey && (
+          <Typography variant="body1" color="text.secondary" noWrap>
+            {mapping.labelKey}:
+          </Typography>
+        )}
+        {visible.map(([value, count]) => {
           const bgColor = getLabelColor(value, mapping);
+          const displayValue = value || '(empty)';
+          const showCount = !isUniform && (count > 1 || covered < summary.total);
           return (
-            <Chip
-              key={value}
-              label={`${count} ${value}`}
-              size="small"
-              sx={{
-                backgroundColor: bgColor,
-                color: getSafeContrastText(bgColor, theme.palette.getContrastText),
-                fontWeight: 500,
-              }}
-            />
+            <Stack key={value} direction="row" spacing={0.5} alignItems="center" sx={{ minWidth: 0 }}>
+              <Box
+                sx={{
+                  width: 7,
+                  height: 7,
+                  borderRadius: '50%',
+                  bgcolor: bgColor,
+                  border: '1px solid',
+                  borderColor: 'divider',
+                  flexShrink: 0,
+                }}
+              />
+              <Typography variant="body1" color="text.primary" noWrap>
+                {displayValue}
+                {showCount && (
+                  <Box component="span" sx={{ color: 'text.secondary', ml: 0.35, fontVariantNumeric: 'tabular-nums' }}>
+                    ×{count}
+                  </Box>
+                )}
+              </Typography>
+            </Stack>
           );
         })}
-    </Stack>
+        {overflow > 0 && (
+          <Typography variant="body1" color="text.secondary" noWrap>
+            +{overflow}
+          </Typography>
+        )}
+      </Stack>
+    </Tooltip>
+  );
+}
+
+function UnmappedColumnSummary({
+  counts,
+  total,
+}: {
+  counts: Record<string, number>;
+  total: number;
+}): ReactElement | null {
+  const entries = sortSummaryEntries(counts);
+  const firstEntry = entries[0];
+  if (!firstEntry) {
+    return null;
+  }
+
+  const covered = entries.reduce((acc, [, count]) => acc + count, 0);
+  const isUniform = entries.length === 1 && covered === total;
+  const tooltipText = entries
+    .map(([value, count]) => {
+      const displayValue = value || '(empty)';
+      return isUniform ? displayValue : `${displayValue} ×${count}`;
+    })
+    .join(', ');
+
+  let displayText: string;
+  if (isUniform) {
+    displayText = firstEntry[0] || '(empty)';
+  } else if (entries.length <= MAX_VISIBLE_SUMMARY_VALUES) {
+    displayText = entries
+      .map(([value, count]) => {
+        const displayValue = value || '(empty)';
+        return count > 1 || covered < total ? `${displayValue} ×${count}` : displayValue;
+      })
+      .join(', ');
+  } else {
+    displayText = `${entries.length} values`;
+  }
+
+  return (
+    <Tooltip title={tooltipText}>
+      <Typography variant="body1" color="text.secondary" noWrap>
+        {displayText}
+      </Typography>
+    </Tooltip>
+  );
+}
+
+function GroupLabel({ groupBy, sampleAlert }: { groupBy: string[]; sampleAlert: Alert | undefined }): ReactElement {
+  if (groupBy.length === 1 && groupBy[0] === 'alertname') {
+    const value = sampleAlert?.labels.alertname ?? '';
+    return (
+      <Typography variant="body1" fontWeight={600} color="text.primary" sx={{ overflowWrap: 'anywhere' }}>
+        {value || '(empty)'}
+      </Typography>
+    );
+  }
+
+  return (
+    <Typography variant="body1" sx={{ overflowWrap: 'anywhere' }}>
+      {groupBy.map((key, idx) => {
+        const value = sampleAlert?.labels[key] ?? '';
+        return (
+          <Box component="span" key={key}>
+            {idx > 0 && (
+              <Box component="span" aria-hidden="true" sx={{ color: 'text.disabled', mx: 0.5 }}>
+                {' · '}
+              </Box>
+            )}
+            <Box component="span" sx={{ color: 'text.secondary', fontWeight: 400 }}>
+              {key}:{' '}
+            </Box>
+            <Box component="span" sx={{ color: 'text.primary', fontWeight: 600 }}>
+              {value || '(empty)'}
+            </Box>
+          </Box>
+        );
+      })}
+    </Typography>
   );
 }
 
@@ -209,6 +427,8 @@ function AlertLinksMenuButton({ links }: { links: ResolvedAlertLink[] }): ReactE
 
 function AlertRow({
   alert,
+  grouped,
+  groupBySet,
   allowedActions,
   columnDefs,
   columnKeySet,
@@ -223,6 +443,8 @@ function AlertRow({
   showDuplicates,
 }: {
   alert: Alert;
+  grouped: boolean;
+  groupBySet: Set<string>;
   allowedActions: AlertAction[];
   columnDefs: ColumnDefinition[];
   columnKeySet: Set<string>;
@@ -274,7 +496,7 @@ function AlertRow({
         sx={{ cursor: 'pointer', ...(detailsOpen && { '& > td': { borderBottom: 0 } }) }}
         onClick={handleRowClick}
       >
-        <TableCell sx={{ pl: 4 }}>
+        <TableCell sx={grouped ? { pl: 4 } : undefined}>
           <Stack direction="row" spacing={0.5} alignItems="center">
             <IconButton
               size="small"
@@ -284,7 +506,7 @@ function AlertRow({
                 event.stopPropagation();
                 handleToggleDetails();
               }}
-              sx={{ p: 0.25 }}
+              sx={{ p: 0.25, flexShrink: 0 }}
             >
               {detailsOpen ? (
                 <ChevronDownIcon fontSize="small" color="action" />
@@ -332,7 +554,10 @@ function AlertRow({
           <TableCell>
             <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
               {Object.entries(alert.labels)
-                .filter(([key]) => key !== 'alertname' && !columnKeySet.has(key) && !hiddenLabelSet.has(key))
+                .filter(
+                  ([key]) =>
+                    key !== 'alertname' && !columnKeySet.has(key) && !hiddenLabelSet.has(key) && !groupBySet.has(key),
+                )
                 .map(([key, value]) => {
                   const mapping = mappingsByKey.get(key);
                   if (mapping) {
@@ -411,6 +636,7 @@ function AlertRow({
         <AlertDetailsRow
           alert={alert}
           colSpan={totalColumns}
+          grouped={grouped}
           mappingsByKey={mappingsByKey}
           runbookAnnotationKey={runbookAnnotationKey}
           sourceUrl={sourceUrl}
@@ -424,6 +650,8 @@ function AlertRow({
 
 function AlertGroupRow({
   group,
+  groupBy,
+  groupBySet,
   expanded,
   allowedActions,
   columnDefs,
@@ -441,6 +669,8 @@ function AlertGroupRow({
   showDuplicates,
 }: {
   group: AlertGroup;
+  groupBy: string[];
+  groupBySet: Set<string>;
   expanded: boolean;
   allowedActions: AlertAction[];
   columnDefs: ColumnDefinition[];
@@ -458,47 +688,39 @@ function AlertGroupRow({
   showDuplicates: boolean;
 }): ReactElement {
   const showActions = allowedActions.length > 0 || links.length > 0;
-  const groupLabel = group.key || 'Ungrouped';
+  const groupAriaLabel = group.key || 'Ungrouped';
 
-  const keyedAlerts = useMemo(() => {
-    const counts = new Map<string, number>();
-    return group.alerts.map((alert) => {
-      const baseKey = alert.id || JSON.stringify(alert.labels);
-      const occurrence = counts.get(baseKey) ?? 0;
-      counts.set(baseKey, occurrence + 1);
-      return {
-        alert,
-        key: occurrence === 0 ? baseKey : `${baseKey}#${occurrence}`,
-      };
-    });
-  }, [group.alerts]);
+  const keyedAlerts = useMemo(() => buildKeyedAlerts(group.alerts), [group.alerts]);
 
   return (
     <>
       <TableRow
-        sx={{ cursor: 'pointer', bgcolor: 'action.hover', '& > td': { fontWeight: 'bold' } }}
+        sx={{
+          cursor: 'pointer',
+          bgcolor: 'action.hover',
+          '&:hover': { bgcolor: 'action.selected' },
+        }}
         onClick={() => onToggle(group.key)}
       >
-        <TableCell colSpan={2}>
-          <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+        <TableCell>
+          <Stack direction="row" spacing={0.5} alignItems="center">
             <IconButton
               size="small"
-              aria-label={expanded ? `Collapse group ${groupLabel}` : `Expand group ${groupLabel}`}
+              aria-label={expanded ? `Collapse group ${groupAriaLabel}` : `Expand group ${groupAriaLabel}`}
               aria-expanded={expanded}
               onClick={(event) => {
                 event.stopPropagation();
                 onToggle(group.key);
               }}
-              sx={{ p: 0.25 }}
+              sx={{ p: 0.25, flexShrink: 0 }}
             >
-              {expanded ? <ChevronDownIcon /> : <ChevronRightIcon />}
+              {expanded ? <ChevronDownIcon fontSize="small" /> : <ChevronRightIcon fontSize="small" />}
             </IconButton>
-            <Typography variant="body2" fontWeight="bold" sx={{ overflowWrap: 'anywhere' }}>
-              {groupLabel}
-            </Typography>
-            <Chip label={`${group.summary.total}`} size="small" variant="outlined" />
-            {!showLabels && <GroupSummaryChips summary={group.summary} />}
+            <GroupStatusSummary summary={group.summary} />
           </Stack>
+        </TableCell>
+        <TableCell>
+          <GroupLabel groupBy={groupBy} sampleAlert={group.alerts[0]} />
         </TableCell>
         {columnDefs.map((col, colIdx) => {
           const counts = group.summary.labelCounts?.[col.name];
@@ -506,20 +728,14 @@ function AlertGroupRow({
           if (counts && mapping) {
             return (
               <TableCell key={colIdx}>
-                <LabelValueSummaryChips summary={group.summary} mapping={mapping} />
+                <LabelValueSummary summary={group.summary} mapping={mapping} />
               </TableCell>
             );
           }
           if (counts) {
             return (
               <TableCell key={colIdx}>
-                <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
-                  {Object.entries(counts)
-                    .toSorted(([, a], [, b]) => b - a)
-                    .map(([value, count]) => (
-                      <Chip key={value} label={`${count} ${value}`} size="small" variant="outlined" />
-                    ))}
-                </Stack>
+                <UnmappedColumnSummary counts={counts} total={group.summary.total} />
               </TableCell>
             );
           }
@@ -528,12 +744,16 @@ function AlertGroupRow({
         {showDuplicates && <TableCell />}
         {showLabels && (
           <TableCell>
-            <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
-              <GroupSummaryChips summary={group.summary} />
+            <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap" useFlexGap>
               {labelColorMappings
-                .filter((mapping) => !columnKeySet.has(mapping.labelKey))
+                .filter(
+                  (mapping) =>
+                    !columnKeySet.has(mapping.labelKey) &&
+                    !hiddenLabelSet.has(mapping.labelKey) &&
+                    !groupBySet.has(mapping.labelKey),
+                )
                 .map((mapping) => (
-                  <LabelValueSummaryChips key={mapping.labelKey} summary={group.summary} mapping={mapping} />
+                  <LabelValueSummary key={mapping.labelKey} summary={group.summary} mapping={mapping} showKey />
                 ))}
             </Stack>
           </TableCell>
@@ -545,6 +765,8 @@ function AlertGroupRow({
           <AlertRow
             key={key}
             alert={alert}
+            grouped
+            groupBySet={groupBySet}
             allowedActions={allowedActions}
             columnDefs={columnDefs}
             columnKeySet={columnKeySet}
@@ -653,7 +875,7 @@ export function AlertTablePanel({ spec, queryResults, contentDimensions }: Alert
         if (resolved) result.push(resolved);
       }
     }
-    return result;
+    return [...new Set(result)];
   }, [defaultGroupBy, variableState]);
 
   const resolvedDefaultGroupByKey = resolvedDefaultGroupBy.join('\0');
@@ -672,8 +894,8 @@ export function AlertTablePanel({ spec, queryResults, contentDimensions }: Alert
   const showActionsColumn = effectiveActions.length > 0 || configuredLinks.length > 0;
   const actionSlotCount = effectiveActions.length + (configuredLinks.length > 0 ? 1 : 0);
   const actionsColumnWidth = Math.max(72, actionSlotCount * 32 + 28);
-  const statusColumnWidth = 136;
-  const alertNameColumnWidth = 190;
+  const statusColumnWidth = 152;
+  const alertNameMinWidth = 190;
   const runbookAnnotationKey = spec.runbookAnnotationKey || 'runbook_url';
   const showLabels = spec.showLabels ?? true;
   const hiddenLabelSet = useMemo(() => new Set(spec.hiddenLabels ?? []), [spec.hiddenLabels]);
@@ -732,43 +954,52 @@ export function AlertTablePanel({ spec, queryResults, contentDimensions }: Alert
   // Extract available label keys for group-by selector
   const availableLabelKeys = useMemo(() => extractLabelKeys(alerts), [alerts]);
 
-  // Group alerts
+  const isGrouped = groupBy.length > 0;
+  const groupBySet = useMemo(() => new Set(groupBy), [groupBy]);
+
+  // Group alerts (skip summary computation when rendering flat ungrouped rows)
   const groups = useMemo<AlertGroup[]>(() => {
-    let result: AlertGroup[];
-
-    if (groupBy.length === 0) {
-      result = [{ key: '', alerts: [...alerts], summary: getGroupSummary(alerts, allTrackedKeys) }];
-    } else {
-      const groupMap = new Map<string, Alert[]>();
-      for (const alert of alerts) {
-        const key = getGroupKey(alert, groupBy);
-        const existing = groupMap.get(key) ?? [];
-        existing.push(alert);
-        groupMap.set(key, existing);
-      }
-
-      result = Array.from(groupMap.entries()).map(([key, groupAlerts]) => ({
-        key,
-        alerts: groupAlerts,
-        summary: getGroupSummary(groupAlerts, allTrackedKeys),
-      }));
+    if (!isGrouped) {
+      return [];
     }
+
+    const groupMap = new Map<string, Alert[]>();
+    for (const alert of alerts) {
+      const key = getGroupKey(alert, groupBy);
+      const existing = groupMap.get(key) ?? [];
+      existing.push(alert);
+      groupMap.set(key, existing);
+    }
+
+    const result: AlertGroup[] = Array.from(groupMap.entries()).map(([key, groupAlerts]) => ({
+      key,
+      alerts: groupAlerts,
+      summary: getGroupSummary(groupAlerts, allTrackedKeys),
+    }));
 
     if (sortState) {
       for (const group of result) {
         group.alerts.sort((a, b) => compareAlertsByColumn(a, b, sortState));
       }
-      result.sort((a, b) =>
-        compareGroupsByColumn(
-          a.summary.labelCounts?.[sortState.columnName],
-          b.summary.labelCounts?.[sortState.columnName],
-          sortState,
-        ),
-      );
+      if (result.length > 1) {
+        result.sort((a, b) =>
+          compareGroupsByColumn(
+            a.summary.labelCounts?.[sortState.columnName],
+            b.summary.labelCounts?.[sortState.columnName],
+            sortState,
+          ),
+        );
+      }
     }
 
     return result;
-  }, [alerts, groupBy, allTrackedKeys, sortState]);
+  }, [alerts, groupBy, isGrouped, allTrackedKeys, sortState]);
+
+  const ungroupedKeyedAlerts = useMemo(() => {
+    if (isGrouped) return [];
+    const sorted = sortState ? alerts.toSorted((a, b) => compareAlertsByColumn(a, b, sortState)) : alerts;
+    return buildKeyedAlerts(sorted);
+  }, [isGrouped, alerts, sortState]);
 
   const groupByKey = groupBy.join('\0');
   const hasData = allAlerts.length > 0;
@@ -791,7 +1022,12 @@ export function AlertTablePanel({ spec, queryResults, contentDimensions }: Alert
 
   const totalColumns =
     2 + columnDefs.length + (hasDuplicates ? 1 : 0) + (showLabels ? 1 : 0) + (showActionsColumn ? 1 : 0);
-  const hasFlexibleColumn = showLabels || columnDefs.length > 0;
+  let alertNameColumnWidth: string | undefined;
+  if (columnDefs.length > 0) {
+    alertNameColumnWidth = showLabels ? '19%' : '30%';
+  } else if (showLabels) {
+    alertNameColumnWidth = '35%';
+  }
 
   const handleToggleGroup = useCallback((key: string) => {
     setExpandedGroups((prev) => {
@@ -833,6 +1069,62 @@ export function AlertTablePanel({ spec, queryResults, contentDimensions }: Alert
     );
   }
 
+  let tableBodyRows: ReactElement | ReactElement[];
+  if (alerts.length === 0) {
+    tableBodyRows = (
+      <TableRow>
+        <TableCell colSpan={totalColumns} align="center" sx={{ py: 4 }}>
+          <Typography color="text.secondary">No matching alerts</Typography>
+        </TableCell>
+      </TableRow>
+    );
+  } else if (isGrouped) {
+    tableBodyRows = groups.map((group) => (
+      <AlertGroupRow
+        key={group.key}
+        group={group}
+        groupBy={groupBy}
+        groupBySet={groupBySet}
+        expanded={expandedGroups.has(group.key)}
+        allowedActions={effectiveActions}
+        columnDefs={columnDefs}
+        columnKeySet={columnKeySet}
+        labelColorMappings={labelColorMappings}
+        mappingsByKey={mappingsByKey}
+        runbookAnnotationKey={runbookAnnotationKey}
+        showLabels={showLabels}
+        hiddenLabelSet={hiddenLabelSet}
+        links={configuredLinks}
+        variableState={variableState}
+        onToggle={handleToggleGroup}
+        onSilence={handleSetSilenceTarget}
+        duplicateCounts={duplicateCounts}
+        showDuplicates={hasDuplicates}
+      />
+    ));
+  } else {
+    tableBodyRows = ungroupedKeyedAlerts.map(({ alert, key }) => (
+      <AlertRow
+        key={key}
+        alert={alert}
+        grouped={false}
+        groupBySet={groupBySet}
+        allowedActions={effectiveActions}
+        columnDefs={columnDefs}
+        columnKeySet={columnKeySet}
+        mappingsByKey={mappingsByKey}
+        runbookAnnotationKey={runbookAnnotationKey}
+        showLabels={showLabels}
+        hiddenLabelSet={hiddenLabelSet}
+        links={configuredLinks}
+        variableState={variableState}
+        onSilence={handleSetSilenceTarget}
+        duplicateCount={duplicateCounts.get(alert)}
+        showDuplicates={hasDuplicates}
+      />
+    ));
+  }
+
   return (
     <Stack spacing={1} sx={{ height: contentDimensions?.height, overflow: 'hidden' }}>
       <Stack direction="row" spacing={2} alignItems="center" flexWrap="wrap" useFlexGap sx={{ px: 1, pt: 1 }}>
@@ -871,36 +1163,43 @@ export function AlertTablePanel({ spec, queryResults, contentDimensions }: Alert
           </Select>
         </FormControl>
         <Typography variant="body2" color="text.secondary" sx={{ flexGrow: 1 }}>
-          {alerts.length} alert{alerts.length !== 1 ? 's' : ''} in {groups.length} group
-          {groups.length !== 1 ? 's' : ''}
+          {alerts.length} alert{alerts.length !== 1 ? 's' : ''}
+          {isGrouped ? ` in ${groups.length} group${groups.length !== 1 ? 's' : ''}` : ''}
         </Typography>
-        <Stack direction="row" spacing={0.5}>
-          <Tooltip title="Expand all groups">
-            <IconButton size="small" aria-label="Expand all groups" onClick={handleExpandAll}>
-              <UnfoldMoreHorizontalIcon fontSize="small" />
-            </IconButton>
-          </Tooltip>
-          <Tooltip title="Collapse all groups">
-            <IconButton size="small" aria-label="Collapse all groups" onClick={handleCollapseAll}>
-              <UnfoldLessHorizontalIcon fontSize="small" />
-            </IconButton>
-          </Tooltip>
-        </Stack>
+        {isGrouped && (
+          <Stack direction="row" spacing={0.5}>
+            <Tooltip title="Expand all groups">
+              <IconButton size="small" aria-label="Expand all groups" onClick={handleExpandAll}>
+                <UnfoldMoreHorizontalIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
+            <Tooltip title="Collapse all groups">
+              <IconButton size="small" aria-label="Collapse all groups" onClick={handleCollapseAll}>
+                <UnfoldLessHorizontalIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
+          </Stack>
+        )}
       </Stack>
       <TableContainer sx={{ flex: 1, minHeight: 0, overflow: 'auto', scrollbarGutter: 'stable' }}>
         <Table
           size="small"
           stickyHeader
-          sx={{
+          sx={(theme) => ({
             tableLayout: 'fixed',
             minWidth:
               statusColumnWidth +
-              alertNameColumnWidth +
+              alertNameMinWidth +
               columnDefs.length * 100 +
               (hasDuplicates ? 100 : 0) +
               (showLabels ? 180 : 0) +
               (showActionsColumn ? actionsColumnWidth : 0),
-          }}
+            '& .MuiTableCell-root:not([colspan])': {
+              fontSize: theme.typography.body1.fontSize,
+              lineHeight: theme.typography.body1.lineHeight,
+              py: 1,
+            },
+          })}
         >
           <TableHead>
             <TableRow>
@@ -917,7 +1216,7 @@ export function AlertTablePanel({ spec, queryResults, contentDimensions }: Alert
                 </TableSortLabel>
               </TableCell>
               <TableCell
-                sx={hasFlexibleColumn ? { width: alertNameColumnWidth } : undefined}
+                sx={alertNameColumnWidth ? { width: alertNameColumnWidth } : undefined}
                 sortDirection={sortState?.columnName === SORT_COL_ALERTNAME ? sortState.direction : false}
               >
                 <TableSortLabel
@@ -947,41 +1246,11 @@ export function AlertTablePanel({ spec, queryResults, contentDimensions }: Alert
                 </TableCell>
               ))}
               {hasDuplicates && <TableCell sx={{ width: 100 }}>Duplicates</TableCell>}
-              {showLabels && <TableCell sx={columnDefs.length > 0 ? { width: '20%' } : undefined}>Labels</TableCell>}
+              {showLabels && <TableCell sx={columnDefs.length > 0 ? { width: '18%' } : undefined}>Labels</TableCell>}
               {showActionsColumn && <TableCell sx={{ width: actionsColumnWidth }}>Actions</TableCell>}
             </TableRow>
           </TableHead>
-          <TableBody>
-            {alerts.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={totalColumns} align="center" sx={{ py: 4 }}>
-                  <Typography color="text.secondary">No matching alerts</Typography>
-                </TableCell>
-              </TableRow>
-            ) : (
-              groups.map((group) => (
-                <AlertGroupRow
-                  key={group.key}
-                  group={group}
-                  expanded={expandedGroups.has(group.key)}
-                  allowedActions={effectiveActions}
-                  columnDefs={columnDefs}
-                  columnKeySet={columnKeySet}
-                  labelColorMappings={labelColorMappings}
-                  mappingsByKey={mappingsByKey}
-                  runbookAnnotationKey={runbookAnnotationKey}
-                  showLabels={showLabels}
-                  hiddenLabelSet={hiddenLabelSet}
-                  links={configuredLinks}
-                  variableState={variableState}
-                  onToggle={handleToggleGroup}
-                  onSilence={handleSetSilenceTarget}
-                  duplicateCounts={duplicateCounts}
-                  showDuplicates={hasDuplicates}
-                />
-              ))
-            )}
-          </TableBody>
+          <TableBody>{tableBodyRows}</TableBody>
         </Table>
       </TableContainer>
       <SilenceForm
