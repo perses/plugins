@@ -35,12 +35,12 @@ kind: "PrometheusTimeSeriesQuery"
 spec: {
 	if #target.datasource != _|_ {
 		if #target.datasource.uid =~ common.#variableSyntaxRegex {
-			datasource: #target.datasource.uid
+			datasource: #target.datasource.uid...
 		}
 		if #target.datasource.uid !~ common.#variableSyntaxRegex {
 			datasource: {
 				kind: "PrometheusDatasource"
-				name: #target.datasource.uid
+				name: #target.datasource.uid...
 			}
 		}
 	}

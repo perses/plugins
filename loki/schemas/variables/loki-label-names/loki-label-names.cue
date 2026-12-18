@@ -18,7 +18,7 @@ import (
 )
 
 kind: "LokiLabelNamesVariable"
-spec: close({
-	ds.#selector
+spec: close(__closeAll({
+	ds.#selector...
 	matchers?: [...string]
-})
+}))

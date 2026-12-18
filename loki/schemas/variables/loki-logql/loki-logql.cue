@@ -19,8 +19,8 @@ import (
 )
 
 kind: "LokiLogQLVariable"
-spec: close({
-	ds.#selector
+spec: close(__closeAll({
+	ds.#selector...
 	expr:      strings.MinRunes(1)
 	labelName: strings.MinRunes(1)
-})
+}))

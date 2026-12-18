@@ -65,7 +65,8 @@ function CreateSilenceButton({ queries }: { queries: QueryDefinition[] }): React
         await amClient.createSilence(silence);
         setOpen(false);
         successSnackbar('Silence created successfully');
-        queryClient.invalidateQueries({ queryKey: ['query', 'SilencesQuery'] });
+        queryClient.invalidateQueries({ queryKey: ['query', 'SilencesQuery'], refetchType: 'all' });
+        queryClient.invalidateQueries({ queryKey: ['query', 'AlertsQuery'], refetchType: 'all' });
       } catch (err) {
         exceptionSnackbar(err);
       }
