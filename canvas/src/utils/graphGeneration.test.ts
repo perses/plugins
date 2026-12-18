@@ -14,8 +14,8 @@
 import type { PanelData } from '@perses-dev/plugin-system';
 import type { TimeSeries, TimeSeriesData } from '@perses-dev/spec';
 
-import type { GraphGenerationSpec } from '../model';
-import { buildGraphFromQueries } from './graphGeneration';
+import type { GraphGenerationSpec, NodeSpec } from '../model';
+import { buildGraphFromQueries, topologyKeyOf } from './graphGeneration';
 
 function series(labels: Record<string, string>, lastValue: number): TimeSeries {
   return { labels, values: [[0, lastValue]] } as unknown as TimeSeries;
@@ -33,6 +33,14 @@ const baseConfig: GraphGenerationSpec = {
   edgeSourceLabel: 'source',
   edgeTargetLabel: 'target',
 };
+
+const node = (id: string, width = 48): NodeSpec => ({
+  id,
+  position: { x: 0, y: 0 },
+  width,
+  height: 48,
+  kind: 'icon',
+});
 
 describe('buildGraphFromQueries', () => {
   it('creates one node per distinct node-id label value', () => {
@@ -228,5 +236,33 @@ describe('buildGraphFromQueries', () => {
     expect(buildGraphFromQueries(baseConfig, twoNodes).topologyKey).not.toBe(
       buildGraphFromQueries(baseConfig, oneNode).topologyKey,
     );
+  });
+
+  describe('topologyKeyOf', () => {
+    it('changes when an edge is reconnected under the same id', () => {
+      const nodes = [node('a'), node('b'), node('c')];
+      expect(topologyKeyOf(nodes, [{ id: 'e', source: 'a', target: 'b' }])).not.toBe(
+        topologyKeyOf(nodes, [{ id: 'e', source: 'a', target: 'c' }]),
+      );
+    });
+
+    it('ignores which way round a bidirectional edge points', () => {
+      const nodes = [node('a'), node('b')];
+      expect(topologyKeyOf(nodes, [{ id: 'e', source: 'a', target: 'b', bidirectional: true }])).toBe(
+        topologyKeyOf(nodes, [{ id: 'e', source: 'b', target: 'a', bidirectional: true }]),
+      );
+    });
+
+    it('distinguishes the direction of a one-way edge', () => {
+      const nodes = [node('a'), node('b')];
+      expect(topologyKeyOf(nodes, [{ id: 'e', source: 'a', target: 'b' }])).not.toBe(
+        topologyKeyOf(nodes, [{ id: 'e', source: 'b', target: 'a' }]),
+      );
+    });
+
+    it('includes node sizes only when asked', () => {
+      expect(topologyKeyOf([node('a', 48)], [])).toBe(topologyKeyOf([node('a', 96)], []));
+      expect(topologyKeyOf([node('a', 48)], [], true)).not.toBe(topologyKeyOf([node('a', 96)], [], true));
+    });
   });
 });

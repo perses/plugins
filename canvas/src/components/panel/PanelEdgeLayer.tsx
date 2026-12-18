@@ -11,6 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import { Tooltip } from '@mui/material';
 import type { TimeSeries } from '@perses-dev/spec';
 import type { ReactElement } from 'react';
 import { useMemo } from 'react';
@@ -66,6 +67,12 @@ interface PanelEdgeLayerProps {
   /** Series backing the reverse half of a reciprocal generated edge, keyed by edge id. */
   reverseSeriesByItemId?: Map<string, TimeSeries>;
 }
+
+/** On-screen width (px) of the invisible stroke an edge tooltip opens from. */
+const EDGE_HIT_WIDTH = 12;
+
+/** Focus ring is left to the browser; the outline is just kept off the (invisible) group box. */
+const FOCUSABLE_EDGE_STYLE = { outlineOffset: 2 } as const;
 
 export function PanelEdgeLayer({
   spec,
@@ -158,11 +165,23 @@ export function PanelEdgeLayer({
           scaledFwdStyle.strokeWidth,
           scaledBwdStyle.strokeWidth,
         );
-        const fwdLabel = resolveLabel(fwdSeries, edge.sourceLabelTemplate);
+        // A static label from the data, else the value-interpolated template.
+        const fwdLabel = edge.label ?? resolveLabel(fwdSeries, edge.sourceLabelTemplate);
         const bwdLabel = edge.bidirectional ? resolveLabel(bwdSeries, edge.targetLabelTemplate) : null;
 
-        return (
-          <g key={edge.id}>
+        const tooltip = edge.tooltip;
+        const rendered = (
+          <g
+            // A tooltipped edge is a focus stop so keyboard users can open the tooltip.
+            {...(tooltip
+              ? {
+                  tabIndex: 0,
+                  role: 'img',
+                  'aria-label': tooltip,
+                  style: FOCUSABLE_EDGE_STYLE,
+                }
+              : undefined)}
+          >
             <EdgeLines
               pts={pts}
               bidirectional={edge.bidirectional ?? false}
@@ -171,6 +190,20 @@ export function PanelEdgeLayer({
               bwdStyle={scaledBwdStyle}
               lineProps={{ style: { pointerEvents: 'none' } }}
             />
+            {tooltip ? (
+              // The visible lines ignore the pointer, so without this an edge with no caption has
+              // nothing to hover. A wide invisible stroke gives the tooltip a target to open on.
+              <line
+                data-testid="edge-hit-area"
+                x1={pts.start.x}
+                y1={pts.start.y}
+                x2={pts.end.x}
+                y2={pts.end.y}
+                stroke="transparent"
+                strokeWidth={EDGE_HIT_WIDTH / k}
+                style={{ pointerEvents: 'stroke' }}
+              />
+            ) : null}
             {fwdLabel ? (
               <EdgeLabel
                 position={labelPts.fwd}
@@ -192,6 +225,13 @@ export function PanelEdgeLayer({
               />
             ) : null}
           </g>
+        );
+
+        return (
+          // An empty title shows no tooltip.
+          <Tooltip key={edge.id} title={tooltip ?? ''} placement="top" describeChild>
+            {rendered}
+          </Tooltip>
         );
       })}
     </>

@@ -80,6 +80,49 @@ const (
 	StretchImageFit ImageFit = "stretch"
 )
 
+// ItemStatus is a severity reported by the data, as opposed to one derived from a threshold.
+type ItemStatus string
+
+const (
+	OKStatus      ItemStatus = "ok"
+	InfoStatus    ItemStatus = "info"
+	WarningStatus ItemStatus = "warning"
+	ErrorStatus   ItemStatus = "error"
+)
+
+type LayoutKind string
+
+const (
+	ForceLayout     LayoutKind = "force"
+	TopDownLayout   LayoutKind = "top-down"
+	LeftRightLayout LayoutKind = "left-right"
+)
+
+// Badge is a small caption drawn beside a node's label, e.g. a count or a severity tally.
+type Badge struct {
+	Text   string     `json:"text" yaml:"text"`
+	Status ItemStatus `json:"status,omitempty" yaml:"status,omitempty"`
+}
+
+// MenuItem is one entry of an item's context menu.
+type MenuItem struct {
+	Label      string         `json:"label" yaml:"label"`
+	Badges     []Badge        `json:"badges,omitempty" yaml:"badges,omitempty"`
+	URL        string         `json:"url,omitempty" yaml:"url,omitempty"`
+	Attributes map[string]any `json:"attributes,omitempty" yaml:"attributes,omitempty"`
+}
+
+// Menu is an item's context menu. Title, when set, is shown as a header above the entries.
+type Menu struct {
+	Title string     `json:"title,omitempty" yaml:"title,omitempty"`
+	Items []MenuItem `json:"items" yaml:"items"`
+}
+
+// GraphLayoutSpec positions nodes automatically, replacing any authored positions.
+type GraphLayoutSpec struct {
+	Kind LayoutKind `json:"kind" yaml:"kind"`
+}
+
 type Point struct {
 	X float64 `json:"x" yaml:"x"`
 	Y float64 `json:"y" yaml:"y"`
@@ -101,25 +144,33 @@ type NodeSpec struct {
 	QueryIndex      *uint         `json:"queryIndex,omitempty" yaml:"queryIndex,omitempty"`
 	ColorMode       ColorMode     `json:"colorMode,omitempty" yaml:"colorMode,omitempty"`
 	// Color is a hex color string (e.g. "#ff0000").
-	Color    string   `json:"color,omitempty" yaml:"color,omitempty"`
-	SizeMode SizeMode `json:"sizeMode,omitempty" yaml:"sizeMode,omitempty"`
+	Color      string         `json:"color,omitempty" yaml:"color,omitempty"`
+	SizeMode   SizeMode       `json:"sizeMode,omitempty" yaml:"sizeMode,omitempty"`
+	Status     ItemStatus     `json:"status,omitempty" yaml:"status,omitempty"`
+	Badges     []Badge        `json:"badges,omitempty" yaml:"badges,omitempty"`
+	Tooltip    string         `json:"tooltip,omitempty" yaml:"tooltip,omitempty"`
+	Menu       *Menu          `json:"menu,omitempty" yaml:"menu,omitempty"`
+	Attributes map[string]any `json:"attributes,omitempty" yaml:"attributes,omitempty"`
 }
 
 type EdgeSpec struct {
-	ID                  string        `json:"id" yaml:"id"`
-	Name                string        `json:"name,omitempty" yaml:"name,omitempty"`
-	Source              string        `json:"source" yaml:"source"`
-	Target              *string       `json:"target,omitempty" yaml:"target,omitempty"`
-	SourceAnchor        AnchorPoint   `json:"sourceAnchor,omitempty" yaml:"sourceAnchor,omitempty"`
-	TargetAnchor        AnchorPoint   `json:"targetAnchor,omitempty" yaml:"targetAnchor,omitempty"`
-	FreeEndpoint        *Point        `json:"freeEndpoint,omitempty" yaml:"freeEndpoint,omitempty"`
-	Bidirectional       bool          `json:"bidirectional,omitempty" yaml:"bidirectional,omitempty"`
-	ThicknessMode       ThicknessMode `json:"thicknessMode,omitempty" yaml:"thicknessMode,omitempty"`
-	StrokeWidth         *float64      `json:"strokeWidth,omitempty" yaml:"strokeWidth,omitempty"`
-	SourceQueryIndex    *uint         `json:"sourceQueryIndex,omitempty" yaml:"sourceQueryIndex,omitempty"`
-	TargetQueryIndex    *uint         `json:"targetQueryIndex,omitempty" yaml:"targetQueryIndex,omitempty"`
-	SourceLabelTemplate string        `json:"sourceLabelTemplate,omitempty" yaml:"sourceLabelTemplate,omitempty"`
-	TargetLabelTemplate string        `json:"targetLabelTemplate,omitempty" yaml:"targetLabelTemplate,omitempty"`
+	ID                  string         `json:"id" yaml:"id"`
+	Name                string         `json:"name,omitempty" yaml:"name,omitempty"`
+	Source              string         `json:"source" yaml:"source"`
+	Target              *string        `json:"target,omitempty" yaml:"target,omitempty"`
+	SourceAnchor        AnchorPoint    `json:"sourceAnchor,omitempty" yaml:"sourceAnchor,omitempty"`
+	TargetAnchor        AnchorPoint    `json:"targetAnchor,omitempty" yaml:"targetAnchor,omitempty"`
+	FreeEndpoint        *Point         `json:"freeEndpoint,omitempty" yaml:"freeEndpoint,omitempty"`
+	Bidirectional       bool           `json:"bidirectional,omitempty" yaml:"bidirectional,omitempty"`
+	ThicknessMode       ThicknessMode  `json:"thicknessMode,omitempty" yaml:"thicknessMode,omitempty"`
+	StrokeWidth         *float64       `json:"strokeWidth,omitempty" yaml:"strokeWidth,omitempty"`
+	SourceQueryIndex    *uint          `json:"sourceQueryIndex,omitempty" yaml:"sourceQueryIndex,omitempty"`
+	TargetQueryIndex    *uint          `json:"targetQueryIndex,omitempty" yaml:"targetQueryIndex,omitempty"`
+	SourceLabelTemplate string         `json:"sourceLabelTemplate,omitempty" yaml:"sourceLabelTemplate,omitempty"`
+	TargetLabelTemplate string         `json:"targetLabelTemplate,omitempty" yaml:"targetLabelTemplate,omitempty"`
+	Label               string         `json:"label,omitempty" yaml:"label,omitempty"`
+	Tooltip             string         `json:"tooltip,omitempty" yaml:"tooltip,omitempty"`
+	Attributes          map[string]any `json:"attributes,omitempty" yaml:"attributes,omitempty"`
 }
 
 type BackgroundSpec struct {
@@ -180,6 +231,7 @@ type PluginSpec struct {
 	Nodes                  []NodeSpec           `json:"nodes,omitempty" yaml:"nodes,omitempty"`
 	Edges                  []EdgeSpec           `json:"edges,omitempty" yaml:"edges,omitempty"`
 	GraphGeneration        *GraphGenerationSpec `json:"graphGeneration,omitempty" yaml:"graphGeneration,omitempty"`
+	Layout                 *GraphLayoutSpec     `json:"layout,omitempty" yaml:"layout,omitempty"`
 }
 
 type Option func(plugin *Builder) error
@@ -219,6 +271,16 @@ func Chart(options ...Option) panel.Option {
 func WithGraphGeneration(spec GraphGenerationSpec) Option {
 	return func(builder *Builder) error {
 		builder.GraphGeneration = &spec
+		return nil
+	}
+}
+
+// WithLayout positions nodes automatically, replacing any authored positions. Without it,
+// generated graphs use the deterministic force layout and manual graphs keep the positions in
+// their nodes.
+func WithLayout(layout GraphLayoutSpec) Option {
+	return func(builder *Builder) error {
+		builder.Layout = &layout
 		return nil
 	}
 }
