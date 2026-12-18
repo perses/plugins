@@ -24,10 +24,10 @@ spec: close({
 		sortMode?:      "alphabetical" | "numeric" | "severity" | "status"
 	})]
 	deduplication?: close({
-		mode: "none" | "fingerprint" | "labels"
+		mode:    "none" | "fingerprint" | "labels"
 		labels?: [...string]
 	})
-	allowedActions?: [...("silence" | "runbook")]
+	allowedActions?:       [...("silence" | "runbook")]
 	runbookAnnotationKey?: string
 	labelColorMappings?: [...close({
 		labelKey: string

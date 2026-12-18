@@ -16,28 +16,33 @@ import type * as PluginSystemModule from '@perses-dev/plugin-system';
 import type { PanelData } from '@perses-dev/plugin-system';
 import type { Alert, AlertsData } from '@perses-dev/spec';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
+import type { AlertTableOptions } from './alert-table-model';
 import { AlertTablePanel } from './AlertTablePanel';
+
+const mocks = vi.hoisted(() => ({
+  createSilence: vi.fn().mockResolvedValue({ silenceID: 'silence-1' }),
+}));
 
 vi.mock('@perses-dev/plugin-system', async (importOriginal) => {
   const actual = await importOriginal<typeof PluginSystemModule>();
   const noVariables = {};
   return {
     ...actual,
-    useDatasourceClient: vi.fn().mockReturnValue({ data: undefined }),
+    useDatasourceClient: vi.fn().mockReturnValue({ data: { createSilence: mocks.createSilence } }),
     useAllVariableValues: vi.fn().mockReturnValue(noVariables),
   };
 });
 
-const SPEC = { defaultGroupBy: [] };
+const SPEC: AlertTableOptions = { defaultGroupBy: [] };
 const CONTENT_DIMENSIONS = { width: 800, height: 600 };
 
-const makeAlert = (id: string, runbookUrl: string): Alert => ({
+const makeAlert = (id: string, runbookUrl: string, extraLabels: Record<string, string> = {}): Alert => ({
   id,
   name: `Alert-${id}`,
   state: 'firing',
-  labels: { alertname: `Alert-${id}` },
+  labels: { alertname: `Alert-${id}`, ...extraLabels },
   annotations: { runbook_url: runbookUrl },
   severity: 'critical',
   startsAt: '2024-01-01T00:00:00Z',
@@ -80,5 +85,92 @@ describe('AlertTablePanel runbook link', () => {
   ])('does not link to %s', (url) => {
     renderPanel(url);
     expect(screen.queryByRole('link', { name: 'View runbook' })).not.toBeInTheDocument();
+  });
+});
+
+describe('AlertTablePanel', () => {
+  beforeEach(() => {
+    mocks.createSilence.mockClear();
+  });
+
+  it('auto-expands alerts on initial render when defaultGroupBy is empty', () => {
+    const queryResults = [{ data: { alerts: [makeAlert('a', ''), makeAlert('b', '')] } }] as unknown as Array<
+      PanelData<AlertsData>
+    >;
+
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SnackbarProvider>
+          <AlertTablePanel
+            spec={{ defaultGroupBy: [] }}
+            queryResults={queryResults}
+            contentDimensions={CONTENT_DIMENSIONS}
+          />
+        </SnackbarProvider>
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByText('Alert-a')).toBeInTheDocument();
+    expect(screen.getByText('Alert-b')).toBeInTheDocument();
+  });
+
+  it('invalidates both AlertsQuery and SilencesQuery with refetchType all when silencing an alert', async () => {
+    const queryClient = new QueryClient();
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+    const queryResults = [{ data: { alerts: [makeAlert('a', '')] } }] as unknown as Array<PanelData<AlertsData>>;
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <SnackbarProvider>
+          <AlertTablePanel
+            spec={{ defaultGroupBy: [] }}
+            queryResults={queryResults}
+            contentDimensions={CONTENT_DIMENSIONS}
+          />
+        </SnackbarProvider>
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Silence alert' }));
+    fireEvent.change(screen.getByLabelText(/Creator/), { target: { value: 'alice' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+    await waitFor(() => {
+      expect(mocks.createSilence).toHaveBeenCalledTimes(1);
+    });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['query', 'AlertsQuery'], refetchType: 'all' });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['query', 'SilencesQuery'], refetchType: 'all' });
+  });
+
+  it('wraps group row summary chips for mapped and unmapped columns', () => {
+    const queryResults = [
+      {
+        data: {
+          alerts: [
+            makeAlert('a', '', { severity: 'critical', env: 'prod' }),
+            makeAlert('b', '', { severity: 'warning', env: 'staging' }),
+          ],
+        },
+      },
+    ] as unknown as Array<PanelData<AlertsData>>;
+    const spec: AlertTableOptions = {
+      defaultGroupBy: [],
+      columns: [{ name: 'severity' }, { name: 'env' }],
+      labelColorMappings: [{ labelKey: 'severity', mode: 'severity' }],
+    };
+
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SnackbarProvider>
+          <AlertTablePanel spec={spec} queryResults={queryResults} contentDimensions={CONTENT_DIMENSIONS} />
+        </SnackbarProvider>
+      </QueryClientProvider>,
+    );
+
+    const mappedChipStack = screen.getByText('1 critical').closest('.MuiStack-root');
+    const unmappedChipStack = screen.getByText('1 prod').closest('.MuiStack-root');
+
+    expect(mappedChipStack).toHaveStyle({ flexWrap: 'wrap' });
+    expect(unmappedChipStack).toHaveStyle({ flexWrap: 'wrap' });
   });
 });
