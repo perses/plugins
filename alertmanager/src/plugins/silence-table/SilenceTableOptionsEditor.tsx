@@ -11,7 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { Checkbox, FormControlLabel } from '@mui/material';
+import { Checkbox, FormControlLabel, Stack } from '@mui/material';
 import { OptionsEditorGroup } from '@perses-dev/components';
 import type { OptionsEditorProps } from '@perses-dev/plugin-system';
 import { produce } from 'immer';
@@ -19,28 +19,28 @@ import type { ReactElement } from 'react';
 import { useCallback } from 'react';
 
 import type { SilenceAction, SilenceTableOptions } from './silence-table-model';
-import { ALL_SILENCE_ACTIONS } from './silence-table-model';
+import { ALL_SILENCE_ACTIONS, DEFAULT_SILENCE_ACTIONS } from './silence-table-model';
 
 const ACTION_LABELS: Record<SilenceAction, string> = {
   expire: 'Expire silence',
+  create: 'Create silence',
 };
 
 export function SilenceTableOptionsEditor(props: OptionsEditorProps<SilenceTableOptions>): ReactElement {
   const { value, onChange } = props;
-  const effectiveActions = value.allowedActions ?? ALL_SILENCE_ACTIONS;
+  const effectiveActions = value.allowedActions ?? DEFAULT_SILENCE_ACTIONS;
 
   const handleToggle = useCallback(
     (action: SilenceAction, checked: boolean) => {
       onChange(
         produce(value, (draft) => {
-          const current = draft.allowedActions ?? [...ALL_SILENCE_ACTIONS];
+          const current = draft.allowedActions ?? [...DEFAULT_SILENCE_ACTIONS];
           if (checked) {
             if (!current.includes(action)) current.push(action);
+            draft.allowedActions = current;
           } else {
-            const idx = current.indexOf(action);
-            if (idx >= 0) current.splice(idx, 1);
+            draft.allowedActions = current.filter((a) => a !== action);
           }
-          draft.allowedActions = current;
         }),
       );
     },
@@ -49,19 +49,21 @@ export function SilenceTableOptionsEditor(props: OptionsEditorProps<SilenceTable
 
   return (
     <OptionsEditorGroup title="Actions">
-      {ALL_SILENCE_ACTIONS.map((action) => (
-        <FormControlLabel
-          key={action}
-          control={
-            <Checkbox
-              checked={effectiveActions.includes(action)}
-              onChange={(e) => handleToggle(action, e.target.checked)}
-              size="small"
-            />
-          }
-          label={ACTION_LABELS[action]}
-        />
-      ))}
+      <Stack spacing={1}>
+        {ALL_SILENCE_ACTIONS.map((action) => (
+          <FormControlLabel
+            key={action}
+            control={
+              <Checkbox
+                checked={effectiveActions.includes(action)}
+                onChange={(e) => handleToggle(action, e.target.checked)}
+                size="small"
+              />
+            }
+            label={ACTION_LABELS[action]}
+          />
+        ))}
+      </Stack>
     </OptionsEditorGroup>
   );
 }

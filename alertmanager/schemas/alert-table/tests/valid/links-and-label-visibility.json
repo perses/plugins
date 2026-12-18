@@ -1,0 +1,14 @@
+{
+  "kind": "AlertTable",
+  "spec": {
+    "showLabels": false,
+    "hiddenLabels": ["prometheus"],
+    "allowedActions": ["source"],
+    "links": [
+      {
+        "name": "Runbook",
+        "url": "https://runbooks.example.com/${alertname}"
+      }
+    ]
+  }
+}

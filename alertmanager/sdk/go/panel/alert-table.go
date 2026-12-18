@@ -48,6 +48,7 @@ type AlertAction string
 const (
 	SilenceAction AlertAction = "silence"
 	RunbookAction AlertAction = "runbook"
+	SourceAction  AlertAction = "source"
 )
 
 type LabelColorMode string
@@ -83,13 +84,22 @@ type LabelColorMapping struct {
 	Overrides []LabelColorOverride `json:"overrides,omitempty" yaml:"overrides,omitempty"`
 }
 
+type AlertLink struct {
+	Name       string `json:"name" yaml:"name"`
+	URL        string `json:"url" yaml:"url"`
+	OpenNewTab *bool  `json:"openNewTab,omitempty" yaml:"openNewTab,omitempty"`
+}
+
 type PluginSpec struct {
-	DefaultGroupBy      []string              `json:"defaultGroupBy,omitempty" yaml:"defaultGroupBy,omitempty"`
-	Columns             []ColumnDefinition    `json:"columns,omitempty" yaml:"columns,omitempty"`
-	Deduplication       *DeduplicationConfig  `json:"deduplication,omitempty" yaml:"deduplication,omitempty"`
-	AllowedActions      []AlertAction         `json:"allowedActions,omitempty" yaml:"allowedActions,omitempty"`
+	DefaultGroupBy       *[]string            `json:"defaultGroupBy,omitempty" yaml:"defaultGroupBy,omitempty"`
+	Columns              []ColumnDefinition   `json:"columns,omitempty" yaml:"columns,omitempty"`
+	Deduplication        *DeduplicationConfig `json:"deduplication,omitempty" yaml:"deduplication,omitempty"`
+	AllowedActions       *[]AlertAction       `json:"allowedActions,omitempty" yaml:"allowedActions,omitempty"`
 	RunbookAnnotationKey string               `json:"runbookAnnotationKey,omitempty" yaml:"runbookAnnotationKey,omitempty"`
-	LabelColorMappings  []LabelColorMapping   `json:"labelColorMappings,omitempty" yaml:"labelColorMappings,omitempty"`
+	LabelColorMappings   []LabelColorMapping  `json:"labelColorMappings,omitempty" yaml:"labelColorMappings,omitempty"`
+	ShowLabels           *bool                `json:"showLabels,omitempty" yaml:"showLabels,omitempty"`
+	HiddenLabels         []string             `json:"hiddenLabels,omitempty" yaml:"hiddenLabels,omitempty"`
+	Links                []AlertLink          `json:"links,omitempty" yaml:"links,omitempty"`
 }
 
 type Option func(plugin *Builder) error

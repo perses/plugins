@@ -12,9 +12,11 @@
 // limitations under the License.
 
 import {
+  Autocomplete,
   Box,
   Button,
   Checkbox,
+  Chip,
   Divider,
   FormControl,
   FormControlLabel,
@@ -23,6 +25,7 @@ import {
   MenuItem,
   Select,
   Stack,
+  Switch,
   TextField,
   Typography,
 } from '@mui/material';
@@ -31,7 +34,7 @@ import type { OptionsEditorProps } from '@perses-dev/plugin-system';
 import { produce } from 'immer';
 import DeleteIcon from 'mdi-material-ui/Delete';
 import PlusIcon from 'mdi-material-ui/Plus';
-import type { ReactElement } from 'react';
+import type { ChangeEvent, ReactElement, SyntheticEvent } from 'react';
 import { useCallback } from 'react';
 
 import type { AlertTableOptions, LabelColorMapping, LabelColorOverride } from './alert-table-model';
@@ -176,6 +179,31 @@ function LabelMappingEntry({
 export function AlertTableLabelsEditor(props: OptionsEditorProps<AlertTableOptions>): ReactElement {
   const { value, onChange } = props;
   const mappings = value.labelColorMappings ?? [];
+  const showLabels = value.showLabels ?? true;
+  const hiddenLabels = value.hiddenLabels ?? [];
+
+  const handleShowLabelsChange = useCallback(
+    (_event: ChangeEvent<HTMLInputElement>, checked: boolean): void => {
+      onChange(
+        produce(value, (draft) => {
+          draft.showLabels = checked ? undefined : false;
+        }),
+      );
+    },
+    [value, onChange],
+  );
+
+  const handleHiddenLabelsChange = useCallback(
+    (_event: SyntheticEvent, newLabels: string[]): void => {
+      const sanitized = [...new Set(newLabels.map((label) => label.trim()).filter(Boolean))];
+      onChange(
+        produce(value, (draft) => {
+          draft.hiddenLabels = sanitized.length > 0 ? sanitized : undefined;
+        }),
+      );
+    },
+    [value, onChange],
+  );
 
   const handleAddMapping = useCallback((): void => {
     onChange(
@@ -212,28 +240,62 @@ export function AlertTableLabelsEditor(props: OptionsEditorProps<AlertTableOptio
   );
 
   return (
-    <OptionsEditorGroup title="Label Color Mappings">
-      <Stack spacing={2}>
-        {mappings.length === 0 && (
-          <Typography variant="body2" color="text.secondary">
-            No label color mappings configured. Add one to color label values in the table.
-          </Typography>
-        )}
-        {mappings.map((mapping, index) => (
-          <Box key={index}>
-            {index > 0 && <Divider sx={{ mb: 2 }} />}
-            <LabelMappingEntry
-              mapping={mapping}
-              index={index}
-              onUpdate={handleUpdateMapping}
-              onRemove={handleRemoveMapping}
+    <>
+      <OptionsEditorGroup title="Label Visibility">
+        <Stack spacing={2}>
+          <FormControlLabel
+            control={<Switch checked={showLabels} onChange={handleShowLabelsChange} size="small" />}
+            label="Show labels column"
+          />
+          {showLabels && (
+            <Autocomplete<string, true, false, true>
+              multiple
+              freeSolo
+              options={[] as string[]}
+              value={hiddenLabels}
+              onChange={handleHiddenLabelsChange}
+              renderTags={(tagValues, getTagProps): ReactElement[] =>
+                tagValues.map((option, index) => {
+                  const { key, ...rest } = getTagProps({ index });
+                  return <Chip key={key} label={option} size="small" variant="outlined" {...rest} />;
+                })
+              }
+              renderInput={(params) => (
+                <TextField
+                  {...params}
+                  size="small"
+                  label="Hidden labels"
+                  placeholder="Type a label key and press Enter"
+                  helperText="Label keys to omit from the Labels column. All labels remain visible in the expanded alert details."
+                />
+              )}
             />
-          </Box>
-        ))}
-        <Button variant="outlined" size="small" startIcon={<PlusIcon />} onClick={handleAddMapping}>
-          Add label mapping
-        </Button>
-      </Stack>
-    </OptionsEditorGroup>
+          )}
+        </Stack>
+      </OptionsEditorGroup>
+      <OptionsEditorGroup title="Label Color Mappings">
+        <Stack spacing={2}>
+          {mappings.length === 0 && (
+            <Typography variant="body2" color="text.secondary">
+              No label color mappings configured. Add one to color label values in the table.
+            </Typography>
+          )}
+          {mappings.map((mapping, index) => (
+            <Box key={index}>
+              {index > 0 && <Divider sx={{ mb: 2 }} />}
+              <LabelMappingEntry
+                mapping={mapping}
+                index={index}
+                onUpdate={handleUpdateMapping}
+                onRemove={handleRemoveMapping}
+              />
+            </Box>
+          ))}
+          <Button variant="outlined" size="small" startIcon={<PlusIcon />} onClick={handleAddMapping}>
+            Add label mapping
+          </Button>
+        </Stack>
+      </OptionsEditorGroup>
+    </>
   );
 }
