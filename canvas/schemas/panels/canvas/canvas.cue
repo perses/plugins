@@ -18,7 +18,9 @@ import (
 )
 
 kind: "Canvas"
-spec: close({
+spec: #spec
+
+#spec: {
 	legend?:                 #legend
 	thresholds?:             common.#thresholds
 	edgeThresholds?:         common.#thresholds
@@ -32,7 +34,7 @@ spec: close({
 	nodes?:                  [...#node]
 	edges?:                  [...#edge]
 	graphGeneration?:        #graphGeneration
-})
+}
 
 #graphGeneration: {
 	enabled?:           bool

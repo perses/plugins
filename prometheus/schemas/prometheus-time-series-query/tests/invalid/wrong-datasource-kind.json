@@ -1,0 +1,10 @@
+{
+  "kind": "PrometheusTimeSeriesQuery",
+  "spec": {
+    "datasource": {
+      "kind": "LokiDatasource",
+      "name": "example"
+    },
+    "query": "up"
+  }
+}

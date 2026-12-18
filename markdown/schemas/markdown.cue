@@ -14,7 +14,9 @@
 package model
 
 kind: "Markdown"
-spec: close({
+spec: #spec
+
+#spec: {
 	text:        string
 	renderHtml?: bool
-})
+}

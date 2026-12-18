@@ -36,9 +36,11 @@ import (
 }
 
 kind: "TracingGanttChart"
-spec: close({
+spec: #spec
+
+#spec: {
 	visual?:    #visual
 	links?:     #links
 	selection?: common.#selection
 	actions?:   common.#actions
-})
+}

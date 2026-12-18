@@ -21,7 +21,9 @@ import (
 #kind: "GreptimeDBDatasource"
 
 kind: #kind
-spec: __closeAll({
+spec: #spec
+
+#spec: {
 	datasource.#HTTPDatasourceSpec...
 
 	// headers are forwarded on GreptimeDB SQL API requests (e.g. Authorization).
@@ -29,6 +31,9 @@ spec: __closeAll({
 	// headers at datasource init instead of storing credentials in dashboard JSON.
 	// When using proxy, prefer proxy.spec.headers or proxy.spec.secret for sensitive values.
 	headers?: {[string]: string}
-})
+}
 
-#selector: common.#datasourceSelector & {_kind: #kind}
+#selector: =~common.#variableSyntaxRegex | close({
+	kind!: #kind
+	name?: string
+})

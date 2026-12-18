@@ -19,7 +19,9 @@ import (
 )
 
 kind: "VictoriaLogsFieldNamesVariable"
-spec: close(__closeAll({
-	ds.#selector...
-	query: strings.MinRunes(1)
-}))
+spec: #spec
+
+#spec: {
+	datasource?: ds.#selector
+	query:       strings.MinRunes(1)
+}

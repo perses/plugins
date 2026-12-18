@@ -18,6 +18,8 @@ import (
 )
 
 kind: "DatasourceVariable"
-spec: close({
+spec: #spec
+
+#spec: {
 	datasourcePluginKind: strings.MinRunes(1)
-})
+}

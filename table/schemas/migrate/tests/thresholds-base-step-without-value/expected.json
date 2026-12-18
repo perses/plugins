@@ -15,8 +15,7 @@
         "condition": {
           "kind": "Range",
           "spec": {
-            "max": 86400,
-            "min": -1000000000000000
+            "max": 86400
           }
         },
         "textColor": "#5794f2"

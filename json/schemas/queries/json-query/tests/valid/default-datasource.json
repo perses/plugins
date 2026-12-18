@@ -1,0 +1,6 @@
+{
+  "kind": "JsonQuery",
+  "spec": {
+    "endpointUrl": "/api"
+  }
+}

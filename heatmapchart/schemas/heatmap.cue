@@ -18,7 +18,9 @@ import (
 )
 
 kind: "HeatMapChart"
-spec: close({
+spec: #spec
+
+#spec: {
 	yAxisFormat?: common.#format
 	countFormat?: common.#format
 	// The visual map is an helper for highlighting cell with the targeted value
@@ -29,4 +31,4 @@ spec: close({
 		max: >=min
 	}
 	logBase?: 2 | 10
-})
+}

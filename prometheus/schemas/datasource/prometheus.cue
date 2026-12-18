@@ -21,7 +21,9 @@ import (
 )
 
 kind: #kind
-spec: __closeAll({
+spec: #spec
+
+#spec: {
 	datasource.#HTTPDatasourceSpec...
 	scrapeInterval?: =~#durationRegex
 	queryParams?:    {[string]: string}
@@ -29,7 +31,7 @@ spec: __closeAll({
 		enable: bool
 		links?: [...#exemplarLink]
 	}
-})
+}
 
 // A link shown on each exemplar that carries the `traceIDLabel` label.
 // `url` is a template: `${traceId}` is replaced with the value of that label.
@@ -43,4 +45,7 @@ spec: __closeAll({
 
 #durationRegex: "^(\\d+y)?(\\d+w)?(\\d+d)?(\\d+h)?(\\d+m)?(\\d+s)?(\\d+ms)?$"
 
-#selector: common.#datasourceSelector & {_kind: #kind}
+#selector: =~common.#variableSyntaxRegex | close({
+	kind!: #kind
+	name?: string
+})

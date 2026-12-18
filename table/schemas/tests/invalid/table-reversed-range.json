@@ -1,0 +1,16 @@
+{
+  "kind": "Table",
+  "spec": {
+    "cellSettings": [
+      {
+        "condition": {
+          "kind": "Range",
+          "spec": {
+            "min": 3,
+            "max": 2
+          }
+        }
+      }
+    ]
+  }
+}

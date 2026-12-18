@@ -1,0 +1,15 @@
+{
+  "kind": "BarChart",
+  "spec": {
+    "calculation": "last",
+    "visual": {
+      "colorOverrides": [
+        {
+          "regex": "x",
+          "color": "red",
+          "unexpected": true
+        }
+      ]
+    }
+  }
+}
