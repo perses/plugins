@@ -26,6 +26,7 @@ interface CustomTooltipProps {
   theme: Theme;
   yAxisFormat?: FormatOptions;
   countFormat?: FormatOptions;
+  formatWithUserTimeZone: (date: Date, formatString: string) => string;
 }
 
 export function generateTooltipHTML({
@@ -36,11 +37,12 @@ export function generateTooltipHTML({
   theme,
   yAxisFormat,
   countFormat,
+  formatWithUserTimeZone,
 }: CustomTooltipProps): string {
   const [xIndex, yLower, yUpper] = data;
   const xAxisLabel = xAxisCategories[xIndex];
 
-  const { formattedDate, formattedTime } = getDateAndTime(xAxisLabel);
+  const { formattedDate, formattedTime } = getDateAndTime(xAxisLabel, formatWithUserTimeZone);
 
   const tooltipHeader = css`
     border-bottom: 1px solid ${theme.palette.grey[500]};

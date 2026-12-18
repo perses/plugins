@@ -23,7 +23,29 @@ spec:
   # will also query the /api/v1/query_exemplars endpoint.
   exemplars:
     enable: <boolean>
+    # Links shown on each exemplar, e.g. to open its trace in a tracing UI.
+    links:
+      - <Exemplar link specification> # Optional
 ```
+
+### Exemplar link specification
+
+```yaml
+# Text of the link. The URL is displayed when not set.
+name: <string> # Optional
+
+# URL template of the link. ${traceId} is replaced with the trace ID of the exemplar.
+# It must be a relative URL or use one of the following schemes: http, https, mailto, tel, sms, slack, msteams, vscode,
+# vscode-insiders, zoommtg. Any other scheme (e.g. javascript:) is rejected.
+# When the URL contains variables, the interpolated URL must follow the same rule, or the link is not displayed.
+url: <string>
+
+# Name of the exemplar label that holds the trace ID, e.g. trace_id.
+# The link is not shown on exemplars that don't have this label.
+traceIDLabel: <string>
+```
+
+See [exemplar links](./README.md#linking-exemplars-to-traces) for more details.
 
 ### HTTP Proxy specification
 
@@ -267,8 +289,9 @@ spec:
   datasource: <Prometheus Datasource selector> # Optional
 
   # The promql expression, executed as a range query over the time range of the dashboard.
-  # Each series returned becomes an annotation, spanning from the timestamp of its first sample
-  # to the timestamp of its last one.
+  # Each series returned is split into annotations: consecutive samples (at most one step apart)
+  # form a region spanning from the first to the last of them, and a gap starts a new annotation.
+  # An isolated sample becomes a point annotation.
   expr: <string>
 
   # Title displayed in the annotation tooltip.

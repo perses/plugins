@@ -114,7 +114,7 @@ function LabelValueSummaryChips({
   }
 
   return (
-    <Stack direction="row" spacing={0.5}>
+    <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
       {Object.entries(counts)
         .toSorted(([, a], [, b]) => b - a)
         .map(([value, count]) => {
@@ -293,7 +293,7 @@ function AlertGroupRow({
           if (counts) {
             return (
               <TableCell key={colIdx}>
-                <Stack direction="row" spacing={0.5}>
+                <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
                   {Object.entries(counts)
                     .toSorted(([, a], [, b]) => b - a)
                     .map(([value, count]) => (
@@ -363,8 +363,8 @@ export function AlertTablePanel({ spec, queryResults, contentDimensions }: Alert
         await amClient.createSilence(silence);
         setSilenceTarget(null);
         successSnackbar('Silence created successfully');
-        queryClient.invalidateQueries({ queryKey: ['query', 'AlertsQuery'] });
-        queryClient.invalidateQueries({ queryKey: ['query', 'SilencesQuery'] });
+        queryClient.invalidateQueries({ queryKey: ['query', 'AlertsQuery'], refetchType: 'all' });
+        queryClient.invalidateQueries({ queryKey: ['query', 'SilencesQuery'], refetchType: 'all' });
       } catch (err) {
         exceptionSnackbar(err);
       }
@@ -521,8 +521,8 @@ export function AlertTablePanel({ spec, queryResults, contentDimensions }: Alert
     return result;
   }, [alerts, groupBy, allTrackedKeys, sortState]);
 
-  const currentKeys = useMemo(() => groups.map((g) => g.key).join('\0'), [groups]);
-  const [previousGroupKeys, setPreviousGroupKeys] = useState('');
+  const currentKeys = useMemo(() => `${groups.length}:${groups.map((g) => g.key).join('\0')}`, [groups]);
+  const [previousGroupKeys, setPreviousGroupKeys] = useState<string | null>(null);
   if (currentKeys !== previousGroupKeys) {
     setPreviousGroupKeys(currentKeys);
 

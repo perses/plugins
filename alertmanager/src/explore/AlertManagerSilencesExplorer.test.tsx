@@ -15,7 +15,7 @@ import { SnackbarProvider } from '@perses-dev/components';
 import type * as PluginSystemModule from '@perses-dev/plugin-system';
 import type { QueryDefinition } from '@perses-dev/spec';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactElement, ReactNode } from 'react';
 
 import { AlertManagerSilencesExplorer } from './AlertManagerSilencesExplorer';
@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   data: {} as { queries?: QueryDefinition[] },
   setData: vi.fn(),
   refresh: vi.fn(),
+  createSilence: vi.fn().mockResolvedValue({ silenceID: 'silence-1' }),
 }));
 
 vi.mock('@perses-dev/explore', () => ({
@@ -39,7 +40,7 @@ vi.mock('@perses-dev/plugin-system', async (importOriginal) => {
   return {
     ...actual,
     useTimeRange: (): unknown => ({ refresh: mocks.refresh }),
-    useDatasourceClient: (): unknown => ({ data: undefined }),
+    useDatasourceClient: (): unknown => ({ data: { createSilence: mocks.createSilence } }),
     DataQueriesProvider: ({ children }: { children: ReactNode }): ReactNode => children,
     MultiQueryEditor: ({
       onChange,
@@ -63,20 +64,22 @@ function makeQuery(spec: Record<string, unknown>): QueryDefinition {
   };
 }
 
-function renderExplorer(): void {
+function renderExplorer(queryClient = new QueryClient()): QueryClient {
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={queryClient}>
       <SnackbarProvider>
         <AlertManagerSilencesExplorer />
       </SnackbarProvider>
     </QueryClientProvider>,
   );
+  return queryClient;
 }
 
 describe('AlertManagerSilencesExplorer', () => {
   beforeEach(() => {
     mocks.setData.mockClear();
     mocks.refresh.mockClear();
+    mocks.createSilence.mockClear();
   });
 
   it('refreshes the queries when Run Query is clicked again', () => {
@@ -99,5 +102,24 @@ describe('AlertManagerSilencesExplorer', () => {
 
     expect(mocks.setData).toHaveBeenCalledWith({ queries: [makeQuery({ filters: ['alertname="Watchdog"'] })] });
     expect(mocks.refresh).not.toHaveBeenCalled();
+  });
+
+  it('invalidates both SilencesQuery and AlertsQuery with refetchType all when creating a silence', async () => {
+    mocks.data = { queries: [makeQuery({ filters: [] })] };
+    const queryClient = new QueryClient();
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+    renderExplorer(queryClient);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create Silence' }));
+    fireEvent.change(screen.getByLabelText('Label name'), { target: { value: 'alertname' } });
+    fireEvent.change(screen.getByLabelText('Value'), { target: { value: 'Watchdog' } });
+    fireEvent.change(screen.getByLabelText(/Creator/), { target: { value: 'alice' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+    await waitFor(() => {
+      expect(mocks.createSilence).toHaveBeenCalledTimes(1);
+    });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['query', 'SilencesQuery'], refetchType: 'all' });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['query', 'AlertsQuery'], refetchType: 'all' });
   });
 });

@@ -263,6 +263,7 @@ export const StatChartBase: FC<StatChartProps> = (props) => {
         <EChart
           sx={{
             width: '100%',
+            marginTop: 'auto',
           }}
           style={{
             // ECharts rounds the height to the nearest integer by default.

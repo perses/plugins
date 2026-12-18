@@ -6,7 +6,7 @@ The Table plugin displays data in a structured tabular format in Perses dashboar
 
 ## Main customizations
 
-- **General settings**: configure table-wide behavior like pagination and column filtering.
+- **General settings**: configure table-wide behavior like pagination and column filtering. When filtering is enabled, each column header (except columns rendering an embedded panel) shows a filter button that lists the column's **displayed values** (after cell settings and unit formatting are applied), not the raw underlying values.
 - **Column settings**: customize each column independently (for example configure unit & visibility, add external link, define conditional formatting rules).
 - **Cell settings**: define conditional formatting rules that apply globally across matching cells.
 - **Item actions**: add row/item selection actions to trigger links or interactions from selected items.
@@ -31,6 +31,40 @@ columnSettings:
 ```
 
 Some visualizations like `GaugeChart` have their customization options fully supported through the form. For the others, you can still provide customization with direct JSON editing.
+
+## Tags
+
+Table columns can render their values as colored tags. This is configured with `tags` in `columnSettings`, and is
+useful to identify specific values at a glance, like a status, an environment or a severity. When `delimiter` is set,
+a value like `prod,eu,critical` is split into one tag per part.
+
+When column filtering is enabled, the filter of a tag column lists each tag as it is displayed, and keeps the rows that
+have any of the selected tags.
+
+Each tag gets the background color of the first matching cell setting of the column, then of the first matching global
+cell setting. Tags without one are colored according to `colorMode`:
+
+- `auto` (default): a color derived from the tag value, so the same value always has the same color.
+- `palette`: a color of the theme categorical palette (the one used by charts), also derived from the tag value.
+- `manual`: the `defaultColor`, or a neutral grey when it is not set.
+
+```yaml
+columnSettings:
+  - name: "tags"
+    tags:
+      delimiter: ","
+      colorMode: "manual"
+      defaultColor: "#9e9e9e"
+    cellSettings:
+      - condition:
+          kind: "Value"
+          spec:
+            value: "critical"
+        backgroundColor: "#d32f2f"
+```
+
+To display several columns as tags in a single column, build the delimited value in the query, for example with the
+PromQL `label_join` function.
 
 ## Cell links
 The cell link feature turns static tables into powerful navigation hubs. By pulling cell values and variables directly into your URLs, you can build context-aware links that bridge your dashboards with other workflows.
@@ -215,6 +249,10 @@ This transformation pivots multi-series rows into a **time × label** matrix (Gr
 - **Cells** hold the metric value field (default `value`)
 - Missing series at a given time stay sparse (no cell)
 - On duplicate `(row, label)`, the last value wins
+
+When this transformation is enabled, the table uses a range query and builds one row per sample before it applies any transformation. The place of Pivot by label in the list does not change that. Disabling it leaves the previous behavior in place: one row per series, from the latest sample.
+
+The other transformations then see this expanded input, so their result can differ from the same transformations on an instant query.
 
 Useful for checkerboard / heat-map style tables (metric values per label over time) combined with Table `cellSettings` range colors.
 

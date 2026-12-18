@@ -12,6 +12,7 @@
 // limitations under the License.
 
 import type { DatasourcePlugin } from '@perses-dev/plugin-system';
+import type { BuiltinVariableDefinition } from '@perses-dev/spec';
 
 import type { LokiClient } from '../../model/loki-client';
 import {
@@ -58,8 +59,40 @@ const createClient: DatasourcePlugin<LokiDatasourceSpec, LokiClient>['createClie
   };
 };
 
+// Placeholders, replaced with the step by the time series query.
+const getBuiltinVariableDefinitions: () => BuiltinVariableDefinition[] = () => [
+  {
+    kind: 'BuiltinVariable',
+    spec: {
+      name: '__interval',
+      value: () => '$__interval',
+      source: 'Loki',
+      display: {
+        name: '__interval',
+        description:
+          'The spacing between data points of a metric query, calculated from the time range and the panel width, with a minimum of 15s. Use it as the range of functions like count_over_time() to get one non-overlapping window per point.',
+        hidden: true,
+      },
+    },
+  },
+  {
+    kind: 'BuiltinVariable',
+    spec: {
+      name: '__interval_ms',
+      value: () => '$__interval_ms',
+      source: 'Loki',
+      display: {
+        name: '__interval_ms',
+        description: 'Same as $__interval but in milliseconds.',
+        hidden: true,
+      },
+    },
+  },
+];
+
 export const LokiDatasource: DatasourcePlugin<LokiDatasourceSpec, LokiClient> = {
   createClient,
+  getBuiltinVariableDefinitions,
   OptionsEditorComponent: LokiDatasourceEditor,
   createInitialOptions: () => ({ directUrl: '' }),
 };

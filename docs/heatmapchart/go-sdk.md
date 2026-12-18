@@ -73,7 +73,7 @@ import heatmap "github.com/perses/plugins/heatmapchart/sdk/go"
 heatmap.Min(0.0)
 ```
 
-Set the minimum value for the heatmap range.
+Set the minimum value of the Y axis.
 
 ### Max
 
@@ -85,7 +85,7 @@ import heatmap "github.com/perses/plugins/heatmapchart/sdk/go"
 heatmap.Max(100.0)
 ```
 
-Set the maximum value for the heatmap range.
+Set the maximum value of the Y axis.
 
 ### WithLogBase
 
@@ -97,7 +97,7 @@ import heatmap "github.com/perses/plugins/heatmapchart/sdk/go"
 heatmap.WithLogBase(2)
 ```
 
-Set the logarithmic base used by the heatmap.
+Set the logarithmic base used by the heatmap Y axis. Only `2` and `10` are supported: any other value returns an error.
 
 ## Example
 

@@ -28,7 +28,7 @@ import {
   useChartsTheme,
   ContentWithLegend,
   DEFAULT_TOOLTIP_CONFIG,
-  getFormattedMultipleYAxes,
+  getFormattedMultipleYAxesLayout,
   DEFAULT_LEGEND,
   formatValue,
   getTimeSeriesValues,
@@ -49,7 +49,12 @@ import type { ReactElement } from 'react';
 import { memo, useCallback, useId, useMemo, useRef, useState } from 'react';
 
 import type { TimeSeriesChartOptions } from './time-series-chart-model';
-import { DEFAULT_FORMAT, DEFAULT_VISUAL, THRESHOLD_PLOT_INTERVAL } from './time-series-chart-model';
+import {
+  DEFAULT_FORMAT,
+  DEFAULT_VISUAL,
+  resolveMultipleYAxisFormats,
+  THRESHOLD_PLOT_INTERVAL,
+} from './time-series-chart-model';
 import { TimeSeriesChartBase } from './TimeSeriesChartBase';
 import type { TimeSeriesAnnotation } from './utils/annotation';
 import { convertAnnotationToTimeSeriesAnnotation } from './utils/annotation';
@@ -60,6 +65,7 @@ import {
   convertPanelYAxis,
   getThresholdSeries,
   convertPercentThreshold,
+  getYAxisBounds,
 } from './utils/data-transform';
 import { getSeriesColor } from './utils/palette-gen';
 
@@ -136,30 +142,15 @@ function TimeSeriesChartPanelComponent(props: TimeSeriesChartProps): ReactElemen
     return convertPanelYAxis(yAxis);
   }, [yAxis]);
 
-  // Collect unique formats from query settings that differ from the base format
-  // These will create additional Y axes on the right side
-  const { additionalFormats, formatToYAxisIndex } = useMemo(() => {
-    const baseUnit = format?.unit ?? 'decimal';
-    const additionalFormats: Array<typeof format> = [];
-    const formatToYAxisIndex = new Map<string, number>();
+  // The min and max applied to the chart, so the percent thresholds are placed within the displayed range.
+  const { min: yAxisMin, max: yAxisMax } = getYAxisBounds(yAxis);
 
-    // Index 0 is reserved for the base Y axis
-    formatToYAxisIndex.set(baseUnit, 0);
-
-    // Collect unique formats from query settings
-    for (const qs of querySettingsList ?? []) {
-      if (qs.format?.unit && qs.format.unit !== baseUnit) {
-        const unitKey = qs.format.unit;
-        if (!formatToYAxisIndex.has(unitKey)) {
-          // Add new format - index is 1 + position in additionalFormats array
-          formatToYAxisIndex.set(unitKey, 1 + additionalFormats.length);
-          additionalFormats.push(qs.format);
-        }
-      }
-    }
-
-    return { additionalFormats, formatToYAxisIndex };
-  }, [format, querySettingsList]);
+  // The left axis is the panel unit, unless every query overrides it.
+  // Extra units keep the querySettings order and are drawn on the right.
+  const { additionalFormats, formatToYAxisIndex, leftFormat } = useMemo(
+    () => resolveMultipleYAxisFormats(props.spec.yAxis?.format, querySettingsList, queryResults.length),
+    [props.spec.yAxis?.format, querySettingsList, queryResults.length],
+  );
 
   const [selectedLegendItems, setSelectedLegendItems] = useState<SelectedLegendItemState>('ALL');
   const [legendSorting, setLegendSorting] = useState<NonNullable<LegendProps['tableProps']>['sorting']>();
@@ -383,9 +374,9 @@ function TimeSeriesChartPanelComponent(props: TimeSeriesChartProps): ReactElemen
         const stepOption: StepOptions = {
           color: thresholdLineColor,
           value:
-            // yAxis is passed here since it corresponds to dashboard JSON instead of the already converted ECharts yAxis
+            // The bounds are taken from the dashboard JSON instead of the already converted ECharts yAxis
             thresholds.mode === 'percent'
-              ? convertPercentThreshold(step.value, timeChartData, yAxis?.max, yAxis?.min)
+              ? convertPercentThreshold(step.value, timeChartData, yAxisMax, yAxisMin)
               : step.value,
         };
         const thresholdName = step.name ?? `Threshold ${index + 1}`;
@@ -423,27 +414,27 @@ function TimeSeriesChartPanelComponent(props: TimeSeriesChartProps): ReactElemen
     selectedLegendItems,
     legend,
     visual,
-    yAxis?.max,
-    yAxis?.min,
+    yAxisMax,
+    yAxisMin,
     categoricalPalette,
     chartsTheme.thresholds,
     muiTheme.palette.primary.main,
     formatToYAxisIndex,
   ]);
 
-  // Create multiple Y axes if there are additional formats
-  // Uses max values from data to compute dynamic offsets that adapt to label widths
-  const multipleYAxes = useMemo(() => {
-    if (additionalFormats.length === 0) {
-      return undefined; // Use single Y axis (default behavior)
+  const multipleYLayout = useMemo(() => {
+    const leftUnit = leftFormat.unit ?? 'decimal';
+    const panelUnit = format.unit ?? 'decimal';
+    if (additionalFormats.length === 0 && leftUnit === panelUnit) {
+      return undefined;
     }
-    // Build array of max values for each additional format (in order)
     const maxValues = additionalFormats.map((fmt) => {
       const unitKey = fmt.unit;
       return unitKey ? (maxValuesByFormat?.get(unitKey) ?? 1000) : 1000;
     });
-    return getFormattedMultipleYAxes(echartsYAxis, format, additionalFormats, maxValues);
-  }, [echartsYAxis, format, additionalFormats, maxValuesByFormat]);
+    return getFormattedMultipleYAxesLayout(echartsYAxis, leftFormat, additionalFormats, maxValues);
+  }, [echartsYAxis, format, leftFormat, additionalFormats, maxValuesByFormat]);
+  const multipleYAxes = multipleYLayout?.axes;
 
   // Translate the legend values into columns for the table legend.
   const legendColumns = useMemo(() => {
@@ -483,23 +474,23 @@ function TimeSeriesChartPanelComponent(props: TimeSeriesChartProps): ReactElemen
   }, [legend?.values, format]);
 
   const gridOverrides: GridComponentOption = useMemo(() => {
-    // When Y axes are hidden, disable containLabel to prevent auto-spacing, but add bottom padding for X axis
-    return echartsYAxis.show === false
-      ? {
-          left: 0,
-          right: 0,
-          bottom: 30,
-          containLabel: false,
-        }
-      : {
-          left: yAxis && yAxis.label ? 30 : 20,
-          // With containLabel: true in theme, ECharts auto-reserves space for axis labels.
-          // For multiple right axes, add extra padding for the last axis labels that extend beyond the grid.
-          right: additionalFormats.length > 0 ? 10 : 20,
-          bottom: 0,
-          containLabel: true,
-        };
-  }, [echartsYAxis.show, yAxis, additionalFormats.length]);
+    if (echartsYAxis.show === false) {
+      return {
+        left: 0,
+        right: 0,
+        bottom: 30,
+        containLabel: false,
+      };
+    }
+    // containLabel already fits every vertical axis label, including offset right axes.
+    const rightPad = multipleYLayout?.rightGridPadding ?? 20;
+    return {
+      left: yAxis && yAxis.label ? 30 : 20,
+      right: rightPad,
+      bottom: 0,
+      containLabel: true,
+    };
+  }, [echartsYAxis.show, yAxis, multipleYLayout]);
 
   const handleDataZoom = useCallback(
     (event: ZoomEventData): void => {

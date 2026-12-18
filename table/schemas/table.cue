@@ -28,11 +28,11 @@ spec: close({
 	pagination?:          bool
 	enableFiltering?:     bool
 	enableSorting?:       bool
-	columnSettings?: [...#columnSettings]
-	cellSettings?: [...#cellSettings]
-	transforms?: [...common.#transform]
-	selection?: common.#selection
-	actions?:   common.#actions
+	columnSettings?:      [...#columnSettings]
+	cellSettings?:        [...#cellSettings]
+	transforms?:          [...common.#transform]
+	selection?:           common.#selection
+	actions?:             common.#actions
 })
 
 #columnSettings: {
@@ -47,9 +47,17 @@ spec: close({
 	sort?:              "asc" | "desc"
 	width?:             number | "auto"
 	hide?:              bool
-	cellSettings?: [...#cellSettings]
+	cellSettings?:      [...#cellSettings]
+	tags?: {
+		delimiter?: strings.MinRunes(1)
+		colorMode?: "auto" | "palette" | "manual"
+		// defaultColor is only used (and allowed) with the manual color mode
+		if colorMode != _|_ if colorMode == "manual" {
+			defaultColor?: =~"^#(?:[0-9a-fA-F]{3}){1,2}$"
+		}
+	}
 	dataLink?: {
-		url:        string
+		url:        common.#linkURL
 		title?:     string
 		openNewTab: bool
 	}

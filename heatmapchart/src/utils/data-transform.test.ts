@@ -43,6 +43,12 @@ describe('findNearestTimestampIndex', () => {
     expect(findNearestTimestampIndex(CATEGORIES, 240_001)).toBe(-1);
   });
 
+  it('checks the time range instead of the categories range when given', () => {
+    // The range ends 10s after the last category: the sample maps to the last category.
+    expect(findNearestTimestampIndex(CATEGORIES, 245_000, { startMs: 0, endMs: 250_000 })).toBe(4);
+    expect(findNearestTimestampIndex(CATEGORIES, 250_001, { startMs: 0, endMs: 250_000 })).toBe(-1);
+  });
+
   it('returns -1 for empty categories', () => {
     expect(findNearestTimestampIndex([], 1000)).toBe(-1);
   });

@@ -38,6 +38,12 @@
             - Log Query: greptimedb/go-sdk/log-query.md
             - Time Series Query: greptimedb/go-sdk/timeseries-query.md
             - Trace Query: greptimedb/go-sdk/trace-query.md
+    - Jaeger:
+        - Overview: jaeger/README.md
+        - Model: jaeger/model.md
+        - Go SDK:
+            - Datasource: jaeger/go-sdk/datasource.md
+            - Query: jaeger/go-sdk/query.md
     - Loki:
         - Overview: loki/README.md
         - Model: loki/model.md
@@ -106,6 +112,9 @@
         - Overview: barchart/README.md
         - Model: barchart/model.md
         - Go SDK: barchart/go-sdk.md
+    - Canvas:
+        - Overview: canvas/README.md
+        - Model: canvas/model.md
     - Flame Chart:
         - Overview: flamechart/README.md
         - Model: flamechart/model.md

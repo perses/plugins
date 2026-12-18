@@ -11,7 +11,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { FetchProvider } from '@perses-dev/client';
 import { ItemActionsProvider } from '@perses-dev/components';
 import { VariableProvider } from '@perses-dev/dashboards';
 import type { ItemAction } from '@perses-dev/plugin-system';
@@ -35,25 +34,24 @@ const initialTimeRange = { pastDuration: '1m' } as const;
 
 function noop(): void {}
 
-function renderComponent(actions?: ItemAction[], fetchFn: typeof fetch = fetch): RenderResult {
+function renderComponent(actions?: ItemAction[]): RenderResult {
   return render(
     <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter>
         <ReactRouterProvider>
           <TimeRangeProviderBasic initialTimeRange={initialTimeRange}>
             <VariableProvider>
-              <FetchProvider fetchFn={fetchFn}>
-                {/* provided by the panel in dashboards */}
-                <ItemActionsProvider>
-                  <DetailPane
-                    trace={trace}
-                    span={span}
-                    actions={actions}
-                    actionItem={actionItem}
-                    onCloseBtnClick={noop}
-                  />
-                </ItemActionsProvider>
-              </FetchProvider>
+              {/* provided by the panel in dashboards */}
+              <ItemActionsProvider>
+                <DetailPane
+                  trace={trace}
+                  span={span}
+                  actions={actions}
+                  actionItem={actionItem}
+                  onClearFocusedEvent={noop}
+                  onCloseBtnClick={noop}
+                />
+              </ItemActionsProvider>
             </VariableProvider>
           </TimeRangeProviderBasic>
         </ReactRouterProvider>
@@ -71,6 +69,10 @@ const showLogsAction: ItemAction = {
 };
 
 describe('DetailPane', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it('renders no action button by default', () => {
     renderComponent();
 
@@ -136,24 +138,24 @@ describe('DetailPane', () => {
           resolveFetch = resolve;
         }),
     );
-    renderComponent(
-      [
-        {
-          type: 'webhook',
-          name: 'Report span',
-          url: 'https://example.com/spans',
-          method: 'POST',
-          contentType: 'none',
-          batchMode: 'batch',
-          enabled: true,
-        },
-      ],
-      fetchFn,
-    );
+    // webhook actions are sent with a plain fetch, without the fetch function of the host application
+    vi.stubGlobal('fetch', fetchFn);
+    renderComponent([
+      {
+        type: 'webhook',
+        name: 'Report span',
+        url: 'https://example.com/spans',
+        method: 'POST',
+        contentType: 'none',
+        batchMode: 'batch',
+        enabled: true,
+      },
+    ]);
 
     const button = screen.getByRole('button', { name: 'Report span' });
     fireEvent.click(button);
     expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(fetchFn).toHaveBeenCalledWith('https://example.com/spans', expect.objectContaining({ credentials: 'omit' }));
     expect(button).toBeDisabled();
 
     await act(async () => resolveFetch({ ok: true, status: 200, statusText: 'OK' } as Response));

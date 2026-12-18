@@ -25,13 +25,13 @@ spec: close({
 	format?:                 common.#format
 	querySettings?:          #querySettings
 	edgeDefaultStrokeWidth?: number & >0
-	edgeThresholdWidths?: [...#edgeThresholdStep]
-	nodeThresholdSizes?: [...#nodeThresholdStep]
-	nodeDefaultSize?: number & >0
-	backgrounds?: [...#background]
-	nodes?: [...#node]
-	edges?: [...#edge]
-	graphGeneration?: #graphGeneration
+	edgeThresholdWidths?:    [...#edgeThresholdStep]
+	nodeThresholdSizes?:     [...#nodeThresholdStep]
+	nodeDefaultSize?:        number & >0
+	backgrounds?:            [...#background]
+	nodes?:                  [...#node]
+	edges?:                  [...#edge]
+	graphGeneration?:        #graphGeneration
 })
 
 #graphGeneration: {
@@ -85,7 +85,7 @@ spec: close({
 	labelPosition?:   "above" | "below" | "left" | "right" | "center"
 	labelPadding?:    number & >=0
 	icon?:            string
-	url?:             string
+	url?:             common.#linkURL
 	background?:      =~"^#(?:[0-9a-fA-F]{3}){1,2}$"
 	backgroundImage?: string
 	queryIndex?:      int & >=0

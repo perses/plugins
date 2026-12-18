@@ -17,12 +17,13 @@ import type { PluginLoader, PluginModuleResource, VariableStateMap } from '@pers
 import { dynamicImportPluginLoader, PluginRegistry } from '@perses-dev/plugin-system';
 import type { TimeSeriesData } from '@perses-dev/spec';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ReactElement } from 'react';
+import type { ReactNode } from 'react';
 import { VirtuosoMockContext } from 'react-virtuoso';
 
 import type { TableOptions, TimeSeriesTableProps } from '../models';
+import { getPaletteColor } from '../models/tag-colors';
 import {
   MOCK_MULTI_QUERY_DATA_EMPTY,
   MOCK_MULTI_QUERY_DATA_Q1,
@@ -56,55 +57,104 @@ const TEST_TIME_SERIES_TABLE_PROPS: Omit<TimeSeriesTableProps, 'queryResults'> =
 };
 
 const VIRTUOSO_MOCK_CONTEXT = { viewportHeight: 600, itemHeight: 100 };
-const FILTERING_SPEC: TableOptions = { enableFiltering: true };
-const FILTERING_QUERY_RESULTS = [
-  { definition: MOCK_TIME_SERIES_QUERY_DEFINITION, data: MOCK_TIME_SERIES_DATA_SINGLEVALUE },
-];
-const NARROW_DIMENSIONS = { width: 500, height: 500 };
-const WIDE_DIMENSIONS = { width: 600, height: 500 };
+function makeData(values: Record<string, number>): TimeSeriesData {
+  return {
+    timeRange: { start: new Date(1666625535000), end: new Date(1666625535000) },
+    stepMs: 24379,
+    series: Object.entries(values).map(([namespace, value]) => ({
+      name: `namespace="${namespace}"`,
+      values: [[1666479357903, value]],
+      labels: { namespace },
+    })),
+  };
+}
 
-function renderFilteringTable(contentDimensions: TimeSeriesTableProps['contentDimensions']): ReactElement {
-  return (
+async function expectFormattedBytes(): Promise<void> {
+  expect(await screen.findByRole('cell', { name: /GiB/ })).toBeInTheDocument();
+  expect(await screen.findByRole('cell', { name: /MiB/ })).toBeInTheDocument();
+  expect(screen.queryByRole('cell', { name: '27487790694' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('cell', { name: '150000000' })).not.toBeInTheDocument();
+}
+// The conditional text color is an inline style on the inner "original-cell" element of the table cell.
+async function findCellContent(testId: string): Promise<HTMLElement> {
+  const cell = await screen.findByTestId(testId);
+  const content = cell.firstElementChild;
+  if (!(content instanceof HTMLElement)) {
+    throw new Error(`No content element found in cell ${testId}: ${cell.outerHTML}`);
+  }
+  return content;
+}
+
+// Row order follows the query data: ns-a (0), ns-b (150000000), ns-c (27487790694).
+async function expectConditionalColors(): Promise<void> {
+  expect(await findCellContent('0_value #1')).toHaveStyle({ color: '#12470c' });
+  expect(await findCellContent('1_value #1')).toHaveStyle({ color: '#FFCC00' });
+  expect(await findCellContent('2_value #1')).toHaveStyle({ color: '#C4162a' });
+}
+
+function renderPanel(data: TimeSeriesData, options?: TableOptions): void {
+  render(
     <SelectionProvider>
       <ItemActionsProvider>
         <VirtuosoMockContext.Provider value={VIRTUOSO_MOCK_CONTEXT}>
           <ChartsProvider chartsTheme={testChartsTheme}>
             <TablePanel
-              contentDimensions={contentDimensions}
-              spec={FILTERING_SPEC}
-              queryResults={FILTERING_QUERY_RESULTS}
+              {...TEST_TIME_SERIES_TABLE_PROPS}
+              spec={options ?? {}}
+              queryResults={[{ definition: MOCK_TIME_SERIES_QUERY_DEFINITION, data }]}
             />
+          </ChartsProvider>
+        </VirtuosoMockContext.Provider>
+      </ItemActionsProvider>
+    </SelectionProvider>,
+  );
+}
+
+function makeQueryResults(
+  queryData: TimeSeriesData[],
+): Array<{ definition: typeof MOCK_TIME_SERIES_QUERY_DEFINITION; data: TimeSeriesData }> {
+  return queryData.map((data) => ({ definition: MOCK_TIME_SERIES_QUERY_DEFINITION, data }));
+}
+
+// Helper that supports multiple query results (simulates multi-query panels like Memory Quota Table)
+function renderMultiQueryPanel(queryData: TimeSeriesData[], options?: TableOptions): void {
+  render(
+    <SelectionProvider>
+      <ItemActionsProvider>
+        <VirtuosoMockContext.Provider value={VIRTUOSO_MOCK_CONTEXT}>
+          <ChartsProvider chartsTheme={testChartsTheme}>
+            <TablePanel
+              {...TEST_TIME_SERIES_TABLE_PROPS}
+              spec={options ?? {}}
+              queryResults={makeQueryResults(queryData)}
+            />
+          </ChartsProvider>
+        </VirtuosoMockContext.Provider>
+      </ItemActionsProvider>
+    </SelectionProvider>,
+  );
+}
+
+function renderTablePanel(
+  spec: TableOptions,
+  queryData: TimeSeriesData[],
+): { rerender: (queryData: TimeSeriesData[]) => void } {
+  const ui = (data: TimeSeriesData[]): ReactNode => (
+    <SelectionProvider>
+      <ItemActionsProvider>
+        <VirtuosoMockContext.Provider value={VIRTUOSO_MOCK_CONTEXT}>
+          <ChartsProvider chartsTheme={testChartsTheme}>
+            <TablePanel {...TEST_TIME_SERIES_TABLE_PROPS} spec={spec} queryResults={makeQueryResults(data)} />
           </ChartsProvider>
         </VirtuosoMockContext.Provider>
       </ItemActionsProvider>
     </SelectionProvider>
   );
-}
-
-function getFirstFilterCell(): HTMLElement {
-  return screen.getAllByRole('button', { name: '▼' })[0]!.parentElement!;
+  const { rerender } = render(ui(queryData));
+  return { rerender: (data) => rerender(ui(data)) };
 }
 
 describe('TablePanel', () => {
-  // Helper to render the panel with some context set
-  const renderPanel = (data: TimeSeriesData, options?: TableOptions): void => {
-    render(
-      <SelectionProvider>
-        <ItemActionsProvider>
-          <VirtuosoMockContext.Provider value={{ viewportHeight: 600, itemHeight: 100 }}>
-            <ChartsProvider chartsTheme={testChartsTheme}>
-              <TablePanel
-                {...TEST_TIME_SERIES_TABLE_PROPS}
-                spec={options ?? {}}
-                queryResults={[{ definition: MOCK_TIME_SERIES_QUERY_DEFINITION, data }]}
-              />
-            </ChartsProvider>
-          </VirtuosoMockContext.Provider>
-        </ItemActionsProvider>
-      </SelectionProvider>,
-    );
-  };
-
   it(
     'should render time series in table',
     async () => {
@@ -246,7 +296,7 @@ describe('TablePanel', () => {
       },
     ]);
     render(
-      <VirtuosoMockContext.Provider value={{ viewportHeight: 600, itemHeight: 100 }}>
+      <VirtuosoMockContext.Provider value={VIRTUOSO_MOCK_CONTEXT}>
         <ChartsProvider chartsTheme={testChartsTheme}>
           <QueryClientProvider client={queryClient}>
             <PluginRegistry pluginLoader={testPluginLoader}>
@@ -409,25 +459,6 @@ describe('TablePanel', () => {
   });
 
   describe('cellSettings with filtered data', () => {
-    // Helper that supports multiple query results (simulates multi-query panels like Memory Quota Table)
-    const renderMultiQueryPanel = (queryData: TimeSeriesData[], options?: TableOptions): void => {
-      const queryResults = queryData.map((data) => ({
-        definition: MOCK_TIME_SERIES_QUERY_DEFINITION,
-        data,
-      }));
-      render(
-        <SelectionProvider>
-          <ItemActionsProvider>
-            <VirtuosoMockContext.Provider value={{ viewportHeight: 600, itemHeight: 100 }}>
-              <ChartsProvider chartsTheme={testChartsTheme}>
-                <TablePanel {...TEST_TIME_SERIES_TABLE_PROPS} spec={options ?? {}} queryResults={queryResults} />
-              </ChartsProvider>
-            </VirtuosoMockContext.Provider>
-          </ItemActionsProvider>
-        </SelectionProvider>,
-      );
-    };
-
     const MULTI_QUERY_TABLE_OPTIONS: TableOptions = {
       columnSettings: [
         { name: 'timestamp', hide: true },
@@ -473,14 +504,16 @@ describe('TablePanel', () => {
         // Wait for initial render
         await screen.findByRole('cell', { name: 'ns-b' });
 
-        // Apply filter to show only ns-b (which has null for value #2)
-        const filterButtons = screen.getAllByRole('button', { name: '▼' });
-        // First filter button corresponds to the first visible column (namespace)
+        // Open the filter dropdown on the Namespace column (first filter-enabled column header)
+        const filterButtons = screen.getAllByRole('button', { name: 'filter column' });
         await userEvent.click(filterButtons[0]!);
 
         // Select ns-b in the filter dropdown
         const nsBCheckbox = await screen.findByRole('checkbox', { name: 'ns-b' });
         await userEvent.click(nsBCheckbox);
+
+        // Close the filter popover so the table is no longer aria-hidden
+        await userEvent.keyboard('{Escape}');
 
         // After filtering to ns-b only, N/A should still appear for the missing value #2
         await waitFor(() => {
@@ -554,80 +587,837 @@ describe('TablePanel', () => {
     );
   });
 
-  describe('filter row alignment', () => {
-    let headerCellWidth = 0;
-    // Maps each observed element to a function notifying its observer of a resize.
-    const observedElements = new Map<Element, () => void>();
-
-    beforeEach(() => {
-      headerCellWidth = 120;
-      observedElements.clear();
-      vi.spyOn(HTMLTableCellElement.prototype, 'getBoundingClientRect').mockImplementation(
-        () => ({ width: headerCellWidth }) as DOMRect,
-      );
-      vi.stubGlobal(
-        'ResizeObserver',
-        class {
-          constructor(private readonly callback: ResizeObserverCallback) {}
-          observe(element: Element): void {
-            observedElements.set(element, () =>
-              this.callback([{ target: element } as ResizeObserverEntry], this as unknown as ResizeObserver),
-            );
-          }
-          unobserve(element: Element): void {
-            observedElements.delete(element);
-          }
-          disconnect(): void {
-            observedElements.clear();
-          }
-        },
-      );
-    });
-
-    afterEach(() => {
-      vi.restoreAllMocks();
-      vi.unstubAllGlobals();
-    });
+  describe('column filtering (shared TableColumnFilterDropdown)', () => {
+    const MULTI_QUERY_TABLE_OPTIONS: TableOptions = {
+      columnSettings: [
+        { name: 'timestamp', hide: true },
+        { name: 'namespace', header: 'Namespace' },
+        { name: 'value #1', header: 'Value 1' },
+        { name: 'value #2', header: 'Value 2' },
+      ],
+      cellSettings: [{ condition: { kind: 'Misc', spec: { value: 'null' } }, text: 'N/A' }],
+      transforms: [
+        { kind: 'MergeSeries', spec: {} },
+        { kind: 'JoinByColumnValue', spec: { columns: ['namespace'] } },
+      ],
+      enableFiltering: true,
+    };
 
     it(
-      'should re-sync filter cell widths when the table header row resizes',
+      'renders filter buttons in column headers when enableFiltering is true',
       async () => {
-        const { container, rerender } = render(renderFilteringTable(NARROW_DIMENSIONS));
+        renderMultiQueryPanel([MOCK_MULTI_QUERY_DATA_Q1, MOCK_MULTI_QUERY_DATA_Q2], MULTI_QUERY_TABLE_OPTIONS);
 
-        await waitFor(() => expect(getFirstFilterCell().style.width).toBe('120px'));
-        const initialHeaderRow = container.querySelector('thead tr');
-        expect(observedElements.has(initialHeaderRow!)).toBe(true);
+        await screen.findByRole('cell', { name: 'ns-a' });
 
-        headerCellWidth = 150;
-        rerender(renderFilteringTable(WIDE_DIMENSIONS));
-
-        // The virtualized table keeps its header row mounted, so the resize observer drives the re-sync.
-        const currentHeaderRow = container.querySelector('thead tr');
-        expect(currentHeaderRow).toBe(initialHeaderRow);
-        expect(observedElements.has(currentHeaderRow!)).toBe(true);
-
-        act(() => observedElements.get(currentHeaderRow!)?.());
-        await waitFor(() => expect(getFirstFilterCell().style.width).toBe('150px'));
+        // Each visible column header should have a filter button
+        const filterButtons = screen.getAllByRole('button', { name: 'filter column' });
+        expect(filterButtons.length).toBe(3);
       },
       TEST_TIMEOUT,
     );
 
     it(
-      'should observe the new header row and release the old one when the header row is replaced',
+      'does not render filter buttons when enableFiltering is false',
       async () => {
-        const { container } = render(renderFilteringTable(NARROW_DIMENSIONS));
+        renderMultiQueryPanel([MOCK_MULTI_QUERY_DATA_Q1, MOCK_MULTI_QUERY_DATA_Q2], {
+          ...MULTI_QUERY_TABLE_OPTIONS,
+          enableFiltering: false,
+        });
 
-        await waitFor(() => expect(getFirstFilterCell().style.width).toBe('120px'));
-        const initialHeaderRow = container.querySelector('thead tr')!;
-        expect(observedElements.has(initialHeaderRow)).toBe(true);
+        await screen.findByRole('cell', { name: 'ns-a' });
 
-        headerCellWidth = 150;
-        const newHeaderRow = initialHeaderRow.cloneNode(true) as Element;
-        act(() => initialHeaderRow.replaceWith(newHeaderRow));
+        expect(screen.queryAllByRole('button', { name: 'filter column' })).toHaveLength(0);
+      },
+      TEST_TIMEOUT,
+    );
 
-        await waitFor(() => expect(observedElements.has(newHeaderRow)).toBe(true));
-        expect(observedElements.has(initialHeaderRow)).toBe(false);
-        expect(getFirstFilterCell().style.width).toBe('150px');
+    it(
+      'does not render a filter button for a column with a plugin',
+      async () => {
+        renderPanel(MOCK_TIME_SERIES_DATA_SINGLEVALUE, {
+          columnSettings: [
+            { name: 'timestamp', hide: true },
+            { name: 'value', plugin: { kind: 'GaugeChart', spec: {} } },
+            { name: 'device' },
+          ],
+          enableFiltering: true,
+        });
+
+        await screen.findByRole('cell', { name: '/dev/vda1' });
+
+        const filterButtons = screen.getAllByRole('button', { name: 'filter column' });
+        expect(filterButtons.length).toBeGreaterThan(0);
+        expect(
+          within(screen.getByRole('columnheader', { name: 'value' })).queryByRole('button', { name: 'filter column' }),
+        ).not.toBeInTheDocument();
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
+      'does not offer empty string values in the column filter',
+      async () => {
+        renderMultiQueryPanel([makeData({ '': 1, 'ns-a': 2 })], MULTI_QUERY_TABLE_OPTIONS);
+
+        await screen.findByRole('cell', { name: 'ns-a' });
+        await userEvent.click(screen.getAllByRole('button', { name: 'filter column' })[0]!);
+
+        // The dropdown should contain only Select all and the non-empty namespace.
+        expect(await screen.findByRole('checkbox', { name: 'ns-a' })).toBeInTheDocument();
+        expect(screen.getAllByRole('checkbox')).toHaveLength(2);
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
+      'filtering a column to a single value hides other rows',
+      async () => {
+        renderMultiQueryPanel([MOCK_MULTI_QUERY_DATA_Q1, MOCK_MULTI_QUERY_DATA_Q2], MULTI_QUERY_TABLE_OPTIONS);
+
+        expect(await screen.findByRole('cell', { name: 'ns-a' })).toBeInTheDocument();
+        expect(await screen.findByRole('cell', { name: 'ns-b' })).toBeInTheDocument();
+
+        const filterButtons = screen.getAllByRole('button', { name: 'filter column' });
+        await userEvent.click(filterButtons[0]!);
+
+        const nsACheckbox = await screen.findByRole('checkbox', { name: 'ns-a' });
+        await userEvent.click(nsACheckbox);
+
+        await userEvent.keyboard('{Escape}');
+
+        await waitFor(() => {
+          expect(screen.queryByRole('cell', { name: 'ns-b' })).not.toBeInTheDocument();
+        });
+        expect(screen.getByRole('cell', { name: 'ns-a' })).toBeInTheDocument();
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
+      'cell configs use original data indices so conditional formatting is correct after filtering',
+      async () => {
+        const options: TableOptions = {
+          columnSettings: [
+            { name: 'timestamp', hide: true },
+            { name: 'namespace', header: 'Namespace' },
+            { name: 'value #1', header: 'Value 1' },
+            { name: 'value #2', header: 'Value 2' },
+          ],
+          cellSettings: [
+            { condition: { kind: 'Value', spec: { value: '100' } }, textColor: '#00ff00' },
+            { condition: { kind: 'Value', spec: { value: '200' } }, textColor: '#ffff00' },
+          ],
+          transforms: [
+            { kind: 'MergeSeries', spec: {} },
+            { kind: 'JoinByColumnValue', spec: { columns: ['namespace'] } },
+          ],
+          enableFiltering: true,
+        };
+
+        const queryResults = [
+          { definition: MOCK_TIME_SERIES_QUERY_DEFINITION, data: MOCK_MULTI_QUERY_DATA_Q1 },
+          { definition: MOCK_TIME_SERIES_QUERY_DEFINITION, data: MOCK_MULTI_QUERY_DATA_Q2 },
+        ];
+        render(
+          <SelectionProvider>
+            <ItemActionsProvider>
+              <VirtuosoMockContext.Provider value={VIRTUOSO_MOCK_CONTEXT}>
+                <ChartsProvider chartsTheme={testChartsTheme}>
+                  <TablePanel {...TEST_TIME_SERIES_TABLE_PROPS} spec={options} queryResults={queryResults} />
+                </ChartsProvider>
+              </VirtuosoMockContext.Provider>
+            </ItemActionsProvider>
+          </SelectionProvider>,
+        );
+
+        // Before filtering: both rows present, ns-b value #1=200 should be yellow
+        await screen.findByRole('cell', { name: 'ns-b' });
+        const nsBValueCell = await findCellContent('1_value #1');
+        expect(nsBValueCell).toHaveStyle({ color: '#ffff00' });
+
+        // Filter to show only ns-b
+        const filterButtons = screen.getAllByRole('button', { name: 'filter column' });
+        await userEvent.click(filterButtons[0]!);
+        const nsBCheckbox = await screen.findByRole('checkbox', { name: 'ns-b' });
+        await userEvent.click(nsBCheckbox);
+
+        // Close the popover so the table is no longer aria-hidden
+        await userEvent.keyboard('{Escape}');
+
+        // ns-a hidden; ns-b's conditional color must still be yellow (original index preserved)
+        await waitFor(() => {
+          expect(screen.queryByRole('cell', { name: 'ns-a' })).not.toBeInTheDocument();
+        });
+        const nsBValueCellAfterFilter = await findCellContent('1_value #1');
+        expect(nsBValueCellAfterFilter).toHaveStyle({ color: '#ffff00' });
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
+      'filtering Value 2 column to default null text keeps ns-b and hides ns-a when no display text is set',
+      async () => {
+        const optionsWithDefaultNullText: TableOptions = {
+          ...MULTI_QUERY_TABLE_OPTIONS,
+          cellSettings: [{ condition: { kind: 'Misc', spec: { value: 'null' } } }],
+        };
+        renderMultiQueryPanel([MOCK_MULTI_QUERY_DATA_Q1, MOCK_MULTI_QUERY_DATA_Q2], optionsWithDefaultNullText);
+
+        expect(await screen.findByRole('cell', { name: 'ns-a' })).toBeInTheDocument();
+        expect(await screen.findByRole('cell', { name: 'ns-b' })).toBeInTheDocument();
+
+        // ns-b value #2 is null → rendered as "null" (the default misc display text)
+        const nullCells = await screen.findAllByRole('cell', { name: 'null' });
+        expect(nullCells.length).toBeGreaterThanOrEqual(1);
+
+        // Filter Value 2 column (index 2) to "null"
+        const filterButtons = screen.getAllByRole('button', { name: 'filter column' });
+        await userEvent.click(filterButtons[2]!);
+
+        const nullCheckbox = await screen.findByRole('checkbox', { name: 'null' });
+        await userEvent.click(nullCheckbox);
+
+        await userEvent.keyboard('{Escape}');
+
+        await waitFor(() => {
+          expect(screen.queryByRole('cell', { name: 'ns-a' })).not.toBeInTheDocument();
+        });
+        expect(screen.getByRole('cell', { name: 'ns-b' })).toBeInTheDocument();
+        expect(screen.getByRole('cell', { name: '200' })).toBeInTheDocument();
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
+      'filtering Value 2 column to N/A keeps ns-b and hides ns-a',
+      async () => {
+        renderMultiQueryPanel([MOCK_MULTI_QUERY_DATA_Q1, MOCK_MULTI_QUERY_DATA_Q2], MULTI_QUERY_TABLE_OPTIONS);
+
+        expect(await screen.findByRole('cell', { name: 'ns-a' })).toBeInTheDocument();
+        expect(await screen.findByRole('cell', { name: 'ns-b' })).toBeInTheDocument();
+
+        const filterButtons = screen.getAllByRole('button', { name: 'filter column' });
+        await userEvent.click(filterButtons[2]!);
+
+        const naCheckbox = await screen.findByRole('checkbox', { name: 'N/A' });
+        await userEvent.click(naCheckbox);
+
+        await userEvent.keyboard('{Escape}');
+
+        await waitFor(() => {
+          expect(screen.queryByRole('cell', { name: 'ns-a' })).not.toBeInTheDocument();
+        });
+        expect(screen.getByRole('cell', { name: 'ns-b' })).toBeInTheDocument();
+      },
+      TEST_TIMEOUT,
+    );
+    it(
+      'filter dropdown shows mapped text (false/true) not raw values (0/1) — issue #4551',
+      async () => {
+        const options: TableOptions = {
+          columnSettings: [
+            { name: 'timestamp', hide: true },
+            { name: 'namespace', header: 'Namespace' },
+            { name: 'value', header: 'Status' },
+          ],
+          cellSettings: [
+            { condition: { kind: 'Value', spec: { value: '0' } }, text: 'false' },
+            { condition: { kind: 'Value', spec: { value: '1' } }, text: 'true' },
+          ],
+          enableFiltering: true,
+        };
+
+        renderPanel(makeData({ 'row-a': 0, 'row-b': 1 }), options);
+
+        await screen.findByRole('cell', { name: 'row-a' });
+
+        // Open the filter dropdown for the Status column
+        const statusHeader = screen.getByRole('columnheader', { name: 'Status' });
+        await userEvent.click(within(statusHeader).getByRole('button', { name: 'filter column' }));
+
+        // The dropdown must offer "false" and "true", not "0" and "1"
+        expect(await screen.findByRole('checkbox', { name: 'false' })).toBeInTheDocument();
+        expect(await screen.findByRole('checkbox', { name: 'true' })).toBeInTheDocument();
+        expect(screen.queryByRole('checkbox', { name: '0' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('checkbox', { name: '1' })).not.toBeInTheDocument();
+
+        // Filter to "true" — only row-b (value=1) should remain
+        await userEvent.click(screen.getByRole('checkbox', { name: 'true' }));
+        await userEvent.keyboard('{Escape}');
+
+        await waitFor(() => {
+          expect(screen.queryByRole('cell', { name: 'row-a' })).not.toBeInTheDocument();
+        });
+        expect(screen.getByRole('cell', { name: 'row-b' })).toBeInTheDocument();
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
+      'filter dropdown shows formatted labels and filters by formatted value for a bytes column',
+      async () => {
+        // ns-b ≈ 143 MiB, ns-c ≈ 25.6 GiB — raw integers must NOT appear in the dropdown
+        const bytesData = makeData({ 'ns-b': 150_000_000, 'ns-c': 27_487_790_694 });
+        renderPanel(bytesData, {
+          columnSettings: [
+            { name: 'timestamp', hide: true },
+            { name: 'namespace', header: 'Namespace' },
+            { name: 'value', header: 'Memory', format: { unit: 'bytes' } },
+          ],
+          enableFiltering: true,
+        });
+
+        await screen.findByRole('cell', { name: 'ns-b' });
+
+        // Open the filter dropdown for the Memory column
+        const memoryHeader = screen.getByRole('columnheader', { name: 'Memory' });
+        await userEvent.click(within(memoryHeader).getByRole('button', { name: 'filter column' }));
+
+        // Dropdown must show formatted labels, not raw integers
+        const mibOption = await screen.findByRole('checkbox', { name: /MiB/ });
+        const gibOption = await screen.findByRole('checkbox', { name: /GiB/ });
+        expect(mibOption).toBeInTheDocument();
+        expect(gibOption).toBeInTheDocument();
+        expect(screen.queryByRole('checkbox', { name: '150000000' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('checkbox', { name: '27487790694' })).not.toBeInTheDocument();
+
+        // Filter to the MiB row; ns-c (GiB) must be hidden
+        await userEvent.click(mibOption);
+        await userEvent.keyboard('{Escape}');
+
+        await waitFor(() => {
+          expect(screen.queryByRole('cell', { name: 'ns-c' })).not.toBeInTheDocument();
+        });
+        expect(screen.getByRole('cell', { name: 'ns-b' })).toBeInTheDocument();
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
+      'tags column does not offer empty string labels in the filter dropdown',
+      async () => {
+        const tagsData: TimeSeriesData = {
+          timeRange: { start: new Date(1666625535000), end: new Date(1666625535000) },
+          stepMs: 24379,
+          series: [
+            {
+              name: 'service="svc-a"',
+              values: [[1666479357903, 1]],
+              labels: { service: 'svc-a', env: 'prod' },
+            },
+            {
+              name: 'service="svc-b"',
+              values: [[1666479357903, 2]],
+              // Empty env value: a matching cell setting gives it a background color but no text
+              labels: { service: 'svc-b', env: '' },
+            },
+          ],
+        };
+        renderPanel(tagsData, {
+          columnSettings: [
+            { name: 'timestamp', hide: true },
+            { name: 'service', header: 'Service' },
+            {
+              name: 'env',
+              header: 'Env',
+              tags: { delimiter: ',' },
+              cellSettings: [{ condition: { kind: 'Misc', spec: { value: 'empty' } }, backgroundColor: '#ff0000' }],
+            },
+            { name: 'value', hide: true },
+          ],
+          enableFiltering: true,
+        });
+
+        await screen.findByRole('cell', { name: 'svc-a' });
+
+        const envHeader = screen.getByRole('columnheader', { name: 'Env' });
+        await userEvent.click(within(envHeader).getByRole('button', { name: 'filter column' }));
+
+        // Only "Select all" + "prod" — no labelless checkbox for the empty value
+        expect(await screen.findByRole('checkbox', { name: 'prod' })).toBeInTheDocument();
+        expect(screen.getAllByRole('checkbox')).toHaveLength(2);
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
+      'tags column with delimiter splits values into individual filter options',
+      async () => {
+        const tagsData: TimeSeriesData = {
+          timeRange: { start: new Date(1666625535000), end: new Date(1666625535000) },
+          stepMs: 24379,
+          series: [
+            {
+              name: 'service="svc-a"',
+              values: [[1666479357903, 1]],
+              labels: { service: 'svc-a', tags: 'prod,eu' },
+            },
+            {
+              name: 'service="svc-b"',
+              values: [[1666479357903, 2]],
+              labels: { service: 'svc-b', tags: 'staging,us' },
+            },
+          ],
+        };
+        renderPanel(tagsData, {
+          columnSettings: [
+            { name: 'timestamp', hide: true },
+            { name: 'service', header: 'Service' },
+            { name: 'tags', header: 'Tags', tags: { delimiter: ',' } },
+            { name: 'value', hide: true },
+          ],
+          enableFiltering: true,
+        });
+
+        await screen.findByRole('cell', { name: 'svc-a' });
+
+        const tagsHeader = screen.getByRole('columnheader', { name: 'Tags' });
+        await userEvent.click(within(tagsHeader).getByRole('button', { name: 'filter column' }));
+
+        // Each individual tag must appear as its own checkbox
+        expect(await screen.findByRole('checkbox', { name: 'prod' })).toBeInTheDocument();
+        expect(await screen.findByRole('checkbox', { name: 'eu' })).toBeInTheDocument();
+        expect(await screen.findByRole('checkbox', { name: 'staging' })).toBeInTheDocument();
+        expect(await screen.findByRole('checkbox', { name: 'us' })).toBeInTheDocument();
+        // The raw joined strings must NOT appear
+        expect(screen.queryByRole('checkbox', { name: 'prod,eu' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('checkbox', { name: 'staging,us' })).not.toBeInTheDocument();
+
+        // Filtering on "prod" keeps svc-a (has "prod") and hides svc-b (has no "prod")
+        await userEvent.click(screen.getByRole('checkbox', { name: 'prod' }));
+        await userEvent.keyboard('{Escape}');
+        await waitFor(() => {
+          expect(screen.queryByRole('cell', { name: 'svc-b' })).not.toBeInTheDocument();
+        });
+        expect(screen.getByRole('cell', { name: 'svc-a' })).toBeInTheDocument();
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
+      'tags filter: selecting a tag shared by two rows keeps both; selecting two tags keeps any matching row',
+      async () => {
+        const tagsData: TimeSeriesData = {
+          timeRange: { start: new Date(1666625535000), end: new Date(1666625535000) },
+          stepMs: 24379,
+          series: [
+            {
+              name: 'service="svc-a"',
+              values: [[1666479357903, 1]],
+              labels: { service: 'svc-a', tags: 'prod,eu' },
+            },
+            {
+              name: 'service="svc-b"',
+              values: [[1666479357903, 2]],
+              labels: { service: 'svc-b', tags: 'prod,us' },
+            },
+            {
+              name: 'service="svc-c"',
+              values: [[1666479357903, 3]],
+              labels: { service: 'svc-c', tags: 'staging,eu' },
+            },
+          ],
+        };
+        renderPanel(tagsData, {
+          columnSettings: [
+            { name: 'timestamp', hide: true },
+            { name: 'service', header: 'Service' },
+            { name: 'tags', header: 'Tags', tags: { delimiter: ',' } },
+            { name: 'value', hide: true },
+          ],
+          enableFiltering: true,
+        });
+
+        await screen.findByRole('cell', { name: 'svc-a' });
+
+        const tagsHeader = screen.getByRole('columnheader', { name: 'Tags' });
+        await userEvent.click(within(tagsHeader).getByRole('button', { name: 'filter column' }));
+
+        // Selecting "prod" keeps svc-a and svc-b (both have prod), hides svc-c
+        const prodCheckbox = await screen.findByRole('checkbox', { name: 'prod' });
+        await userEvent.click(prodCheckbox);
+        await userEvent.keyboard('{Escape}');
+        await waitFor(() => {
+          expect(screen.queryByRole('cell', { name: 'svc-c' })).not.toBeInTheDocument();
+        });
+        expect(screen.getByRole('cell', { name: 'svc-a' })).toBeInTheDocument();
+        expect(screen.getByRole('cell', { name: 'svc-b' })).toBeInTheDocument();
+
+        // Also selecting "staging" brings svc-c back (any selected tag matches)
+        await userEvent.click(within(tagsHeader).getByRole('button', { name: 'filter column' }));
+        const stagingCheckbox = await screen.findByRole('checkbox', { name: 'staging' });
+        await userEvent.click(stagingCheckbox);
+        await userEvent.keyboard('{Escape}');
+        await waitFor(() => {
+          expect(screen.getByRole('cell', { name: 'svc-c' })).toBeInTheDocument();
+        });
+        expect(screen.getByRole('cell', { name: 'svc-a' })).toBeInTheDocument();
+        expect(screen.getByRole('cell', { name: 'svc-b' })).toBeInTheDocument();
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
+      'tags filter: cell setting rename shows renamed label in dropdown and filters correctly',
+      async () => {
+        const tagsData: TimeSeriesData = {
+          timeRange: { start: new Date(1666625535000), end: new Date(1666625535000) },
+          stepMs: 24379,
+          series: [
+            {
+              name: 'service="svc-a"',
+              values: [[1666479357903, 1]],
+              labels: { service: 'svc-a', env: 'prod' },
+            },
+            {
+              name: 'service="svc-b"',
+              values: [[1666479357903, 2]],
+              labels: { service: 'svc-b', env: 'staging' },
+            },
+          ],
+        };
+        renderPanel(tagsData, {
+          columnSettings: [
+            { name: 'timestamp', hide: true },
+            { name: 'service', header: 'Service' },
+            {
+              name: 'env',
+              header: 'Env',
+              tags: {},
+              cellSettings: [
+                {
+                  condition: { kind: 'Value', spec: { value: 'prod' } },
+                  text: 'Production',
+                  backgroundColor: '#388e3c',
+                },
+              ],
+            },
+            { name: 'value', hide: true },
+          ],
+          enableFiltering: true,
+        });
+
+        await screen.findByRole('cell', { name: 'svc-a' });
+
+        const envHeader = screen.getByRole('columnheader', { name: 'Env' });
+        await userEvent.click(within(envHeader).getByRole('button', { name: 'filter column' }));
+
+        // Dropdown shows the renamed label, not the raw value
+        const productionCheckbox = await screen.findByRole('checkbox', { name: 'Production' });
+        expect(productionCheckbox).toBeInTheDocument();
+        expect(screen.queryByRole('checkbox', { name: 'prod' })).not.toBeInTheDocument();
+
+        // Filtering on "Production" keeps svc-a, hides svc-b
+        await userEvent.click(productionCheckbox);
+        await userEvent.keyboard('{Escape}');
+        await waitFor(() => {
+          expect(screen.queryByRole('cell', { name: 'svc-b' })).not.toBeInTheDocument();
+        });
+        expect(screen.getByRole('cell', { name: 'svc-a' })).toBeInTheDocument();
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
+      'tags column without delimiter treats each full value as a single filter option',
+      async () => {
+        const tagsData: TimeSeriesData = {
+          timeRange: { start: new Date(1666625535000), end: new Date(1666625535000) },
+          stepMs: 24379,
+          series: [
+            {
+              name: 'service="svc-a"',
+              values: [[1666479357903, 1]],
+              // Contains a comma: would be split into two tags if a delimiter were applied
+              labels: { service: 'svc-a', env: 'prod,eu' },
+            },
+            {
+              name: 'service="svc-b"',
+              values: [[1666479357903, 2]],
+              labels: { service: 'svc-b', env: 'staging,us' },
+            },
+          ],
+        };
+        renderPanel(tagsData, {
+          columnSettings: [
+            { name: 'timestamp', hide: true },
+            { name: 'service', header: 'Service' },
+            { name: 'env', header: 'Env', tags: {} },
+            { name: 'value', hide: true },
+          ],
+          enableFiltering: true,
+        });
+
+        await screen.findByRole('cell', { name: 'svc-a' });
+
+        const envHeader = screen.getByRole('columnheader', { name: 'Env' });
+        await userEvent.click(within(envHeader).getByRole('button', { name: 'filter column' }));
+
+        // Each full value is a single option; the comma must NOT trigger a split
+        expect(await screen.findByRole('checkbox', { name: 'prod,eu' })).toBeInTheDocument();
+        expect(await screen.findByRole('checkbox', { name: 'staging,us' })).toBeInTheDocument();
+        expect(screen.queryByRole('checkbox', { name: 'prod' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('checkbox', { name: 'eu' })).not.toBeInTheDocument();
+
+        // Filtering on "prod,eu" keeps svc-a, hides svc-b
+        await userEvent.click(screen.getByRole('checkbox', { name: 'prod,eu' }));
+        await userEvent.keyboard('{Escape}');
+        await waitFor(() => {
+          expect(screen.queryByRole('cell', { name: 'svc-b' })).not.toBeInTheDocument();
+        });
+        expect(screen.getByRole('cell', { name: 'svc-a' })).toBeInTheDocument();
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
+      'active filter survives an empty-data refresh',
+      async () => {
+        const { rerender } = renderTablePanel(MULTI_QUERY_TABLE_OPTIONS, [
+          MOCK_MULTI_QUERY_DATA_Q1,
+          MOCK_MULTI_QUERY_DATA_Q2,
+        ]);
+
+        // Apply a filter: keep only ns-a
+        expect(await screen.findByRole('cell', { name: 'ns-a' })).toBeInTheDocument();
+        const filterButtons = screen.getAllByRole('button', { name: 'filter column' });
+        await userEvent.click(filterButtons[0]!);
+        const nsACheckbox = await screen.findByRole('checkbox', { name: 'ns-a' });
+        await userEvent.click(nsACheckbox);
+        await userEvent.keyboard('{Escape}');
+        await waitFor(() => {
+          expect(screen.queryByRole('cell', { name: 'ns-b' })).not.toBeInTheDocument();
+        });
+
+        // Simulate empty-data refresh: Table hidden via display:none, not unmounted
+        rerender([]);
+
+        // Data returns: filter should still be active
+        rerender([MOCK_MULTI_QUERY_DATA_Q1, MOCK_MULTI_QUERY_DATA_Q2]);
+
+        await screen.findByRole('cell', { name: 'ns-a' });
+        expect(screen.queryByRole('cell', { name: 'ns-b' })).not.toBeInTheDocument();
+      },
+      TEST_TIMEOUT,
+    );
+  });
+
+  describe('column format with conditional cell settings', () => {
+    // value #1 holds byte values: 0, ~143 MiB and ~25.6 GiB
+    const QUERY_1 = makeData({ 'ns-a': 0, 'ns-b': 150000000, 'ns-c': 27487790694 });
+    const QUERY_2 = makeData({ 'ns-a': 1, 'ns-b': 2, 'ns-c': 3 });
+
+    const BYTES_CELL_CONDITIONS: NonNullable<TableOptions['cellSettings']> = [
+      { condition: { kind: 'Value', spec: { value: '0' } }, textColor: '#12470c' },
+      { condition: { kind: 'Range', spec: { min: 1, max: 300000000 } }, textColor: '#FFCC00' },
+      { condition: { kind: 'Range', spec: { min: 300000000, max: 100000000000000 } }, textColor: '#C4162a' },
+    ];
+
+    const renderBytesPanel = (options: TableOptions): void => {
+      const queryResults = [QUERY_1, QUERY_2].map((data) => ({
+        definition: MOCK_TIME_SERIES_QUERY_DEFINITION,
+        data,
+      }));
+      render(
+        <SelectionProvider>
+          <ItemActionsProvider>
+            <VirtuosoMockContext.Provider value={VIRTUOSO_MOCK_CONTEXT}>
+              <ChartsProvider chartsTheme={testChartsTheme}>
+                <TablePanel
+                  {...TEST_TIME_SERIES_TABLE_PROPS}
+                  spec={{
+                    transforms: [
+                      { kind: 'MergeSeries', spec: {} },
+                      { kind: 'JoinByColumnValue', spec: { columns: ['namespace'] } },
+                    ],
+                    ...options,
+                  }}
+                  queryResults={queryResults}
+                />
+              </ChartsProvider>
+            </VirtuosoMockContext.Provider>
+          </ItemActionsProvider>
+        </SelectionProvider>,
+      );
+    };
+
+    it(
+      'applies the column unit when no cell settings are configured',
+      async () => {
+        renderBytesPanel({
+          columnSettings: [
+            { name: 'timestamp', hide: true },
+            { name: 'namespace' },
+            { name: 'value #1', header: 'Mem', format: { unit: 'bytes' } },
+          ],
+        });
+        await expectFormattedBytes();
+        expect(await findCellContent('2_value #1')).not.toHaveStyle({ color: '#C4162a' });
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
+      'keeps the column unit when column-level conditional formatting matches',
+      async () => {
+        renderBytesPanel({
+          columnSettings: [
+            { name: 'timestamp', hide: true },
+            { name: 'namespace' },
+            { name: 'value #1', header: 'Mem', format: { unit: 'bytes' }, cellSettings: BYTES_CELL_CONDITIONS },
+          ],
+        });
+        await expectFormattedBytes();
+        await expectConditionalColors();
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
+      'keeps the column unit when global conditional formatting matches',
+      async () => {
+        renderBytesPanel({
+          columnSettings: [
+            { name: 'timestamp', hide: true },
+            { name: 'namespace' },
+            { name: 'value #1', header: 'Mem', format: { unit: 'bytes' } },
+          ],
+          cellSettings: BYTES_CELL_CONDITIONS,
+        });
+        await expectFormattedBytes();
+        await expectConditionalColors();
+      },
+      TEST_TIMEOUT,
+    );
+  });
+
+  describe('tags', () => {
+    it(
+      'renders a single tag per cell without delimiter',
+      async () => {
+        renderPanel(MOCK_TIME_SERIES_DATA_SINGLEVALUE, { columnSettings: [{ name: 'env', tags: {} }] });
+        const cell = await screen.findByTestId('0_env');
+        const tags = within(cell).getAllByTestId('table-tag');
+        expect(tags).toHaveLength(1);
+        expect(tags[0]).toHaveTextContent('demo');
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
+      'splits on delimiter and drops empty parts',
+      async () => {
+        renderPanel(MOCK_TIME_SERIES_DATA_SINGLEVALUE, {
+          columnSettings: [{ name: 'device', tags: { delimiter: '/' } }],
+        });
+        const tags = within(await screen.findByTestId('0_device')).getAllByTestId('table-tag');
+        expect(tags.map((t) => t.textContent)).toEqual(['dev', 'vda1']);
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
+      'global cell settings color the tag, not the cell',
+      async () => {
+        renderPanel(MOCK_TIME_SERIES_DATA_SINGLEVALUE, {
+          cellSettings: [
+            { condition: { kind: 'Value', spec: { value: 'demo' } }, text: 'DEMO', backgroundColor: '#ff0000' },
+          ],
+          columnSettings: [{ name: 'env', tags: {} }],
+        });
+        const cell = await screen.findByTestId('0_env');
+        const tag = within(cell).getByTestId('table-tag');
+        expect(tag).toHaveTextContent('DEMO');
+        expect(tag).toHaveStyle({ backgroundColor: '#ff0000' });
+        // The cell background is applied on the inner element, not on the <td>
+        expect(cell.querySelector('[id="original-cell"]')).not.toHaveStyle({ backgroundColor: '#ff0000' });
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
+      'keeps conditional formatting on non-tag columns',
+      async () => {
+        renderPanel(MOCK_TIME_SERIES_DATA_SINGLEVALUE, {
+          cellSettings: [{ condition: { kind: 'Value', spec: { value: 'demo' } }, text: 'DEMO' }],
+          columnSettings: [{ name: 'device', tags: {} }],
+        });
+        const cell = await screen.findByTestId('0_env');
+        expect(cell).toHaveTextContent('DEMO');
+        expect(within(cell).queryByTestId('table-tag')).not.toBeInTheDocument();
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
+      'global background-only rule paints the tag, not the cell',
+      async () => {
+        renderPanel(MOCK_TIME_SERIES_DATA_SINGLEVALUE, {
+          cellSettings: [{ condition: { kind: 'Value', spec: { value: 'demo' } }, backgroundColor: '#ff0000' }],
+          columnSettings: [{ name: 'env', tags: {} }],
+        });
+        const cell = await screen.findByTestId('0_env');
+        expect(within(cell).getByTestId('table-tag')).toHaveStyle({ backgroundColor: '#ff0000' });
+        expect(cell.querySelector('[id="original-cell"]')).not.toHaveStyle({ backgroundColor: '#ff0000' });
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
+      'applies the column alignment to tags',
+      async () => {
+        renderPanel(MOCK_TIME_SERIES_DATA_SINGLEVALUE, { columnSettings: [{ name: 'env', tags: {}, align: 'right' }] });
+        const cell = await screen.findByTestId('0_env');
+        expect(within(cell).getByTestId('table-tags')).toHaveStyle({ justifyContent: 'flex-end' });
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
+      'colors tags from the theme palette in palette color mode',
+      async () => {
+        renderPanel(MOCK_TIME_SERIES_DATA_SINGLEVALUE, {
+          columnSettings: [{ name: 'env', tags: { colorMode: 'palette' } }],
+        });
+        const palette = testChartsTheme.echartsTheme.color as string[];
+        expect(palette.length).toBeGreaterThan(0);
+        const tag = within(await screen.findByTestId('0_env')).getByTestId('table-tag');
+        expect(tag).toHaveStyle({ backgroundColor: getPaletteColor('demo', palette) });
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
+      'plugin wins over tags',
+      async () => {
+        renderPanel(MOCK_TIME_SERIES_DATA_SINGLEVALUE, {
+          columnSettings: [{ name: 'value', tags: {}, plugin: { kind: 'GaugeChart', spec: {} } }],
+        });
+        const cell = await screen.findByTestId('0_value');
+        expect(within(cell).queryByTestId('table-tag')).not.toBeInTheDocument();
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
+      'uses the column cell description on hover when set',
+      async () => {
+        renderPanel(MOCK_TIME_SERIES_DATA_SINGLEVALUE, {
+          columnSettings: [{ name: 'device', tags: { delimiter: '/' }, cellDescription: 'Device path' }],
+        });
+        expect(await screen.findByTestId('0_device')).toHaveAttribute('title', 'Device path');
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
+      'shows the raw value on hover',
+      async () => {
+        renderPanel(MOCK_TIME_SERIES_DATA_SINGLEVALUE, {
+          columnSettings: [{ name: 'device', tags: { delimiter: '/' } }],
+        });
+        expect(await screen.findByTestId('0_device')).toHaveAttribute('title', '/dev/vda1');
       },
       TEST_TIMEOUT,
     );

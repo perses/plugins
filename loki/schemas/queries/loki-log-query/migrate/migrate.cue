@@ -15,22 +15,24 @@ package migrate
 
 #target: {
 	datasource: {
-		type: "loki"
-		uid?: string
+		// Required rather than regular: a regular field would give the type "loki" to the Grafana targets without
+		// datasource type when they are unified with #target, instead of letting the condition below skip them.
+		type!: "loki"
+		uid?:  string
 	}
 	expr: string
 	...
 }
 
-if #target.datasource.type != _|_ if #target.datasource.type == "loki" {
+if #target.datasource.type != _|_ {
 	kind: "LokiLogQuery"
 	spec: {
 		if #target.datasource.uid != _|_ {
 			datasource: {
 				kind: "LokiDatasource"
-				name: #target.datasource.uid
+				name: #target.datasource.uid...
 			}
 		}
-		query: #target.expr
+		query: #target.expr...
 	}
 }
