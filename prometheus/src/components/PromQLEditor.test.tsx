@@ -16,6 +16,8 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import type { ReactElement } from 'react';
 
 import type { PrometheusDatasourceSelector } from '../model';
+import type ASTNode from './promql/ast';
+import { binaryOperatorType, nodeType, vectorMatchCardinality } from './promql/ast';
 import { PromQLEditor } from './PromQLEditor';
 
 const mocks = vi.hoisted(() => ({
@@ -41,7 +43,7 @@ const datasource: PrometheusDatasourceSelector = { kind: 'PrometheusDatasource' 
 describe('PromQLEditor interpolated query', () => {
   beforeEach(() => {
     mocks.useParseQuery.mockReset();
-    mocks.useParseQuery.mockReturnValue({ data: undefined, isPending: false, error: null });
+    mocks.useParseQuery.mockReturnValue({ data: undefined, isPending: false, isLoading: false, error: null });
   });
 
   it('shows the query with dashboard and built-in variables replaced', () => {
@@ -68,6 +70,45 @@ describe('PromQLEditor interpolated query', () => {
   it('does not parse the query until the interpolated query or tree view is opened', () => {
     render(<PromQLEditor completeConfig={{}} datasource={datasource} value="up" />);
     expect(mocks.useParseQuery).toHaveBeenLastCalledWith('up', datasource, false);
+  });
+
+  it('shows the raw query when the parse is disabled, e.g. the datasource client is not loaded', () => {
+    // a disabled query stays pending without fetching
+    mocks.useParseQuery.mockReturnValue({ data: undefined, isPending: true, isLoading: false, error: null });
+    render(<PromQLEditor completeConfig={{}} datasource={datasource} value="up" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Show interpolated query' }));
+
+    expect(screen.getByTestId('interpolated-query')).toHaveTextContent('up');
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+  });
+
+  it('highlights the parsed query, keeping the vector matching modifiers', () => {
+    const selector = (name: string): ASTNode => ({
+      type: nodeType.vectorSelector,
+      name,
+      matchers: [],
+      offset: 0,
+      timestamp: null,
+      startOrEnd: null,
+    });
+    const ast: ASTNode = {
+      type: nodeType.binaryExpr,
+      op: binaryOperatorType.mul,
+      lhs: selector('foo'),
+      rhs: selector('bar'),
+      matching: { card: vectorMatchCardinality.manyToOne, labels: [], on: false, include: ['job'] },
+      bool: false,
+    };
+    mocks.useParseQuery.mockReturnValue({
+      data: { status: 'success', data: ast },
+      isPending: false,
+      isLoading: false,
+      error: null,
+    });
+    render(<PromQLEditor completeConfig={{}} datasource={datasource} value="foo * ignoring() group_left(job) bar" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Show interpolated query' }));
+
+    expect(screen.getByTestId('interpolated-query')).toHaveTextContent('foo * ignoring() group_left(job) bar');
   });
 
   it('hides the interpolated query with the close button', () => {

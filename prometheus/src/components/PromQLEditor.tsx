@@ -13,10 +13,12 @@
 
 import { EditorView } from '@codemirror/view';
 import { useTheme, CircularProgress, InputLabel, Stack, IconButton, Tooltip } from '@mui/material';
+import type { StatusError } from '@perses-dev/client';
 import { ErrorAlert } from '@perses-dev/components';
 import { InterpolatedQueryButton, InterpolatedQueryView, useReplaceVariablesInString } from '@perses-dev/plugin-system';
 import type { CompleteConfiguration } from '@prometheus-io/codemirror-promql';
 import { PromQLExtension } from '@prometheus-io/codemirror-promql';
+import type { UseQueryResult } from '@tanstack/react-query';
 import type { ReactCodeMirrorProps } from '@uiw/react-codemirror';
 import CodeMirror from '@uiw/react-codemirror';
 import CloseIcon from 'mdi-material-ui/Close';
@@ -24,7 +26,7 @@ import FileTreeIcon from 'mdi-material-ui/FileTree';
 import type { ReactElement, ReactNode } from 'react';
 import { useMemo, useState } from 'react';
 
-import type { PrometheusDatasourceSelector } from '../model';
+import type { ParseQueryResponse, PrometheusDatasourceSelector } from '../model';
 import { replacePromBuiltinVariables } from '../plugins/prometheus-time-series-query/replace-prom-builtin-variables';
 import { formatNode } from './promql/format';
 import { useParseQuery } from './query';
@@ -43,6 +45,71 @@ export type PromQLEditorProps = {
     intervalMs: number;
   };
 } & Omit<ReactCodeMirrorProps, 'theme' | 'extensions'>;
+
+type ParseQueryResult = UseQueryResult<ParseQueryResponse, StatusError>;
+
+/**
+ * Syntax highlighting of the interpolated query. Falls back to the raw query (undefined) when the parse is unavailable:
+ * invalid query, datasource error, or datasource client not loaded (the parse query is then disabled, not loading).
+ */
+function getHighlightedQuery({ isLoading, data }: ParseQueryResult): ReactNode {
+  if (isLoading) {
+    return <CircularProgress size="1rem" />;
+  }
+  if (data?.data) {
+    return formatNode(data.data, true);
+  }
+  return undefined;
+}
+
+interface TreeViewPanelProps {
+  parseQuery: ParseQueryResult;
+  datasource: PrometheusDatasourceSelector;
+  onClose: () => void;
+}
+
+function TreeViewPanel({ parseQuery, datasource, onClose }: TreeViewPanelProps): ReactElement {
+  const theme = useTheme();
+  const { data: parseQueryResponse, isPending, error } = parseQuery;
+
+  return (
+    <div style={{ border: `1px solid ${theme.palette.divider}`, position: 'relative' }}>
+      <Tooltip title={treeViewCloseStr}>
+        <IconButton
+          aria-label={treeViewCloseStr}
+          onClick={onClose}
+          sx={{ position: 'absolute', top: '5px', right: '5px' }}
+          size="small"
+          key="tree-view-close-button"
+        >
+          <CloseIcon sx={{ fontSize: '18px' }} />
+        </IconButton>
+      </Tooltip>
+      {error ? (
+        // Here the user is able to hide the error alert
+        <ErrorAlert
+          error={{
+            name: `${treeViewStr} not available`,
+            message: error.message,
+          }}
+        />
+      ) : (
+        <div
+          style={{
+            padding: `${theme.spacing(1.5)} ${theme.spacing(1.5)} 0 ${theme.spacing(1.5)}`, // let paddingBottom at 0 because nodes have margin-bottom
+            overflowX: 'auto',
+            backgroundColor: theme.palette.background.default,
+          }}
+        >
+          {isPending && <CircularProgress />}
+          {!isPending && parseQueryResponse?.data && (
+            <TreeNode node={parseQueryResponse.data} reverse={false} childIdx={0} datasource={datasource} />
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function PromQLEditor({
   completeConfig,
@@ -69,23 +136,11 @@ export function PromQLEditor({
   }
 
   // The parsed AST is shared by the tree view and the syntax highlighting of the interpolated query
-  const {
-    data: parseQueryResponse,
-    isPending,
-    error,
-  } = useParseQuery(queryExpr ?? '', datasource, isTreeViewVisible || isInterpolatedQueryVisible);
+  const parseQuery = useParseQuery(queryExpr ?? '', datasource, isTreeViewVisible || isInterpolatedQueryVisible);
 
   const handleShowTreeView = (): void => {
     setTreeViewVisible(!isTreeViewVisible);
   };
-
-  // Falls back to the raw query (undefined) when the parse is unavailable: invalid query, datasource error
-  let highlightedQuery: ReactNode = undefined;
-  if (isPending) {
-    highlightedQuery = <CircularProgress size="1rem" />;
-  } else if (parseQueryResponse?.data) {
-    highlightedQuery = formatNode(parseQueryResponse.data, true);
-  }
 
   return (
     <Stack position="relative">
@@ -147,45 +202,11 @@ export function PromQLEditor({
           </Tooltip>
           {isInterpolatedQueryVisible && (
             <InterpolatedQueryView query={queryExpr} onClose={() => setInterpolatedQueryVisible(false)}>
-              {highlightedQuery}
+              {getHighlightedQuery(parseQuery)}
             </InterpolatedQueryView>
           )}
           {isTreeViewVisible && (
-            <div style={{ border: `1px solid ${theme.palette.divider}`, position: 'relative' }}>
-              <Tooltip title={treeViewCloseStr}>
-                <IconButton
-                  aria-label={treeViewCloseStr}
-                  onClick={() => setTreeViewVisible(false)}
-                  sx={{ position: 'absolute', top: '5px', right: '5px' }}
-                  size="small"
-                  key="tree-view-close-button"
-                >
-                  <CloseIcon sx={{ fontSize: '18px' }} />
-                </IconButton>
-              </Tooltip>
-              {error ? (
-                // Here the user is able to hide the error alert
-                <ErrorAlert
-                  error={{
-                    name: `${treeViewStr} not available`,
-                    message: error.message,
-                  }}
-                />
-              ) : (
-                <div
-                  style={{
-                    padding: `${theme.spacing(1.5)} ${theme.spacing(1.5)} 0 ${theme.spacing(1.5)}`, // let paddingBottom at 0 because nodes have margin-bottom
-                    overflowX: 'auto',
-                    backgroundColor: theme.palette.background.default,
-                  }}
-                >
-                  {isPending && <CircularProgress />}
-                  {!isPending && parseQueryResponse?.data && (
-                    <TreeNode node={parseQueryResponse.data} reverse={false} childIdx={0} datasource={datasource} />
-                  )}
-                </div>
-              )}
-            </div>
+            <TreeViewPanel parseQuery={parseQuery} datasource={datasource} onClose={() => setTreeViewVisible(false)} />
           )}
         </>
       )}

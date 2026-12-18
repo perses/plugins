@@ -260,7 +260,10 @@ const formatNodeInternal = (node: ASTNode, showChildren: boolean, maxDepth?: num
       let matching = <></>;
       let grouping = <></>;
       const vm = node.matching;
-      if (vm !== null && (vm.labels.length > 0 || vm.on)) {
+      const groupModifier =
+        vm !== null && (vm.card === vectorMatchCardinality.manyToOne || vm.card === vectorMatchCardinality.oneToMany);
+      // group_left / group_right must follow on() or ignoring(), even when the label list is empty.
+      if (vm !== null && (vm.labels.length > 0 || vm.on || groupModifier)) {
         if (vm.on) {
           matching = (
             <>
@@ -283,7 +286,7 @@ const formatNodeInternal = (node: ASTNode, showChildren: boolean, maxDepth?: num
           );
         }
 
-        if (vm.card === vectorMatchCardinality.manyToOne || vm.card === vectorMatchCardinality.oneToMany) {
+        if (groupModifier) {
           grouping = (
             <>
               <PromQLKeyword>
