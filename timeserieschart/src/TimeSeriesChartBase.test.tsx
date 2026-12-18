@@ -190,6 +190,25 @@ describe('TimeSeriesChartBase performance', () => {
   });
 });
 
+describe('TimeSeriesChartBase y-axis labels', () => {
+  it('hides overlapping labels on the y-axis and keeps its formatter', () => {
+    const chart = mockChart();
+    render(chartElement({ yAxis: { max: 10 }, format: { unit: 'bytes' } }));
+    const axis = chart.setOption.mock.calls.at(-1)?.[0].yAxis[0];
+    expect(axis.axisLabel.hideOverlap).toBe(true);
+    expect(axis.axisLabel.formatter(1024)).toBe('1 KiB');
+    expect(axis.max).toBe(10);
+  });
+
+  it('hides overlapping labels on every y-axis but lets an axis turn it off', () => {
+    const chart = mockChart();
+    render(chartElement({ yAxis: [{ min: 0 }, { min: 0, axisLabel: { hideOverlap: false } }] }));
+    const axes = chart.setOption.mock.calls.at(-1)?.[0].yAxis;
+    expect(axes[0].axisLabel.hideOverlap).toBe(true);
+    expect(axes[1].axisLabel.hideOverlap).toBe(false);
+  });
+});
+
 describe('TimeSeriesChartBase annotations', () => {
   it('does not add the annotation y-axis without annotations', () => {
     const chart = mockChart();

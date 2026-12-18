@@ -112,6 +112,12 @@ const EXEMPLAR_HOVER_RADIUS = (Math.SQRT2 * EXEMPLAR_SYMBOL_SIZE) / 2;
 
 const CHART_SX = { width: '100%', height: '100%' };
 
+// A short chart, such as one above a table legend, leaves little height for the Y axis. Hide the labels that
+// would overlap, as the X axis already does, so the remaining ones stay legible.
+function hideOverlappingLabels(axis: YAXisComponentOption): YAXisComponentOption {
+  return merge({ axisLabel: { hideOverlap: true } }, axis);
+}
+
 export interface TimeChartProps {
   height: number;
   data: TimeSeries[];
@@ -367,7 +373,9 @@ export const TimeSeriesChartBase = forwardRef<ChartInstance, TimeChartProps>(fun
       },
       // If yAxis is already an array (multiple Y axes), use it directly; otherwise use getFormattedAxis
       yAxis: [
-        ...(Array.isArray(yAxis) ? yAxis : getFormattedAxis(yAxis, format)),
+        ...(Array.isArray(yAxis) ? yAxis : (getFormattedAxis(yAxis, format) as YAXisComponentOption[])).map(
+          hideOverlappingLabels,
+        ),
         ...(annotationSeries.length > 0 ? [ANNOTATION_Y_AXIS] : []),
       ],
       animation: false,
