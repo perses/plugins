@@ -19,8 +19,10 @@ import (
 )
 
 kind: "LokiLogQuery"
-spec: close(__closeAll({
-	ds.#selector...
-	direction?: "forward" | "backward"
-	query:      strings.MinRunes(1)
-}))
+spec: #spec
+
+#spec: {
+	datasource?: ds.#selector
+	direction?:  "forward" | "backward"
+	query:       strings.MinRunes(1)
+}

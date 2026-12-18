@@ -19,9 +19,11 @@ import (
 )
 
 kind: "SplunkTimeSeriesQuery"
-spec: close(__closeAll({
-	ds.#selector...
+spec: #spec
+
+#spec: {
+	datasource?:    ds.#selector
 	query:          strings.MinRunes(1)
 	earliest_time?: string
 	latest_time?:   string
-}))
+}

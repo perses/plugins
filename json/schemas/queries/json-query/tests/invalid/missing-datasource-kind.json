@@ -1,0 +1,9 @@
+{
+  "kind": "JsonQuery",
+  "spec": {
+    "endpointUrl": "/api",
+    "datasource": {
+      "name": "my-json"
+    }
+  }
+}

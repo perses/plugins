@@ -20,6 +20,8 @@ import (
 
 kind: "OpenSearchLogQuery"
 
+spec: #spec
+
 // `index` is required only for the languages that put it in the request URL
 // (`lucene`, `dsl`, which hit `_search`); it's optional for `ppl`/`sql`, where
 // the index lives in the query text itself. `query` may be empty only for
@@ -45,11 +47,11 @@ kind: "OpenSearchLogQuery"
 // fields out into a `_base` field and unified/embedded it here; that broke
 // the comprehension, because `queryLanguage` (declared in `_base`) wasn't
 // visible to the `if` conditions declared alongside the embedding. So all
-// fields are inlined directly into this single `spec: close({...})` struct
+// fields are inlined directly into this single `#spec` struct
 // literal instead of being factored out — do not re-extract a shared base
 // without re-testing the comprehension against it.
-spec: close(__closeAll({
-	ds.#selector...
+#spec: {
+	datasource?:        ds.#selector
 	timestampField?:    strings.MinRunes(1)
 	messageField?:      strings.MinRunes(1)
 	disableTimeFilter?: bool
@@ -67,4 +69,4 @@ spec: close(__closeAll({
 	if queryLanguage != "lucene" && queryLanguage != "dsl" {
 		index?: strings.MinRunes(1)
 	}
-}))
+}

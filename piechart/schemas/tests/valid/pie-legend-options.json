@@ -1,0 +1,15 @@
+{
+  "kind": "PieChart",
+  "spec": {
+    "calculation": "last",
+    "legend": {
+      "position": "right",
+      "mode": "table",
+      "size": "small",
+      "values": [
+        "abs",
+        "relative"
+      ]
+    }
+  }
+}

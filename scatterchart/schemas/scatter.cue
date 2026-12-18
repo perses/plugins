@@ -18,7 +18,9 @@ import (
 )
 
 kind: "ScatterChart"
-spec: close({
+spec: #spec
+
+#spec: {
 	sizeRange?: [number & <sizeRange[1], number]
 	link?:      common.#linkURL
-})
+}

@@ -18,7 +18,9 @@ import (
 )
 
 kind: "HistogramChart"
-spec: close({
+spec: #spec
+
+#spec: {
 	format?: common.#format
 	min?:    number
 	max?:    number
@@ -27,4 +29,4 @@ spec: close({
 	}
 	thresholds?: common.#thresholds
 	logBase?:    2 | 10
-})
+}

@@ -18,13 +18,12 @@ import (
 )
 
 kind: "PieChart"
-spec: close({
-	// TODO: create a new common definition for this altered legend once perses/perses/cue/common has been moved outside of perses/perses
+spec: #spec
+
+#spec: {
 	legend?: {
-		position: "bottom" | "right"
-		mode?:    "list" | "table"
-		size?:    "small" | "medium"
-		values?:  [..."abs" | "relative"]
+		common.#legend...
+		values?: [..."abs" | "relative"]
 	}
 	calculation: common.#calculation
 	format?:     common.#format
@@ -36,9 +35,9 @@ spec: close({
 	// Deprecated: radius and colorPalette moved to visual options, but remain accepted at the top level for persisted dashboards.
 	radius?:       number
 	colorPalette?: [...string]
-	visual?: close({
+	visual?: {
 		innerRadius?:  int & >=0 & <=100
 		outerRadius:   int & >=0 & <=100
 		colorPalette?: [...string]
-	})
-})
+	}
+}

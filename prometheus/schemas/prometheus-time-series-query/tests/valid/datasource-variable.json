@@ -1,0 +1,7 @@
+{
+  "kind": "PrometheusTimeSeriesQuery",
+  "spec": {
+    "datasource": "$datasource",
+    "query": "up"
+  }
+}

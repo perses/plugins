@@ -14,13 +14,15 @@
 package model
 
 kind: "SilenceTable"
-spec: close({
-	columns?: [...close({
+spec: #spec
+
+#spec: {
+	columns?: [...{
 		name:           "status" | "matchers" | "createdBy" | "startsAt" | "endsAt" | "duration" | "comment" | "updatedAt"
 		header?:        string
 		enableSorting?: bool
 		sort?:          "asc" | "desc"
 		sortMode?:      "alphabetical" | "date" | "status"
-	})]
+	}]
 	allowedActions?: [...("expire")]
-})
+}

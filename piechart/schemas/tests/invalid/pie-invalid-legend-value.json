@@ -1,0 +1,12 @@
+{
+  "kind": "PieChart",
+  "spec": {
+    "calculation": "last",
+    "legend": {
+      "position": "bottom",
+      "values": [
+        "last"
+      ]
+    }
+  }
+}

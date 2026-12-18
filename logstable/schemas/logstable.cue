@@ -18,10 +18,12 @@ import (
 )
 
 kind: "LogsTable"
-spec: close({
+spec: #spec
+
+#spec: {
 	allowWrap?:     bool
 	enableDetails?: bool
 	showTime?:      bool
 	selection?:     common.#selection
 	actions?:       common.#actions
-})
+}

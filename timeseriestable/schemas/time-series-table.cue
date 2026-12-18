@@ -18,7 +18,9 @@ import (
 )
 
 kind: "TimeSeriesTable"
-spec: close({
+spec: #spec
+
+#spec: {
 	selection?: common.#selection
 	actions?:   common.#actions
-})
+}

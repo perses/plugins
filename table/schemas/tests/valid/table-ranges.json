@@ -1,0 +1,47 @@
+{
+  "kind": "Table",
+  "spec": {
+    "cellSettings": [
+      {
+        "condition": {
+          "kind": "Range",
+          "spec": {}
+        }
+      },
+      {
+        "condition": {
+          "kind": "Range",
+          "spec": {
+            "min": 1
+          }
+        }
+      },
+      {
+        "condition": {
+          "kind": "Range",
+          "spec": {
+            "max": 2
+          }
+        }
+      },
+      {
+        "condition": {
+          "kind": "Range",
+          "spec": {
+            "min": 1,
+            "max": 2
+          }
+        }
+      },
+      {
+        "condition": {
+          "kind": "Range",
+          "spec": {
+            "min": 2,
+            "max": 2
+          }
+        }
+      }
+    ]
+  }
+}

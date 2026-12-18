@@ -18,14 +18,16 @@ import (
 )
 
 kind: "TimeSeriesChart"
-spec: close({
+spec: #spec
+
+#spec: {
 	legend?:        common.#legendWithValues
 	tooltip?:       #tooltip
 	yAxis?:         #yAxis
 	thresholds?:    common.#thresholds
 	visual?:        #visual
 	querySettings?: #querySettings
-})
+}
 
 #tooltip: {
 	enablePinning?: bool

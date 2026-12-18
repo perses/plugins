@@ -176,7 +176,6 @@ spec: {
 		_thresholdEnabled: _thresholdColorMode == "thresholds" && _thresholdMode == "absolute" && len(_thresholdNumericSteps) > 0
 		// #useText true → textColor; false → backgroundColor.
 		// Highest min first; base covers values below the lowest numeric step (incl. negatives).
-		// Range schema requires max>=min when both set — use min floor + max: lowest.
 		_thresholdLadder: {
 			#useText: bool
 			cells: list.Concat([
@@ -198,10 +197,7 @@ spec: {
 				[for b in _thresholdBaseColors if len(_thresholdNumericSteps) > 0 {
 					condition: {
 						kind: "Range"
-						spec: {
-							min: -1e15
-							max: list.Min([for s in _thresholdNumericSteps {s.min}])
-						}
+						spec: max: list.Min([for s in _thresholdNumericSteps {s.min}])
 					}
 					_hex: *commonMigrate.#mapping.color[b.color] | b.color
 					if #useText {

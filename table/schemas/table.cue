@@ -20,7 +20,9 @@ import (
 )
 
 kind: "Table"
-spec: close({
+spec: #spec
+
+#spec: {
 	density?:             "compact" | "standard" | "comfortable"
 	defaultColumnWidth?:  "auto" | number
 	defaultColumnHeight?: "auto" | number
@@ -33,7 +35,7 @@ spec: close({
 	transforms?:          [...common.#transform]
 	selection?:           common.#selection
 	actions?:             common.#actions
-})
+}
 
 #columnSettings: {
 	name:               strings.MinRunes(1)
@@ -74,7 +76,10 @@ spec: close({
 	kind: "Range"
 	spec: {
 		min?: number
-		max?: number & >=min
+		max?: number
+		if min != _|_ {
+			max?: >=min
+		}
 	}
 }
 

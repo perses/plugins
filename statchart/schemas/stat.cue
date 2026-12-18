@@ -18,15 +18,17 @@ import (
 )
 
 kind: "StatChart"
-spec: close({
+spec: #spec
+
+#spec: {
 	calculation:  common.#calculation
 	metricLabel?: common.#metricLabel
 	format?:      common.#format
 	thresholds?:  common.#thresholds
-	sparkline?: close({
+	sparkline?: {
 		color?: string
 		width?: number
-	})
+	}
 	valueFontSize?:  number
 	legendFontSize?: number
 	colorMode?:      *"value" | "background_solid" | "none"
@@ -34,4 +36,4 @@ spec: close({
 	orientation?:    *"auto" | "horizontal" | "vertical"
 	seriesColumns?:  >=1 & <=12
 	mappings?:       [...common.#mappings]
-})
+}

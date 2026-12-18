@@ -19,8 +19,10 @@ import (
 )
 
 kind: "PyroscopeProfileQuery"
-spec: close(__closeAll({
-	ds.#selector...
+spec: #spec
+
+#spec: {
+	datasource?: ds.#selector
 	maxNodes?:   number
 	profileType: strings.MinRunes(1)
 	filters?: [...{
@@ -29,4 +31,4 @@ spec: close(__closeAll({
 		operator:   string
 	}]
 	service?: string
-}))
+}

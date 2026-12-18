@@ -18,8 +18,10 @@ import "strings"
 import ds "github.com/perses/plugins/jaeger/schemas/datasource:model"
 
 kind: "JaegerTraceQuery"
-spec: close(__closeAll({
-	ds.#selector...
+spec: #spec
+
+#spec: {
+	datasource?:  ds.#selector
 	traceId?:     strings.MinRunes(1)
 	service?:     strings.MinRunes(1)
 	operation?:   strings.MinRunes(1)
@@ -32,4 +34,4 @@ spec: close(__closeAll({
 	if traceId == _|_ {
 		service: _ // service must be present
 	}
-}))
+}

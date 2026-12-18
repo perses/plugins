@@ -14,28 +14,30 @@
 package model
 
 kind: "AlertTable"
-spec: close({
+spec: #spec
+
+#spec: {
 	defaultGroupBy?: [...string]
-	columns?: [...close({
+	columns?: [...{
 		name:           string
 		header?:        string
 		enableSorting?: bool
 		sort?:          "asc" | "desc"
 		sortMode?:      "alphabetical" | "numeric" | "severity" | "status"
-	})]
-	deduplication?: close({
+	}]
+	deduplication?: {
 		mode:    "none" | "fingerprint" | "labels"
 		labels?: [...string]
-	})
+	}
 	allowedActions?:       [...("silence" | "runbook")]
 	runbookAnnotationKey?: string
-	labelColorMappings?: [...close({
+	labelColorMappings?: [...{
 		labelKey: string
 		mode:     "auto" | "severity" | "manual"
-		overrides?: [...close({
+		overrides?: [...{
 			value:   string
 			isRegex: bool
 			color:   string
-		})]
-	})]
-})
+		}]
+	}]
+}

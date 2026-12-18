@@ -21,8 +21,13 @@ import (
 #kind: "ClickHouseDatasource"
 
 kind: #kind
-spec: {
+spec: #spec
+
+#spec: {
 	datasource.#HTTPDatasourceSpec
 }
 
-#selector: common.#datasourceSelector & {_kind: #kind}
+#selector: =~common.#variableSyntaxRegex | close({
+	kind!: #kind
+	name?: string
+})
