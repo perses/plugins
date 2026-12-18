@@ -222,8 +222,9 @@ function encodePathPlaceholder(value: string): string {
  * containing `$` is never double-interpolated.
  *
  * When a placeholder is embedded inside a larger URL template (rather than being the entire
- * template), query/fragment values are encoded with `encodeURIComponent` and path values are
- * segment-encoded so `/` separators remain intact while `?`, `#`, `&`, and spaces are encoded.
+ * template or a leading absolute http(s) URL), query/fragment values are encoded with
+ * `encodeURIComponent` and path values are segment-encoded so `/` separators remain intact
+ * while `?`, `#`, `&`, and spaces are encoded.
  *
  * Returns `undefined` when any referenced alert placeholder is missing/empty on the alert
  * or when the resolved URL is not a safe http(s) URL.
@@ -248,17 +249,23 @@ export function resolveAlertLink(
 
     const [fullMatch, token, labelKey, annotationKey] = match;
     const rawValue = getAlertPlaceholderValue(alert, token ?? '', labelKey, annotationKey);
-    if (!rawValue || !rawValue.trim()) {
+    const trimmedValue = rawValue?.trim() ?? '';
+    if (!trimmedValue) {
       missing = true;
       break;
     }
 
     if (fullMatch === trimmedTemplate) {
-      resolvedUrl += rawValue.trim();
+      resolvedUrl += trimmedValue;
+    } else if (matchIndex === 0 && /^https?:\/\//i.test(trimmedValue)) {
+      resolvedUrl += trimmedValue;
+    } else if (matchIndex === 0 && /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmedValue)) {
+      missing = true;
+      break;
     } else if (resolvedUrl.includes('?') || resolvedUrl.includes('#')) {
-      resolvedUrl += encodeURIComponent(rawValue);
+      resolvedUrl += encodeURIComponent(rawValue!);
     } else {
-      resolvedUrl += encodePathPlaceholder(rawValue);
+      resolvedUrl += encodePathPlaceholder(rawValue!);
     }
 
     lastIndex = matchIndex + fullMatch.length;

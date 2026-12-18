@@ -95,9 +95,14 @@ import { getLabelColor, getSafeContrastText, getSeverityWeight } from './label-c
 
 export type AlertTablePanelProps = PanelProps<AlertTableOptions, AlertsData>;
 
+interface KeyedAlert {
+  alert: Alert;
+  key: string;
+}
+
 interface AlertGroup {
   key: string;
-  alerts: Alert[];
+  alerts: KeyedAlert[];
   summary: GroupSummary;
 }
 
@@ -127,7 +132,7 @@ function getStatusDisplayConfig(status: string): StatusDisplayConfig {
   }
 }
 
-function buildKeyedAlerts(alerts: Alert[]): Array<{ alert: Alert; key: string }> {
+function buildKeyedAlerts(alerts: Alert[]): KeyedAlert[] {
   const counts = new Map<string, number>();
   return alerts.map((alert) => {
     const baseKey = alert.id || JSON.stringify(alert.labels);
@@ -369,6 +374,47 @@ function isInteractiveTarget(target: EventTarget | null): boolean {
   return target instanceof Element && Boolean(target.closest('a, button, [role="menu"], [role="menuitem"]'));
 }
 
+function shouldIgnoreRowClick(event: MouseEvent<HTMLTableRowElement>): boolean {
+  if (isInteractiveTarget(event.target)) return true;
+  return typeof window !== 'undefined' && Boolean(window.getSelection()?.toString());
+}
+
+function AlertStatusCell({
+  alert,
+  grouped,
+  detailsOpen,
+  onToggleDetails,
+}: {
+  alert: Alert;
+  grouped: boolean;
+  detailsOpen: boolean;
+  onToggleDetails: () => void;
+}): ReactElement {
+  return (
+    <TableCell sx={grouped ? { pl: 4 } : undefined}>
+      <Stack direction="row" spacing={0.5} alignItems="center">
+        <IconButton
+          size="small"
+          aria-label={detailsOpen ? `Collapse ${alert.name} details` : `Expand ${alert.name} details`}
+          aria-expanded={detailsOpen}
+          onClick={(event) => {
+            event.stopPropagation();
+            onToggleDetails();
+          }}
+          sx={{ p: 0.25, flexShrink: 0 }}
+        >
+          {detailsOpen ? (
+            <ChevronDownIcon fontSize="small" color="action" />
+          ) : (
+            <ChevronRightIcon fontSize="small" color="action" />
+          )}
+        </IconButton>
+        <StatusBadge status={alert.suppressed ? 'suppressed' : alert.state} variant="alert" />
+      </Stack>
+    </TableCell>
+  );
+}
+
 function AlertLinksMenuButton({ links }: { links: ResolvedAlertLink[] }): ReactElement | null {
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
   const open = Boolean(anchorEl && anchorEl.isConnected && links.length > 0);
@@ -425,6 +471,159 @@ function AlertLinksMenuButton({ links }: { links: ResolvedAlertLink[] }): ReactE
   );
 }
 
+function AlertColumnCell({
+  value,
+  mapping,
+}: {
+  value: string | undefined;
+  mapping: LabelColorMapping | undefined;
+}): ReactElement {
+  const theme = useTheme();
+
+  if (value !== undefined && mapping) {
+    const bgColor = getLabelColor(value, mapping);
+    return (
+      <TableCell>
+        <Chip
+          label={value}
+          size="small"
+          sx={{
+            backgroundColor: bgColor,
+            color: getSafeContrastText(bgColor, theme.palette.getContrastText),
+            fontWeight: 500,
+          }}
+        />
+      </TableCell>
+    );
+  }
+
+  return <TableCell sx={{ overflowWrap: 'anywhere' }}>{value ?? ''}</TableCell>;
+}
+
+function AlertLabelsCell({
+  labels,
+  columnKeySet,
+  hiddenLabelSet,
+  groupBySet,
+  mappingsByKey,
+}: {
+  labels: Record<string, string>;
+  columnKeySet: Set<string>;
+  hiddenLabelSet: Set<string>;
+  groupBySet: Set<string>;
+  mappingsByKey: Map<string, LabelColorMapping>;
+}): ReactElement {
+  const theme = useTheme();
+  const visibleEntries = Object.entries(labels).filter(
+    ([key]) => key !== 'alertname' && !columnKeySet.has(key) && !hiddenLabelSet.has(key) && !groupBySet.has(key),
+  );
+
+  return (
+    <TableCell>
+      <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
+        {visibleEntries.map(([key, value]) => {
+          const mapping = mappingsByKey.get(key);
+          if (mapping) {
+            const bgColor = getLabelColor(value, mapping);
+            return (
+              <Chip
+                key={key}
+                label={`${key}=${value}`}
+                size="small"
+                sx={{
+                  backgroundColor: bgColor,
+                  color: getSafeContrastText(bgColor, theme.palette.getContrastText),
+                  fontWeight: 500,
+                }}
+              />
+            );
+          }
+          return <Chip key={key} label={`${key}=${value}`} size="small" variant="outlined" />;
+        })}
+      </Stack>
+    </TableCell>
+  );
+}
+
+function AlertActionsCell({
+  alert,
+  canSilence,
+  runbookUrl,
+  sourceUrl,
+  resolvedLinks,
+  onSilence,
+}: {
+  alert: Alert;
+  canSilence: boolean;
+  runbookUrl?: string;
+  sourceUrl?: string;
+  resolvedLinks: ResolvedAlertLink[];
+  onSilence: (alert: Alert) => void;
+}): ReactElement {
+  return (
+    <TableCell>
+      <Stack direction="row" spacing={0.5}>
+        {canSilence && (
+          <Tooltip title="Silence this alert">
+            <IconButton
+              size="small"
+              aria-label="Silence alert"
+              onClick={(event) => {
+                event.stopPropagation();
+                onSilence(alert);
+              }}
+            >
+              <BellOffIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+        )}
+        {runbookUrl && (
+          <Tooltip title="View runbook">
+            <IconButton
+              size="small"
+              aria-label="View runbook"
+              component="a"
+              href={runbookUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <BookOpenIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+        )}
+        {sourceUrl && (
+          <Tooltip title="View source">
+            <IconButton
+              size="small"
+              aria-label="View source"
+              component="a"
+              href={sourceUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <OpenInNewIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+        )}
+        <AlertLinksMenuButton links={resolvedLinks} />
+      </Stack>
+    </TableCell>
+  );
+}
+
+function getSafeActionUrl(
+  allowedActions: AlertAction[],
+  action: AlertAction,
+  url: string | undefined,
+): string | undefined {
+  if (!allowedActions.includes(action) || !url || !isSafeUrl(url)) {
+    return undefined;
+  }
+  return url.trim();
+}
+
 function AlertRow({
   alert,
   grouped,
@@ -458,24 +657,14 @@ function AlertRow({
   duplicateCount?: number;
   showDuplicates: boolean;
 }): ReactElement {
-  const theme = useTheme();
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const runbookAnnotation = alert.annotations?.[runbookAnnotationKey];
-  const runbookUrl =
-    allowedActions.includes('runbook') && runbookAnnotation && isSafeUrl(runbookAnnotation)
-      ? runbookAnnotation.trim()
-      : undefined;
-  const sourceUrl =
-    allowedActions.includes('source') && alert.sourceURL && isSafeUrl(alert.sourceURL)
-      ? alert.sourceURL.trim()
-      : undefined;
+  const runbookUrl = getSafeActionUrl(allowedActions, 'runbook', alert.annotations?.[runbookAnnotationKey]);
+  const sourceUrl = getSafeActionUrl(allowedActions, 'source', alert.sourceURL);
   const showActions = allowedActions.length > 0 || links.length > 0;
   const totalColumns = 2 + columnDefs.length + (showDuplicates ? 1 : 0) + (showLabels ? 1 : 0) + (showActions ? 1 : 0);
 
   const resolvedLinks = useMemo<ResolvedAlertLink[]>(() => {
-    const excluded: string[] = [];
-    if (runbookUrl) excluded.push(runbookUrl);
-    if (sourceUrl) excluded.push(sourceUrl);
+    const excluded = [runbookUrl, sourceUrl].filter((url): url is string => Boolean(url));
     return resolveAlertLinks(links, alert, variableState, excluded);
   }, [links, alert, variableState, runbookUrl, sourceUrl]);
 
@@ -484,8 +673,7 @@ function AlertRow({
   };
 
   const handleRowClick = (event: MouseEvent<HTMLTableRowElement>): void => {
-    if (isInteractiveTarget(event.target)) return;
-    if (typeof window !== 'undefined' && window.getSelection()?.toString()) return;
+    if (shouldIgnoreRowClick(event)) return;
     handleToggleDetails();
   };
 
@@ -496,53 +684,16 @@ function AlertRow({
         sx={{ cursor: 'pointer', ...(detailsOpen && { '& > td': { borderBottom: 0 } }) }}
         onClick={handleRowClick}
       >
-        <TableCell sx={grouped ? { pl: 4 } : undefined}>
-          <Stack direction="row" spacing={0.5} alignItems="center">
-            <IconButton
-              size="small"
-              aria-label={detailsOpen ? `Collapse ${alert.name} details` : `Expand ${alert.name} details`}
-              aria-expanded={detailsOpen}
-              onClick={(event) => {
-                event.stopPropagation();
-                handleToggleDetails();
-              }}
-              sx={{ p: 0.25, flexShrink: 0 }}
-            >
-              {detailsOpen ? (
-                <ChevronDownIcon fontSize="small" color="action" />
-              ) : (
-                <ChevronRightIcon fontSize="small" color="action" />
-              )}
-            </IconButton>
-            <StatusBadge status={alert.suppressed ? 'suppressed' : alert.state} variant="alert" />
-          </Stack>
-        </TableCell>
+        <AlertStatusCell
+          alert={alert}
+          grouped={grouped}
+          detailsOpen={detailsOpen}
+          onToggleDetails={handleToggleDetails}
+        />
         <TableCell sx={{ overflowWrap: 'anywhere', fontWeight: detailsOpen ? 600 : undefined }}>{alert.name}</TableCell>
-        {columnDefs.map((col, colIdx) => {
-          const value = alert.labels[col.name];
-          const mapping = mappingsByKey.get(col.name);
-          if (value !== undefined && mapping) {
-            const bgColor = getLabelColor(value, mapping);
-            return (
-              <TableCell key={colIdx}>
-                <Chip
-                  label={value}
-                  size="small"
-                  sx={{
-                    backgroundColor: bgColor,
-                    color: getSafeContrastText(bgColor, theme.palette.getContrastText),
-                    fontWeight: 500,
-                  }}
-                />
-              </TableCell>
-            );
-          }
-          return (
-            <TableCell key={colIdx} sx={{ overflowWrap: 'anywhere' }}>
-              {value ?? ''}
-            </TableCell>
-          );
-        })}
+        {columnDefs.map((col, colIdx) => (
+          <AlertColumnCell key={colIdx} value={alert.labels[col.name]} mapping={mappingsByKey.get(col.name)} />
+        ))}
         {showDuplicates && (
           <TableCell>
             {duplicateCount !== undefined && (
@@ -551,85 +702,23 @@ function AlertRow({
           </TableCell>
         )}
         {showLabels && (
-          <TableCell>
-            <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
-              {Object.entries(alert.labels)
-                .filter(
-                  ([key]) =>
-                    key !== 'alertname' && !columnKeySet.has(key) && !hiddenLabelSet.has(key) && !groupBySet.has(key),
-                )
-                .map(([key, value]) => {
-                  const mapping = mappingsByKey.get(key);
-                  if (mapping) {
-                    const bgColor = getLabelColor(value, mapping);
-                    return (
-                      <Chip
-                        key={key}
-                        label={`${key}=${value}`}
-                        size="small"
-                        sx={{
-                          backgroundColor: bgColor,
-                          color: getSafeContrastText(bgColor, theme.palette.getContrastText),
-                          fontWeight: 500,
-                        }}
-                      />
-                    );
-                  }
-                  return <Chip key={key} label={`${key}=${value}`} size="small" variant="outlined" />;
-                })}
-            </Stack>
-          </TableCell>
+          <AlertLabelsCell
+            labels={alert.labels}
+            columnKeySet={columnKeySet}
+            hiddenLabelSet={hiddenLabelSet}
+            groupBySet={groupBySet}
+            mappingsByKey={mappingsByKey}
+          />
         )}
         {showActions && (
-          <TableCell>
-            <Stack direction="row" spacing={0.5}>
-              {allowedActions.includes('silence') && !alert.suppressed && (
-                <Tooltip title="Silence this alert">
-                  <IconButton
-                    size="small"
-                    aria-label="Silence alert"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      onSilence(alert);
-                    }}
-                  >
-                    <BellOffIcon fontSize="small" />
-                  </IconButton>
-                </Tooltip>
-              )}
-              {runbookUrl && (
-                <Tooltip title="View runbook">
-                  <IconButton
-                    size="small"
-                    aria-label="View runbook"
-                    component="a"
-                    href={runbookUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={(event) => event.stopPropagation()}
-                  >
-                    <BookOpenIcon fontSize="small" />
-                  </IconButton>
-                </Tooltip>
-              )}
-              {sourceUrl && (
-                <Tooltip title="View source">
-                  <IconButton
-                    size="small"
-                    aria-label="View source"
-                    component="a"
-                    href={sourceUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={(event) => event.stopPropagation()}
-                  >
-                    <OpenInNewIcon fontSize="small" />
-                  </IconButton>
-                </Tooltip>
-              )}
-              <AlertLinksMenuButton links={resolvedLinks} />
-            </Stack>
-          </TableCell>
+          <AlertActionsCell
+            alert={alert}
+            canSilence={allowedActions.includes('silence') && !alert.suppressed}
+            runbookUrl={runbookUrl}
+            sourceUrl={sourceUrl}
+            resolvedLinks={resolvedLinks}
+            onSilence={onSilence}
+          />
         )}
       </TableRow>
       {detailsOpen && (
@@ -690,8 +779,6 @@ function AlertGroupRow({
   const showActions = allowedActions.length > 0 || links.length > 0;
   const groupAriaLabel = group.key || 'Ungrouped';
 
-  const keyedAlerts = useMemo(() => buildKeyedAlerts(group.alerts), [group.alerts]);
-
   return (
     <>
       <TableRow
@@ -720,7 +807,7 @@ function AlertGroupRow({
           </Stack>
         </TableCell>
         <TableCell>
-          <GroupLabel groupBy={groupBy} sampleAlert={group.alerts[0]} />
+          <GroupLabel groupBy={groupBy} sampleAlert={group.alerts[0]?.alert} />
         </TableCell>
         {columnDefs.map((col, colIdx) => {
           const counts = group.summary.labelCounts?.[col.name];
@@ -761,7 +848,7 @@ function AlertGroupRow({
         {showActions && <TableCell />}
       </TableRow>
       {expanded &&
-        keyedAlerts.map(({ alert, key }) => (
+        group.alerts.map(({ alert, key }) => (
           <AlertRow
             key={key}
             alert={alert}
@@ -931,25 +1018,27 @@ export function AlertTablePanel({ spec, queryResults, contentDimensions }: Alert
     return queryResults.flatMap((result) => result.data?.alerts ?? []);
   }, [queryResults]);
 
-  // Deduplicate
+  // Deduplicate and assign stable row identities before filtering/sorting
   const dedupConfig = useMemo(() => spec.deduplication ?? { mode: 'fingerprint' as const }, [spec.deduplication]);
   const dedupResult = useMemo(() => deduplicateAlerts(allAlerts, dedupConfig), [allAlerts, dedupConfig]);
-  const dedupAlerts = dedupResult.alerts;
+  const dedupKeyedAlerts = useMemo(() => buildKeyedAlerts(dedupResult.alerts), [dedupResult.alerts]);
   const duplicateCounts = dedupResult.duplicateCounts;
   const hasDuplicates = duplicateCounts.size > 0;
 
-  // Filter by search term
-  const alerts = useMemo(() => {
+  // Filter by search term while preserving each alert's stable occurrence key
+  const filteredKeyedAlerts = useMemo(() => {
     const term = search.trim().toLowerCase();
-    if (!term) return dedupAlerts;
-    return dedupAlerts.filter((a: Alert) => {
+    if (!term) return dedupKeyedAlerts;
+    return dedupKeyedAlerts.filter(({ alert: a }) => {
       if (a.state.toLowerCase().includes(term)) return true;
       if (a.suppressed && ('suppressed'.includes(term) || 'silenced'.includes(term))) return true;
       if (Object.values(a.labels).some((v) => v.toLowerCase().includes(term))) return true;
       if (a.annotations && Object.values(a.annotations).some((v) => v.toLowerCase().includes(term))) return true;
       return false;
     });
-  }, [dedupAlerts, search]);
+  }, [dedupKeyedAlerts, search]);
+
+  const alerts = useMemo(() => filteredKeyedAlerts.map((item) => item.alert), [filteredKeyedAlerts]);
 
   // Extract available label keys for group-by selector
   const availableLabelKeys = useMemo(() => extractLabelKeys(alerts), [alerts]);
@@ -963,23 +1052,26 @@ export function AlertTablePanel({ spec, queryResults, contentDimensions }: Alert
       return [];
     }
 
-    const groupMap = new Map<string, Alert[]>();
-    for (const alert of alerts) {
-      const key = getGroupKey(alert, groupBy);
+    const groupMap = new Map<string, KeyedAlert[]>();
+    for (const item of filteredKeyedAlerts) {
+      const key = getGroupKey(item.alert, groupBy);
       const existing = groupMap.get(key) ?? [];
-      existing.push(alert);
+      existing.push(item);
       groupMap.set(key, existing);
     }
 
     const result: AlertGroup[] = Array.from(groupMap.entries()).map(([key, groupAlerts]) => ({
       key,
       alerts: groupAlerts,
-      summary: getGroupSummary(groupAlerts, allTrackedKeys),
+      summary: getGroupSummary(
+        groupAlerts.map((item) => item.alert),
+        allTrackedKeys,
+      ),
     }));
 
     if (sortState) {
       for (const group of result) {
-        group.alerts.sort((a, b) => compareAlertsByColumn(a, b, sortState));
+        group.alerts.sort((a, b) => compareAlertsByColumn(a.alert, b.alert, sortState));
       }
       if (result.length > 1) {
         result.sort((a, b) =>
@@ -993,13 +1085,14 @@ export function AlertTablePanel({ spec, queryResults, contentDimensions }: Alert
     }
 
     return result;
-  }, [alerts, groupBy, isGrouped, allTrackedKeys, sortState]);
+  }, [filteredKeyedAlerts, groupBy, isGrouped, allTrackedKeys, sortState]);
 
   const ungroupedKeyedAlerts = useMemo(() => {
     if (isGrouped) return [];
-    const sorted = sortState ? alerts.toSorted((a, b) => compareAlertsByColumn(a, b, sortState)) : alerts;
-    return buildKeyedAlerts(sorted);
-  }, [isGrouped, alerts, sortState]);
+    return sortState
+      ? filteredKeyedAlerts.toSorted((a, b) => compareAlertsByColumn(a.alert, b.alert, sortState))
+      : filteredKeyedAlerts;
+  }, [isGrouped, filteredKeyedAlerts, sortState]);
 
   const groupByKey = groupBy.join('\0');
   const hasData = allAlerts.length > 0;
@@ -1010,7 +1103,7 @@ export function AlertTablePanel({ spec, queryResults, contentDimensions }: Alert
   if (
     previousGroupState === null ||
     previousGroupState.groupByKey !== groupByKey ||
-    (!previousGroupState.hasData && hasData)
+    previousGroupState.hasData !== hasData
   ) {
     setPreviousGroupState({ groupByKey, hasData });
     if (hasData && groups.length === 1) {

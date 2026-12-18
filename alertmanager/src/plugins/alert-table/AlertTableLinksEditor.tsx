@@ -128,6 +128,26 @@ export function AlertTableLinksEditor(props: OptionsEditorProps<AlertTableOption
     nextId: links.length,
   }));
 
+  const currentIds =
+    linkIds.ids.length >= links.length
+      ? linkIds.ids
+      : [
+          ...linkIds.ids,
+          ...Array.from({ length: links.length - linkIds.ids.length }, (_, offset) => linkIds.nextId + offset),
+        ];
+  if (linkIds.ids.length < links.length) {
+    setLinkIds({
+      ids: currentIds,
+      nextId: linkIds.nextId + (links.length - linkIds.ids.length),
+    });
+  }
+
+  const keyedLinks = links.map((link, index) => ({
+    id: currentIds[index]!,
+    link,
+    index,
+  }));
+
   const handleAddLink = useCallback((): void => {
     setLinkIds(({ ids, nextId }) => ({ ids: [...ids.slice(0, links.length), nextId], nextId: nextId + 1 }));
     onChange(
@@ -181,8 +201,8 @@ export function AlertTableLinksEditor(props: OptionsEditorProps<AlertTableOption
             No alert links configured.
           </Typography>
         )}
-        {links.map((link, index) => (
-          <Box key={linkIds.ids[index] ?? `link-${index}`}>
+        {keyedLinks.map(({ id, link, index }) => (
+          <Box key={id}>
             {index > 0 && <Divider sx={{ mb: 2 }} />}
             <AlertLinkEntry link={link} index={index} onUpdate={handleUpdateLink} onRemove={handleRemoveLink} />
           </Box>

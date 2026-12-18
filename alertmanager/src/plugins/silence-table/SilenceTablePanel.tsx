@@ -67,6 +67,25 @@ import { compareSilencesByColumn, getInitialSilenceSort } from './silence-table-
 
 export type SilenceTablePanelProps = PanelProps<SilenceTableOptions, SilencesData>;
 
+interface KeyedSilence {
+  silence: Silence;
+  key: string;
+}
+
+function buildKeyedSilences(silences: Silence[]): KeyedSilence[] {
+  const counts = new Map<string, number>();
+  return silences.map((silence) => {
+    const baseKey =
+      silence.id || `${silence.createdBy}|${silence.startsAt}|${silence.endsAt}|${JSON.stringify(silence.matchers)}`;
+    const occurrence = counts.get(baseKey) ?? 0;
+    counts.set(baseKey, occurrence + 1);
+    return {
+      silence,
+      key: occurrence === 0 ? baseKey : `${baseKey}#${occurrence}`,
+    };
+  });
+}
+
 function renderSilenceCell(silence: Silence, field: SilenceFieldName): ReactElement {
   switch (field) {
     case 'status':
@@ -225,14 +244,16 @@ export function SilenceTablePanel({ spec, queryResults, contentDimensions }: Sil
     });
   }, []);
 
-  // Flatten all silences from all query results
+  // Flatten all silences from all query results and assign stable keys before filtering/sorting
   const allSilences = useMemo(() => {
     return queryResults.flatMap((result) => result.data?.silences ?? []);
   }, [queryResults]);
 
+  const keyedSilences = useMemo(() => buildKeyedSilences(allSilences), [allSilences]);
+
   const filteredSilences = useMemo(() => {
     const term = search.trim().toLowerCase();
-    return allSilences.filter((s) => {
+    return keyedSilences.filter(({ silence: s }) => {
       if (statusFilter !== 'all' && s.state !== statusFilter) return false;
       if (!term) return true;
       if (s.state.toLowerCase().includes(term)) return true;
@@ -240,11 +261,11 @@ export function SilenceTablePanel({ spec, queryResults, contentDimensions }: Sil
       if (s.comment?.toLowerCase().includes(term)) return true;
       return s.matchers.some((m) => m.name.toLowerCase().includes(term) || m.value.toLowerCase().includes(term));
     });
-  }, [allSilences, search, statusFilter]);
+  }, [keyedSilences, search, statusFilter]);
 
   const silences = useMemo(() => {
     if (!sortState) return filteredSilences;
-    return [...filteredSilences].toSorted((a, b) => compareSilencesByColumn(a, b, sortState));
+    return [...filteredSilences].toSorted((a, b) => compareSilencesByColumn(a.silence, b.silence, sortState));
   }, [filteredSilences, sortState]);
 
   return (
@@ -363,9 +384,9 @@ export function SilenceTablePanel({ spec, queryResults, contentDimensions }: Sil
                     </TableCell>
                   </TableRow>
                 ) : (
-                  silences.map((silence, idx) => (
+                  silences.map(({ silence, key }) => (
                     <SilenceRow
-                      key={silence.id || String(idx)}
+                      key={key}
                       silence={silence}
                       columnDefs={columnDefs}
                       showActions={showActionsColumn}

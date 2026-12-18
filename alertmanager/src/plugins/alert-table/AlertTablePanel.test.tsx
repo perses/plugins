@@ -16,7 +16,7 @@ import type * as PluginSystemModule from '@perses-dev/plugin-system';
 import type { PanelData } from '@perses-dev/plugin-system';
 import type { Alert, AlertsData } from '@perses-dev/spec';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import type { AlertTableOptions } from './alert-table-model';
@@ -59,13 +59,16 @@ const makeAlert = (id: string, overrides: Partial<Alert> = {}): Alert => ({
   ...overrides,
 });
 
+const makeQueryResults = (alerts: Alert[]): Array<PanelData<AlertsData>> =>
+  [{ data: { alerts } }] as unknown as Array<PanelData<AlertsData>>;
+
 const renderPanel = (
   alerts: Alert[],
   spec: AlertTableOptions = SPEC,
   expandAll = true,
   queryClient: QueryClient = new QueryClient(),
 ): QueryClient => {
-  const queryResults = [{ data: { alerts } }] as unknown as Array<PanelData<AlertsData>>;
+  const queryResults = makeQueryResults(alerts);
   render(
     <QueryClientProvider client={queryClient}>
       <SnackbarProvider>
@@ -502,5 +505,103 @@ describe('AlertTablePanel expandable inline details', () => {
     userEvent.click(expandRowButtons[0]!);
     expect(screen.getByText('First copy')).toBeInTheDocument();
     expect(screen.queryByText('Second copy')).not.toBeInTheDocument();
+
+    // Filtering to an annotation unique to the second duplicate does not transfer expansion from the first
+    userEvent.type(screen.getByLabelText('Search alerts'), 'Second copy');
+    expect(screen.queryByText('First copy')).not.toBeInTheDocument();
+    expect(screen.queryByText('Second copy')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Expand DupAlert details' })).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('omits hidden labels from group summary chips even when configured in labelColorMappings', () => {
+    const alerts = [
+      makeAlert('a', { labels: { alertname: 'HighCPU', severity: 'critical', noisy: 'hide-me', region: 'eu' } }),
+      makeAlert('b', { labels: { alertname: 'HighMem', severity: 'warning', noisy: 'hide-me', region: 'us' } }),
+    ];
+    renderPanel(
+      alerts,
+      {
+        defaultGroupBy: ['region'],
+        hiddenLabels: ['noisy'],
+        labelColorMappings: [
+          { labelKey: 'noisy', mode: 'auto' },
+          { labelKey: 'severity', mode: 'severity' },
+        ],
+      },
+      false,
+    );
+
+    expect(screen.queryByText(/noisy:/)).not.toBeInTheDocument();
+    expect(screen.queryByText('hide-me')).not.toBeInTheDocument();
+    expect(screen.getAllByText('severity:').length).toBeGreaterThan(0);
+  });
+
+  it('auto-expands a lone new group after alerts transition from non-empty to empty and back', () => {
+    const queryClient = new QueryClient();
+    const spec: AlertTableOptions = { defaultGroupBy: ['region'] };
+
+    const initialAlerts = [
+      makeAlert('a', { labels: { alertname: 'Alpha', region: 'eu-west-1' } }),
+      makeAlert('b', { labels: { alertname: 'Beta', region: 'us-east-1' } }),
+    ];
+
+    const { rerender } = render(
+      <QueryClientProvider client={queryClient}>
+        <SnackbarProvider>
+          <AlertTablePanel
+            spec={spec}
+            queryResults={makeQueryResults(initialAlerts)}
+            contentDimensions={CONTENT_DIMENSIONS}
+          />
+        </SnackbarProvider>
+      </QueryClientProvider>,
+    );
+
+    // Two groups start collapsed
+    expect(screen.queryByText('Alert-a')).not.toBeInTheDocument();
+
+    // All alerts resolve -> empty state
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <SnackbarProvider>
+          <AlertTablePanel spec={spec} queryResults={makeQueryResults([])} contentDimensions={CONTENT_DIMENSIONS} />
+        </SnackbarProvider>
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText('No alerts to display')).toBeInTheDocument();
+
+    // A single new alert arrives in a different group -> lone group auto-expands
+    const newAlerts = [makeAlert('c', { labels: { alertname: 'Gamma', region: 'ap-south-1' } })];
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <SnackbarProvider>
+          <AlertTablePanel
+            spec={spec}
+            queryResults={makeQueryResults(newAlerts)}
+            contentDimensions={CONTENT_DIMENSIONS}
+          />
+        </SnackbarProvider>
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByText('Alert-c')).toBeInTheDocument();
+  });
+
+  it('updates relative elapsed duration while alert details remain expanded', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2024-01-01T00:05:00Z'));
+      renderPanel([makeAlert('a', { startsAt: '2024-01-01T00:00:00Z' })], { defaultGroupBy: [] }, false);
+
+      fireEvent.click(screen.getByText('Alert-a'));
+      expect(screen.getByText(/\(5m ago\)/)).toBeInTheDocument();
+
+      act(() => {
+        vi.advanceTimersByTime(60_000);
+      });
+      expect(screen.getByText(/\(6m ago\)/)).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

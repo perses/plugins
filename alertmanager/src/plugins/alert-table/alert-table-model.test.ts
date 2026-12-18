@@ -446,6 +446,48 @@ describe('resolveAlertLink', () => {
       openNewTab: true,
     });
   });
+
+  it('preserves leading absolute http(s) URL placeholders with suffixes while encoding embedded placeholders and rejecting unsafe schemes', () => {
+    const alert = makeAlert({
+      sourceURL: 'https://prometheus.example.com/graph?g0.expr=up%3D%3D0',
+      labels: { alertname: 'HighCPU', pod: 'api 0', query: 'a&b=c' },
+      annotations: {
+        runbook_url: 'https://runbooks.example.com/high-cpu',
+        base_url: 'https://logs.example.com',
+        bad_url: 'javascript:alert(1)',
+      },
+    });
+
+    expect(resolveAlertLink({ name: 'Graph Tab', url: '${sourceURL}&g0.tab=1' }, alert, {})).toEqual({
+      name: 'Graph Tab',
+      url: 'https://prometheus.example.com/graph?g0.expr=up%3D%3D0&g0.tab=1',
+      openNewTab: true,
+    });
+
+    expect(
+      resolveAlertLink({ name: 'Troubleshooting', url: '${annotations.runbook_url}#troubleshooting' }, alert, {}),
+    ).toEqual({
+      name: 'Troubleshooting',
+      url: 'https://runbooks.example.com/high-cpu#troubleshooting',
+      openNewTab: true,
+    });
+
+    expect(
+      resolveAlertLink(
+        { name: 'Logs', url: '${annotations.base_url}/pods/${labels.pod}?q=${labels.query}' },
+        alert,
+        {},
+      ),
+    ).toEqual({
+      name: 'Logs',
+      url: 'https://logs.example.com/pods/api%200?q=a%26b%3Dc',
+      openNewTab: true,
+    });
+
+    expect(
+      resolveAlertLink({ name: 'Unsafe Leading', url: '${annotations.bad_url}#section' }, alert, {}),
+    ).toBeUndefined();
+  });
 });
 
 describe('resolveAlertLinks', () => {
