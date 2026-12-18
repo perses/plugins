@@ -1,0 +1,10 @@
+{
+  "kind": "TimeSeriesTable",
+  "spec": {
+    "format": {
+      "unit": "bytes",
+      "decimalPlaces": 2,
+      "shortValues": true
+    }
+  }
+}
