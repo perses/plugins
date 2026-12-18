@@ -109,12 +109,27 @@ function buildTrace(spans: TrinoSpan[]): otlptracev1.TracesData {
   };
 }
 
-/** getTrinoTraceData runs the query and returns search results, or only the full trace for a single trace_id. */
-/** isTraceLookupSQL reports whether the SQL filters on one trace with a `WHERE` or `AND` `trace_id =` condition. */
+const TRACE_ID_COLUMN = String.raw`(?:\w+\.)?"?trace_id"?`;
+// trace_id, optionally inside functions: lower(to_hex(trace_id))
+const TRACE_ID_EXPR = String.raw`(?:[\w.]+\s*\(\s*)*${TRACE_ID_COLUMN}(?:\s*\))*`;
+// a string literal or a function call: 'abc', from_hex('abc')
+const LITERAL = String.raw`(?:'[^']*'|[\w.]+\s*\([^)]*\))`;
+// trace_id = <anything but another trace_id column>, or <literal> = trace_id
+const TRACE_LOOKUP = new RegExp(
+  String.raw`\b(?:where|and)\s+(?:${TRACE_ID_EXPR}\s*=(?!\s*${TRACE_ID_COLUMN}\b)|${LITERAL}\s*=\s*${TRACE_ID_EXPR}(?![\w.]))`,
+  'i',
+);
+
+/**
+ * isTraceLookupSQL reports whether the SQL, ignoring comments, filters on one trace with a `WHERE` or `AND`
+ * condition comparing trace_id to a literal, rather than joining it to another trace_id column.
+ */
 export function isTraceLookupSQL(query: string): boolean {
-  return /\b(?:where|and)\s+(?:\w+\.)?trace_id\s*=/i.test(query);
+  const withoutComments = query.replace(/--[^\n]*/g, ' ').replace(/\/\*[\s\S]*?\*\//g, ' ');
+  return TRACE_LOOKUP.test(withoutComments);
 }
 
+/** getTrinoTraceData runs the query and returns search results, or only the full trace for a single trace_id. */
 export const getTrinoTraceData: TraceQueryPlugin<TrinoTraceQuerySpec>['getTraceData'] = async (
   spec,
   context,

@@ -197,14 +197,30 @@ describe('TrinoTraceQuery', () => {
     expect(queryMock.mock.calls[0]![0].query).toBe('SELECT {start}');
   });
 
-  it.each([
+  const LOOKUP_DETECTION: Array<[string, boolean]> = [
     ['WHERE trace_id = from_hex(${trace_id:sqlstring})', true],
     ["where s.start_time > now() and S.TRACE_ID='a'", true],
     ["SELECT * FROM spans s JOIN recent r ON s.trace_id = r.trace_id WHERE s.service_name = 'web'", false],
     ["SELECT * FROM spans WHERE trace_id IN ('a', 'b')", false],
     ['SELECT 1', false],
-  ])('detects a trace id lookup in %s', (query, expected) => {
+    ["SELECT * FROM spans WHERE lower(to_hex(trace_id)) = 'abc'", true],
+    ["SELECT * FROM spans WHERE 'abc' = trace_id", true],
+    ["SELECT * FROM spans WHERE from_hex('abc') = trace_id", true],
+    ['SELECT * FROM spans WHERE "trace_id" = \'abc\'', true],
+    ['SELECT * FROM spans s, recent r WHERE s.trace_id = r.trace_id', false],
+    ['SELECT * FROM spans s WHERE EXISTS (SELECT 1 FROM errs e WHERE e.trace_id = s.trace_id)', false],
+    ["SELECT * FROM spans WHERE service_name = 'web'\n-- and trace_id = 'x'", false],
+    ["SELECT * FROM spans WHERE service_name = 'web' /* and trace_id = 'x' */", false],
+  ];
+
+  it.each(LOOKUP_DETECTION)('detects a trace id lookup in %s', (query, expected) => {
     expect(isTraceLookupSQL(query)).toBe(expected);
+  });
+
+  it.each(LOOKUP_DETECTION)('returns a full trace for %s only if it is a lookup', async (query, isLookup) => {
+    const result = await runRaw(REAL_DETAIL, query);
+    expect(result.trace !== undefined).toBe(isLookup);
+    expect(result.searchResult !== undefined).toBe(!isLookup);
   });
 
   it('returns only the full trace for a trace id lookup of a real single-trace result', async () => {
@@ -441,21 +457,21 @@ describe('TrinoTraceQuery', () => {
 
   it('accepts GreptimeDB column names in any letter case', async () => {
     const response = respond([
-        {
-          TRACE_ID: 'a',
-          Span_Id: '1',
-          Timestamp: '2025-01-01 00:00:00',
-          DURATION_NANO: 5_000_000,
-          Span_Status_Code: 'STATUS_CODE_ERROR',
-          'span_attributes.http.method': 'GET',
-          'span_attributes.empty': '',
-          'resource_attributes.host.name': 'h1',
-          Service_Name: 'svc',
-          scope_name: 'lib',
-          scope_version: '1.0',
-          span_kind: 'CLIENT',
-        },
-      ]);
+      {
+        TRACE_ID: 'a',
+        Span_Id: '1',
+        Timestamp: '2025-01-01 00:00:00',
+        DURATION_NANO: 5_000_000,
+        Span_Status_Code: 'STATUS_CODE_ERROR',
+        'span_attributes.http.method': 'GET',
+        'span_attributes.empty': '',
+        'resource_attributes.host.name': 'h1',
+        Service_Name: 'svc',
+        scope_name: 'lib',
+        scope_version: '1.0',
+        span_kind: 'CLIENT',
+      },
+    ]);
 
     expect((await search(response)).searchResult![0]).toMatchObject({
       durationMs: 5,
