@@ -12,8 +12,8 @@
 // limitations under the License.
 
 import { Box } from '@mui/material';
-import type { FormatOptions, ModeOption } from '@perses-dev/components';
-import { EChart, formatValue, getFormattedAxis, useChartsTheme } from '@perses-dev/components';
+import type { ColorOverride, FormatOptions, ModeOption } from '@perses-dev/components';
+import { EChart, formatValue, getFormattedAxis, getOverrideColor, useChartsTheme } from '@perses-dev/components';
 import { BarChart as EChartsBarChart } from 'echarts/charts';
 import { GridComponent, DatasetComponent, TitleComponent, TooltipComponent, LegendComponent } from 'echarts/components';
 import type { EChartsCoreOption } from 'echarts/core';
@@ -21,9 +21,6 @@ import { use as registerECharts } from 'echarts/core';
 import { CanvasRenderer } from 'echarts/renderers';
 import type { ReactElement } from 'react';
 import { useMemo } from 'react';
-
-import type { ColorOverride } from './bar-chart-model';
-import { getOverrideColor } from './utils';
 
 registerECharts([
   EChartsBarChart,
