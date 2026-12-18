@@ -1,0 +1,7 @@
+{
+  "kind": "AlertManagerLabelValuesVariable",
+  "spec": {
+    "labelName": "severity",
+    "filters": "severity=\"critical\""
+  }
+}
