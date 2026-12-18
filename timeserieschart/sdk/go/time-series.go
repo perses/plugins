@@ -71,8 +71,8 @@ const (
 )
 
 type Palette struct {
-	Mode                   PaletteMode            `json:"mode" yaml:"mode"`
-	Name                   CategoricalPaletteName `json:"name,omitempty" yaml:"name,omitempty"`
+	Mode PaletteMode            `json:"mode" yaml:"mode"`
+	Name CategoricalPaletteName `json:"name,omitempty" yaml:"name,omitempty"`
 }
 
 type VisualDisplay string
@@ -131,15 +131,22 @@ type ColorMode string
 const (
 	FixedMode       ColorMode = "fixed"
 	FixedSingleMode ColorMode = "fixed-single"
+	SeriesMode      ColorMode = "series"
 )
 
+type SeriesColor struct {
+	Regex string `json:"regex" yaml:"regex"`
+	Color string `json:"color" yaml:"color"`
+}
+
 type QuerySettingsItem struct {
-	QueryIndex  uint           `json:"queryIndex" yaml:"queryIndex"`
-	ColorMode   ColorMode      `json:"colorMode,omitempty" yaml:"colorMode,omitempty"`
-	ColorValue  string         `json:"colorValue,omitempty" yaml:"colorValue,omitempty"`
-	LineStyle   string         `json:"lineStyle,omitempty" yaml:"lineStyle,omitempty"`
-	AreaOpacity float64        `json:"areaOpacity,omitempty" yaml:"areaOpacity,omitempty"`
-	Format      *common.Format `json:"format,omitempty" yaml:"format,omitempty"`
+	QueryIndex   uint           `json:"queryIndex" yaml:"queryIndex"`
+	ColorMode    ColorMode      `json:"colorMode,omitempty" yaml:"colorMode,omitempty"`
+	ColorValue   string         `json:"colorValue,omitempty" yaml:"colorValue,omitempty"`
+	SeriesColors []SeriesColor  `json:"seriesColors,omitempty" yaml:"seriesColors,omitempty"`
+	LineStyle    string         `json:"lineStyle,omitempty" yaml:"lineStyle,omitempty"`
+	AreaOpacity  float64        `json:"areaOpacity,omitempty" yaml:"areaOpacity,omitempty"`
+	Format       *common.Format `json:"format,omitempty" yaml:"format,omitempty"`
 	// NegativeY, when true, renders the query's series below the X axis (values
 	// are negated for display only; legend calculations and CSV export keep the
 	// original values).

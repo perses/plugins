@@ -26,8 +26,8 @@ import {
   Typography,
   useTheme,
 } from '@mui/material';
-import type { FormatOptions } from '@perses-dev/components';
-import { FormatControls, OptionsColorPicker } from '@perses-dev/components';
+import type { ColorOverride, FormatOptions } from '@perses-dev/components';
+import { ColorOverridesEditor, FormatControls, OptionsColorPicker } from '@perses-dev/components';
 import { generateQueryNames, useDataQueriesContext } from '@perses-dev/plugin-system';
 import { produce } from 'immer';
 import CloseIcon from 'mdi-material-ui/Close';
@@ -36,6 +36,7 @@ import AddIcon from 'mdi-material-ui/Plus';
 import type { ReactElement } from 'react';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 
+import { ColorModeSelect } from './components/ColorModeSelect';
 import type {
   QuerySettingsOptions,
   TimeSeriesChartOptions,
@@ -43,8 +44,8 @@ import type {
 } from './time-series-chart-model';
 import { DEFAULT_AREA_OPACITY, LINE_STYLE_CONFIG, OPACITY_CONFIG } from './time-series-chart-model';
 
-const DEFAULT_COLOR_VALUE = '#555';
 const NO_INDEX_AVAILABLE = -1; // invalid array index value used to represent the fact that no query index is available
+const DEFAULT_COLOR_VALUE = '#555';
 
 export function QuerySettingsEditor(props: TimeSeriesChartOptionsEditorProps): ReactElement {
   const { onChange, value } = props;
@@ -85,12 +86,25 @@ export function QuerySettingsEditor(props: TimeSeriesChartOptionsEditorProps): R
           if (draft !== undefined) {
             const querySettings = draft[i];
             if (querySettings) {
-              const newColorMode = e.target.value;
-              if (!newColorMode) {
-                querySettings.colorMode = undefined;
-                querySettings.colorValue = undefined;
-              } else {
-                querySettings.colorMode = newColorMode as QuerySettingsOptions['colorMode'];
+              const newColorMode = (e.target.value || undefined) as QuerySettingsOptions['colorMode'] | undefined;
+              switch (newColorMode) {
+                case undefined:
+                  querySettings.colorMode = undefined;
+                  querySettings.colorValue = undefined;
+                  querySettings.seriesColors = undefined;
+                  break;
+                case 'series':
+                  querySettings.colorMode = newColorMode;
+                  querySettings.colorValue = undefined;
+                  if (!querySettings.seriesColors || querySettings.seriesColors.length === 0) {
+                    querySettings.seriesColors = [{ regex: '', color: DEFAULT_COLOR_VALUE }];
+                  }
+                  break;
+                default:
+                  querySettings.colorMode = newColorMode;
+                  querySettings.seriesColors = undefined;
+                  querySettings.colorValue = querySettings.colorValue || DEFAULT_COLOR_VALUE;
+                  break;
               }
             }
           }
@@ -179,6 +193,13 @@ export function QuerySettingsEditor(props: TimeSeriesChartOptionsEditorProps): R
     updateQuerySettings(i, (qs) => {
       qs.colorMode = undefined;
       qs.colorValue = undefined;
+      qs.seriesColors = undefined;
+    });
+  };
+
+  const handleSeriesColorsChange = (i: number, seriesColors: ColorOverride[]): void => {
+    updateQuerySettings(i, (qs) => {
+      qs.seriesColors = seriesColors;
     });
   };
 
@@ -313,6 +334,7 @@ export function QuerySettingsEditor(props: TimeSeriesChartOptionsEditorProps): R
             }}
             onAddColor={() => addColor(i)}
             onRemoveColor={() => removeColor(i)}
+            onSeriesColorsChange={(seriesColors) => handleSeriesColorsChange(i, seriesColors)}
             onAddLineStyle={() => addLineStyle(i)}
             onRemoveLineStyle={() => removeLineStyle(i)}
             onAddAreaOpacity={() => addAreaOpacity(i)}
@@ -351,6 +373,7 @@ interface QuerySettingsInputProps {
   // Optional control handlers
   onAddColor: () => void;
   onRemoveColor: () => void;
+  onSeriesColorsChange: (seriesColors: ColorOverride[]) => void;
   onAddLineStyle: () => void;
   onRemoveLineStyle: () => void;
   onAddAreaOpacity: () => void;
@@ -366,7 +389,7 @@ interface QuerySettingsInputProps {
 }
 
 function QuerySettingsInput({
-  querySettings: { queryIndex, colorMode, colorValue, lineStyle, areaOpacity, format, negativeY, stack },
+  querySettings: { queryIndex, colorMode, colorValue, seriesColors, lineStyle, areaOpacity, format, negativeY, stack },
   availableQueryIndexes,
   queryNames,
   onQueryIndexChange,
@@ -378,6 +401,7 @@ function QuerySettingsInput({
   inputRef,
   onAddColor,
   onRemoveColor,
+  onSeriesColorsChange,
   onAddLineStyle,
   onRemoveLineStyle,
   onAddAreaOpacity,
@@ -473,15 +497,21 @@ function QuerySettingsInput({
         {/* Color section */}
         {colorMode && (
           <SettingsSection label="Color" onRemove={onRemoveColor}>
-            <TextField select value={colorMode} onChange={onColorModeChange} size="small" sx={{ flexGrow: 1 }}>
-              <MenuItem value="fixed">Fixed</MenuItem>
-              <MenuItem value="fixed-single">Fixed (single series)</MenuItem>
-            </TextField>
-            <OptionsColorPicker
-              label={queryNames[queryIndex] ?? `Query n°${queryIndex + 1}`}
-              color={colorValue || DEFAULT_COLOR_VALUE}
-              onColorChange={onColorValueChange}
-            />
+            {colorMode === 'series' ? (
+              <Stack spacing={1}>
+                <ColorModeSelect value={colorMode} onChange={onColorModeChange} />
+                <ColorOverridesEditor value={seriesColors} onChange={onSeriesColorsChange} />
+              </Stack>
+            ) : (
+              <>
+                <ColorModeSelect value={colorMode} onChange={onColorModeChange} />
+                <OptionsColorPicker
+                  label={queryNames[queryIndex] ?? `Query n°${queryIndex + 1}`}
+                  color={colorValue || DEFAULT_COLOR_VALUE}
+                  onColorChange={onColorValueChange}
+                />
+              </>
+            )}
           </SettingsSection>
         )}
 
@@ -608,7 +638,6 @@ interface SettingsSectionProps {
   onRemove: () => void;
 }
 
-// Reusable section component
 function SettingsSection(props: SettingsSectionProps): ReactElement {
   const { label, children, onRemove } = props;
   const theme = useTheme();

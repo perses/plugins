@@ -16,7 +16,70 @@ package timeseries
 import (
 	"encoding/json"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
+
+func TestSeriesColorMarshaling(t *testing.T) {
+	tests := []struct {
+		name        string
+		override    SeriesColor
+		required    map[string]string
+		notExpected []string
+	}{
+		{
+			name:        "regex override",
+			override:    SeriesColor{Regex: "^p99$", Color: "#abcdef"},
+			required:    map[string]string{"regex": "^p99$", "color": "#abcdef"},
+			notExpected: []string{"matcher", "colorValue"},
+		},
+		{
+			name:        "empty regex is preserved",
+			override:    SeriesColor{Color: "#555"},
+			required:    map[string]string{"regex": "", "color": "#555"},
+			notExpected: []string{"matcher", "colorValue"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			jsonBytes, err := json.Marshal(tt.override)
+			if err != nil {
+				t.Fatalf("Failed to marshal color override as JSON: %v", err)
+			}
+			var jsonFields map[string]any
+			if err := json.Unmarshal(jsonBytes, &jsonFields); err != nil {
+				t.Fatalf("Failed to unmarshal color override JSON: %v", err)
+			}
+
+			yamlBytes, err := yaml.Marshal(tt.override)
+			if err != nil {
+				t.Fatalf("Failed to marshal color override as YAML: %v", err)
+			}
+			var yamlFields map[string]any
+			if err := yaml.Unmarshal(yamlBytes, &yamlFields); err != nil {
+				t.Fatalf("Failed to unmarshal color override YAML: %v", err)
+			}
+
+			for key, want := range tt.required {
+				if got, ok := jsonFields[key].(string); !ok || got != want {
+					t.Errorf("JSON field %q = %v, want %q", key, jsonFields[key], want)
+				}
+				if got, ok := yamlFields[key].(string); !ok || got != want {
+					t.Errorf("YAML field %q = %v, want %q", key, yamlFields[key], want)
+				}
+			}
+			for _, key := range tt.notExpected {
+				if _, ok := jsonFields[key]; ok {
+					t.Errorf("JSON unexpectedly contains field %q", key)
+				}
+				if _, ok := yamlFields[key]; ok {
+					t.Errorf("YAML unexpectedly contains field %q", key)
+				}
+			}
+		})
+	}
+}
 
 func TestWithVisual_EmptyPalette(t *testing.T) {
 	visual := Visual{

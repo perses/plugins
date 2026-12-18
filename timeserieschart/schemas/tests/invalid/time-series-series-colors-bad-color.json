@@ -1,0 +1,16 @@
+{
+  "kind": "TimeSeriesChart",
+  "spec": {
+    "querySettings": [
+      {
+        "queryIndex": 0,
+        "seriesColors": [
+          {
+            "regex": "p99",
+            "color": "red"
+          }
+        ]
+      }
+    ]
+  }
+}
