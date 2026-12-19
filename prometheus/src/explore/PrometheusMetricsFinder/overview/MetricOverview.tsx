@@ -11,17 +11,21 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { Checkbox, FormControlLabel, Skeleton, Stack, StackProps, Tab, Tabs, Tooltip } from '@mui/material';
-import { ReactElement, useMemo, useState } from 'react';
-import { DatasourceSelector, Definition, QueryDefinition, UnknownSpec } from '@perses-dev/core';
+import type { StackProps } from '@mui/material';
+import { Checkbox, FormControlLabel, Skeleton, Stack, Tab, Tabs, Tooltip } from '@mui/material';
 import { Panel } from '@perses-dev/dashboards';
-import useResizeObserver from 'use-resize-observer';
 import { DataQueriesProvider, useSuggestedStepMs } from '@perses-dev/plugin-system';
+import type { DatasourceSelector, QueryDefinition } from '@perses-dev/spec';
 import HelpCircleOutlineIcon from 'mdi-material-ui/HelpCircleOutline';
-import { computeFilterExpr, LabelFilter } from '../types';
+import type { ReactElement } from 'react';
+import { useMemo, useState } from 'react';
+import { useResizeObserver } from 'use-resize-observer';
+
+import type { LabelFilter } from '../types';
+import { computeFilterExpr } from '../types';
 import { useMetricMetadata } from '../utils';
-import { OverviewTab } from './tabs/OverviewTab';
 import { JobTab } from './tabs/JobTab';
+import { OverviewTab } from './tabs/OverviewTab';
 import { SimilarTab } from './tabs/SimilarTab';
 
 export interface OverviewPanelProps extends StackProps {
@@ -45,37 +49,27 @@ export function OverviewPanel({
 
   const [rateEnabled, setRateEnabled] = useState(true);
 
-  const { queries, definitions }: { queries: QueryDefinition[]; definitions: Array<Definition<UnknownSpec>> } =
-    useMemo(() => {
-      const expr =
-        type === 'counter' || (rateEnabled && (type === undefined || type === 'summary' || type === 'histogram'))
-          ? `rate({__name__="${metricName}", ${computeFilterExpr(filters)}}[5m])`
-          : `{__name__="${metricName}", ${computeFilterExpr(filters)}}`;
+  const queries: QueryDefinition[] = useMemo(() => {
+    const expr =
+      type === 'counter' || (rateEnabled && (type === undefined || type === 'summary' || type === 'histogram'))
+        ? `rate({__name__="${metricName}", ${computeFilterExpr(filters)}}[5m])`
+        : `{__name__="${metricName}", ${computeFilterExpr(filters)}}`;
 
-      const queries = [
-        {
-          kind: 'TimeSeriesQuery',
-          spec: {
-            plugin: {
-              kind: 'PrometheusTimeSeriesQuery',
-              spec: {
-                datasource: datasource,
-                query: expr,
-              },
+    return [
+      {
+        kind: 'TimeSeriesQuery',
+        spec: {
+          plugin: {
+            kind: 'PrometheusTimeSeriesQuery',
+            spec: {
+              datasource: datasource,
+              query: expr,
             },
           },
         },
-      ];
-
-      const definitions = queries.map((query) => {
-        return {
-          kind: query.spec.plugin.kind,
-          spec: query.spec.plugin.spec,
-        };
-      });
-
-      return { queries, definitions };
-    }, [datasource, filters, metricName, rateEnabled, type]);
+      },
+    ];
+  }, [datasource, filters, metricName, rateEnabled, type]);
 
   if (isLoading) {
     return (
@@ -95,7 +89,7 @@ export function OverviewPanel({
           onChange={(_, checked) => setRateEnabled(checked)}
         />
       )}
-      <DataQueriesProvider definitions={definitions} options={{ suggestedStepMs, mode: 'range' }}>
+      <DataQueriesProvider definitions={queries} options={{ suggestedStepMs, mode: 'range' }}>
         <Panel
           panelOptions={{
             hideHeader: true,
@@ -128,14 +122,14 @@ export function MetricOverview({
   metricName,
   datasource,
   filters,
-  isMetadataEnabled,
+  isMetadataEnabled = true,
   isPanelEnabled,
   onExplore,
   onFiltersChange,
   ...props
 }: MetricOverviewProps): ReactElement {
   const [tab, setTab] = useState(0);
-  const { metadata, isLoading: isMetadataLoading } = useMetricMetadata(metricName, datasource);
+  const { metadata, isPending: isMetadataLoading } = useMetricMetadata(metricName, datasource, isMetadataEnabled);
 
   const filtersWithMetricName: LabelFilter[] = useMemo(() => {
     const result = filters.filter((filter) => filter.label !== '__name__');
@@ -200,6 +194,7 @@ export function MetricOverview({
             metricName={metricName}
             datasource={datasource}
             filters={filtersWithMetricName}
+            isMetadataEnabled={isMetadataEnabled}
             onFilterAdd={handleFilterAdd}
           />
         )}

@@ -11,7 +11,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { HTTPProxy, RequestHeaders } from '@perses-dev/core';
+import type { RequestHeaders } from '@perses-dev/client';
+import type { HTTPProxy } from '@perses-dev/spec';
 import { DatasourceClient } from '@perses-dev/plugin-system';
 
 /**

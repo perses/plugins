@@ -14,28 +14,49 @@
 import { ChartsProvider, testChartsTheme } from '@perses-dev/components';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import React from 'react';
-import { HistogramChartOptions } from '../histogram-chart-model';
+import type { ReactElement } from 'react';
+import { useCallback, useState } from 'react';
+
+import type { HistogramChartOptions } from '../histogram-chart-model';
 import { HistogramChartOptionsEditorSettings } from './HistogramChartOptionsEditorSettings';
 
+// Keeps the options in state, like a real parent of this controlled editor
+function StatefulHistogramChartOptionsEditorSettings({
+  initialValue,
+  onChange,
+}: {
+  initialValue: HistogramChartOptions;
+  onChange: (value: HistogramChartOptions) => void;
+}): ReactElement {
+  const [value, setValue] = useState(initialValue);
+  const handleChange = useCallback(
+    (next: HistogramChartOptions): void => {
+      setValue(next);
+      onChange(next);
+    },
+    [onChange],
+  );
+  return (
+    <ChartsProvider chartsTheme={testChartsTheme}>
+      <HistogramChartOptionsEditorSettings value={value} onChange={handleChange} />
+    </ChartsProvider>
+  );
+}
+
 describe('HistogramChartOptionsEditorSettings', () => {
-  const renderHistogramChartOptionsEditorSettings = (value: HistogramChartOptions, onChange = jest.fn()): void => {
-    render(
-      <ChartsProvider chartsTheme={testChartsTheme}>
-        <HistogramChartOptionsEditorSettings value={value} onChange={onChange} />
-      </ChartsProvider>
-    );
+  const renderHistogramChartOptionsEditorSettings = (value: HistogramChartOptions, onChange = vi.fn()): void => {
+    render(<StatefulHistogramChartOptionsEditorSettings initialValue={value} onChange={onChange} />);
   };
 
   it('can modify unit', () => {
-    const onChange = jest.fn();
+    const onChange = vi.fn();
     renderHistogramChartOptionsEditorSettings(
       {
         format: {
           unit: 'decimal',
         },
       },
-      onChange
+      onChange,
     );
     const unitSelector = screen.getByRole('combobox', { name: 'Unit' });
     userEvent.click(unitSelector);
@@ -48,13 +69,13 @@ describe('HistogramChartOptionsEditorSettings', () => {
         format: {
           unit: 'years',
         },
-      })
+      }),
     );
   });
 
   it('can modify min', async () => {
     let minValue: number | undefined = undefined;
-    const onChange = jest.fn((e) => {
+    const onChange = vi.fn((e) => {
       minValue = e.min;
     });
     renderHistogramChartOptionsEditorSettings(
@@ -64,7 +85,7 @@ describe('HistogramChartOptionsEditorSettings', () => {
         },
         min: 1,
       },
-      onChange
+      onChange,
     );
     const minInput = await screen.findByRole('spinbutton', { name: /Min/ });
     expect(minInput).toBeInTheDocument();
@@ -76,7 +97,7 @@ describe('HistogramChartOptionsEditorSettings', () => {
 
   it('can modify max', async () => {
     let maxValue: number | undefined = undefined;
-    const onChange = jest.fn((e) => {
+    const onChange = vi.fn((e) => {
       maxValue = e.max;
     });
     renderHistogramChartOptionsEditorSettings(
@@ -86,7 +107,7 @@ describe('HistogramChartOptionsEditorSettings', () => {
         },
         max: 1,
       },
-      onChange
+      onChange,
     );
     const maxInput = await screen.findByRole('spinbutton', { name: /Max/ });
     expect(maxInput).toBeInTheDocument();
@@ -94,5 +115,52 @@ describe('HistogramChartOptionsEditorSettings', () => {
     userEvent.type(maxInput, '5');
     expect(onChange).toHaveBeenCalledTimes(2);
     expect(maxValue).toBe(5);
+  });
+
+  it('can modify log base', async () => {
+    const onChange = vi.fn();
+    renderHistogramChartOptionsEditorSettings(
+      {
+        format: {
+          unit: 'decimal',
+        },
+      },
+      onChange,
+    );
+    const logBaseSelector = screen.getByRole('combobox', { name: 'Log Base' });
+    userEvent.click(logBaseSelector);
+    const log10Option = screen.getByRole('option', {
+      name: '10',
+    });
+    userEvent.click(log10Option);
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        logBase: 10,
+      }),
+    );
+  });
+
+  it('can clear log base to none', async () => {
+    const onChange = vi.fn();
+    renderHistogramChartOptionsEditorSettings(
+      {
+        format: {
+          unit: 'decimal',
+        },
+        logBase: 10,
+      },
+      onChange,
+    );
+    const logBaseSelector = screen.getByRole('combobox', { name: 'Log Base' });
+    userEvent.click(logBaseSelector);
+    const noneOption = screen.getByRole('option', {
+      name: 'None',
+    });
+    userEvent.click(noneOption);
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        logBase: undefined,
+      }),
+    );
   });
 });

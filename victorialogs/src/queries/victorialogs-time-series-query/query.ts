@@ -11,13 +11,16 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { TimeSeries, DurationString, parseDurationString } from '@perses-dev/core';
-import { TimeSeriesQueryPlugin, replaceVariables } from '@perses-dev/plugin-system';
+import type { TimeSeriesQueryPlugin } from '@perses-dev/plugin-system';
+import { replaceVariables } from '@perses-dev/plugin-system';
+import type { DurationString, TimeSeries } from '@perses-dev/spec';
+import { parseDurationString } from '@perses-dev/spec';
 import { milliseconds } from 'date-fns';
-import { VictoriaLogsClient } from '../../model/client';
-import { VictoriaLogsStatsQueryRangeResponse } from '../../model/types';
+
+import type { VictoriaLogsClient } from '../../model/client';
+import type { VictoriaLogsStatsQueryRangeResponse } from '../../model/types';
 import { DEFAULT_DATASOURCE } from '../constants';
-import { VictoriaLogsTimeSeriesQuerySpec } from './types';
+import type { VictoriaLogsTimeSeriesQuerySpec } from './types';
 
 export type VictoriaLogsMatrixResult = {
   metric: Record<string, string>;
@@ -51,7 +54,7 @@ function getVictoriaLogsRangeStep(
   startMs: number,
   endMs: number,
   minStepSeconds = DEFAULT_MIN_STEP_SECONDS,
-  suggestedStepMs = 0
+  suggestedStepMs = 0,
 ): number {
   const suggestedStepSeconds = suggestedStepMs / 1000;
   const querySeconds = (endMs - startMs) / 1000;
@@ -79,9 +82,12 @@ function formatStepForVictoriaLogs(stepSeconds: number): string {
 
 function convertMatrixToTimeSeries(matrix: VictoriaLogsMatrixResult[]): TimeSeries[] {
   return matrix.map((series) => {
-    const { _stream, ...labels } = series.metric;
-    if (_stream) {
-      const match = _stream.match(/{([^}]+)}/);
+    const labels = { ...series.metric };
+    delete labels._stream;
+    delete labels.__name__;
+
+    if (series.metric._stream) {
+      const match = series.metric._stream.match(/{([^}]+)}/);
       if (match && match[1]) {
         match[1].split(',').forEach((labelPair) => {
           const [key, val] = labelPair.split('=').map((s) => s.trim().replace(/^"|"$/g, ''));
@@ -115,7 +121,7 @@ export const getVictoriaLogsTimeSeriesData: TimeSeriesQueryPlugin<VictoriaLogsTi
 
     const query = replaceVariables(spec.query, context.variableState);
     const client = (await context.datasourceStore.getDatasourceClient<VictoriaLogsClient>(
-      spec.datasource ?? DEFAULT_DATASOURCE
+      spec.datasource ?? DEFAULT_DATASOURCE,
     )) as VictoriaLogsClient;
 
     const { start, end } = context.timeRange;
@@ -127,7 +133,7 @@ export const getVictoriaLogsTimeSeriesData: TimeSeriesQueryPlugin<VictoriaLogsTi
       start.getTime(),
       end.getTime(),
       minStepSeconds,
-      context.suggestedStepMs
+      context.suggestedStepMs,
     );
     const stepString = formatStepForVictoriaLogs(stepSeconds);
     const stepMs = stepSeconds * 1000;

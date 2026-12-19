@@ -11,13 +11,26 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { ProfileQueryPlugin } from '@perses-dev/plugin-system';
-import { AbsoluteTimeRange, StackTrace, ProfileData } from '@perses-dev/core';
+import type { ProfileQueryPlugin } from '@perses-dev/plugin-system';
+import type { AbsoluteTimeRange, ProfileData, StackTrace, Timeline } from '@perses-dev/spec';
 import { getUnixTime } from 'date-fns';
-import { PyroscopeProfileQuerySpec, PYROSCOPE_DATASOURCE_KIND, PyroscopeDatasourceSelector } from '../../model';
-import { PyroscopeClient } from '../../model/pyroscope-client';
-import { SearchProfilesParameters, SearchProfilesResponse } from '../../model/api-types';
+
+import type {
+  PyroscopeProfileQuerySpec,
+  PyroscopeClient,
+  SelectMergeStacktracesRequest,
+  SelectSeriesRequest,
+  FlameGraph,
+  Series,
+} from '../../model';
+import { DEFAULT_PYROSCOPE, isProfileQueryComplete } from '../../model';
 import { computeFilterExpr } from '../../utils/types';
+
+// Pyroscope's Connect API expects timestamps in milliseconds; Perses time ranges are in seconds.
+const MILLISECONDS = 1_000;
+
+const TIMELINE_TARGET_POINTS = 1_000;
+const DEFAULT_MIN_STEP_SECONDS = 15;
 
 export function getUnixTimeRange(timeRange: AbsoluteTimeRange): { start: number; end: number } {
   const { start, end } = timeRange;
@@ -29,201 +42,212 @@ export function getUnixTimeRange(timeRange: AbsoluteTimeRange): { start: number;
 
 export const getProfileData: ProfileQueryPlugin<PyroscopeProfileQuerySpec>['getProfileData'] = async (
   spec,
-  context
+  context,
 ) => {
-  const defaultPyroscopeDatasource: PyroscopeDatasourceSelector = {
-    kind: PYROSCOPE_DATASOURCE_KIND,
-  };
+  if (!isProfileQueryComplete(spec)) {
+    return emptyProfileData();
+  }
+  const profileTypeID = spec.profileType;
 
   const client: PyroscopeClient = await context.datasourceStore.getDatasourceClient(
-    spec.datasource ?? defaultPyroscopeDatasource
+    spec.datasource ?? DEFAULT_PYROSCOPE,
   );
 
-  const buildQueryString = () => {
-    let query: string = '';
-    if (spec.service) {
-      query = `service_name="${spec.service}"`;
-    }
-    if (spec.filters && spec.filters.length > 0) {
-      const filterExpr = computeFilterExpr(spec.filters);
-      if (query === '') {
-        query = filterExpr;
-      } else {
-        query += ',' + filterExpr;
-      }
-    }
-    query = spec.profileType + (query === '' ? '' : '{' + query + '}');
-    return query;
+  let startSeconds: number;
+  let endSeconds: number;
+  if (context.absoluteTimeRange) {
+    ({ start: startSeconds, end: endSeconds } = getUnixTimeRange(context.absoluteTimeRange));
+  } else {
+    endSeconds = Math.ceil(Date.now() / MILLISECONDS);
+    startSeconds = endSeconds - 3600;
+  }
+  const start = startSeconds * MILLISECONDS;
+  const end = endSeconds * MILLISECONDS;
+
+  const labelSelector = buildLabelSelector(spec);
+
+  const stacktracesRequest: SelectMergeStacktracesRequest = {
+    profileTypeID,
+    labelSelector,
+    start,
+    end,
+  };
+  if (spec.maxNodes) {
+    stacktracesRequest.maxNodes = spec.maxNodes;
+  }
+
+  const minStepSeconds = client.options.minStepSeconds ?? DEFAULT_MIN_STEP_SECONDS;
+  const step = Math.max(minStepSeconds, Math.floor((endSeconds - startSeconds) / TIMELINE_TARGET_POINTS));
+  const seriesRequest: SelectSeriesRequest = {
+    profileTypeID,
+    labelSelector,
+    start,
+    end,
+    step,
+    aggregation: 'TIME_SERIES_AGGREGATION_TYPE_SUM',
   };
 
-  const getParams = (): SearchProfilesParameters => {
-    const params: SearchProfilesParameters = {
-      // example of query
-      // query: `process_cpu:cpu:nanoseconds:cpu:nanoseconds{service_name="pyroscope"}`,
-      query: buildQueryString(),
-      // the default value is now-1h
-      from: 'now-1h',
-    };
+  const [stacktracesResponse, seriesResponse] = await Promise.all([
+    client.selectMergeStacktraces(stacktracesRequest),
+    client.selectSeries(seriesRequest),
+  ]);
 
-    // handle time range selection from UI drop down (e.g. last 5 minutes, last 1 hour )
-    if (context.absoluteTimeRange) {
-      const { start, end } = getUnixTimeRange(context.absoluteTimeRange);
-      params.from = start;
-      params.until = end;
-    }
+  const { stackTrace, numTicks, maxSelf } = transformFlameGraph(stacktracesResponse.flamegraph);
 
-    if (spec.maxNodes) {
-      params.maxNodes = spec.maxNodes;
-    }
-
-    return params;
+  return {
+    profile: { stackTrace },
+    numTicks,
+    maxSelf,
+    metadata: buildMetadata(profileTypeID),
+    timeline: transformTimeline(seriesResponse.series, start, end, step),
   };
-
-  const response = await client.searchProfiles(getParams());
-
-  // return a profile data
-  return transformProfileResponse(response);
 };
 
 /**
- * This function transform the Pyroscope response into the Perses profile format
+ * Builds the shared label selector string, e.g. `{service_name="app",env="prod"}`.
+ * Returns `{}` when neither a service nor any filter is set.
  */
-function transformProfileResponse(response: SearchProfilesResponse): ProfileData {
-  const newResponse: ProfileData = {
-    profile: {
-      stackTrace: {} as StackTrace,
-    },
-    numTicks: 0,
-    maxSelf: 0,
-    metadata: {
-      spyName: '',
-      sampleRate: 0,
-      units: '',
-      name: '',
-    },
-    timeline: {
-      startTime: 0,
-      samples: [],
-      durationDelta: 0,
-    },
-  };
+function buildLabelSelector(spec: PyroscopeProfileQuerySpec): string {
+  const selectors: string[] = [];
+  if (spec.service) {
+    selectors.push(`service_name="${spec.service}"`);
+  }
+  if (spec.filters && spec.filters.length > 0) {
+    const filterExpr = computeFilterExpr(spec.filters);
+    if (filterExpr) {
+      selectors.push(filterExpr);
+    }
+  }
+  return `{${selectors.join(',')}}`;
+}
 
-  if (!response) {
-    return newResponse;
+/**
+ * Derives the metadata the panel needs from the profile type ID, which has the form
+ * `<name>:<type>:<unit>:<period_type>:<period_unit>`.
+ */
+function buildMetadata(profileTypeID: string): ProfileData['metadata'] {
+  const parts = profileTypeID.split(':');
+  return {
+    spyName: '',
+    sampleRate: 0,
+    units: parts[2] ?? '',
+    name: parts[0] ?? '',
+  };
+}
+
+// [offset, total, self, nameIndex].
+const FLAME_GRAPH_NODE_SIZE = 4;
+
+export function transformFlameGraph(flamegraph: FlameGraph | undefined): {
+  stackTrace: StackTrace;
+  numTicks: number;
+  maxSelf: number;
+} {
+  if (!flamegraph) {
+    return { stackTrace: emptyStackTrace(), numTicks: 0, maxSelf: 0 };
   }
 
-  const stackTraces: StackTrace[][] = [];
+  const { names, levels } = flamegraph;
 
-  // stackTraces id from 1
   let id = 1;
-  // Set the profile stackTrace property
-  for (let i = 0; i < response.flamebearer.levels.length; i++) {
-    let current = 0;
-    const row: StackTrace[] = [];
+  let root: StackTrace | undefined;
+  let parentLevel: StackTrace[] = [];
 
-    const level = response.flamebearer.levels[i];
-
+  for (let depth = 0; depth < levels.length; depth++) {
+    const level = levels[depth]?.values;
     if (!level) {
       continue;
     }
 
-    for (let j = 0; j < level.length; j += 4) {
-      const temp: StackTrace = {} as StackTrace;
-      temp.id = id;
-      id += 1;
-      const indexInNamesArray = level[j + 3]; // index in names array
-      if (indexInNamesArray !== undefined) {
-        const name = response.flamebearer.names[indexInNamesArray];
+    const currentLevel: StackTrace[] = [];
+    let cursor = 0;
+    let parentIndex = 0;
 
-        if (name) {
-          temp.name = name;
-        }
-      }
-      temp.level = i;
+    for (let slot = 0; slot < level.length; slot += FLAME_GRAPH_NODE_SIZE) {
+      const offset = Number(level[slot] ?? 0);
+      const total = Number(level[slot + 1] ?? 0);
+      const self = Number(level[slot + 2] ?? 0);
+      const nameIndex = Number(level[slot + 3] ?? 0);
 
-      const total = level[j + 1];
-      if (total !== undefined) {
-        temp.total = total;
-      }
+      const start = cursor + offset;
+      const end = start + total;
+      cursor = end;
 
-      const self = level[j + 2];
+      const node: StackTrace = {
+        id: id++,
+        name: names[nameIndex] ?? '',
+        level: depth,
+        start,
+        end,
+        total,
+        self,
+        children: [],
+      };
 
-      if (self !== undefined) {
-        temp.self = self;
-      }
-
-      // start and end
-      const offset = level[j];
-      if (offset !== undefined) {
-        current += offset; // current += offset
-      }
-      temp.start = current;
-      if (total !== undefined) {
-        current += total; // current += total
-      }
-      temp.end = current;
-
-      temp.children = [];
-
-      row.push(temp);
-    }
-
-    stackTraces.push(row);
-  }
-
-  addChildren(stackTraces); // adding children to nodes
-  if (stackTraces[0]?.[0]) {
-    newResponse.profile.stackTrace = stackTraces[0][0];
-  }
-
-  // Set other properties
-  newResponse.numTicks = response.flamebearer.numTicks;
-  newResponse.maxSelf = response.flamebearer.maxSelf;
-
-  newResponse.metadata = {
-    spyName: response.metadata.spyName,
-    sampleRate: response.metadata.sampleRate,
-    units: response.metadata.units,
-    name: response.metadata.name,
-  };
-
-  newResponse.timeline = {
-    startTime: response.timeline.startTime,
-    samples: response.timeline.samples,
-    durationDelta: response.timeline.durationDelta,
-  };
-
-  return newResponse;
-}
-
-// todo: optimize this method as soon as possible
-function addChildren(stackTraces: StackTrace[][]): void {
-  // for (let i = stackTraces.length - 1; i > 0; i--) {
-  for (let i = 1; i < stackTraces.length; i++) {
-    const currentLevel = stackTraces[i];
-    const parentLevel = stackTraces[i - 1];
-
-    if (!currentLevel || !parentLevel) {
-      continue;
-    }
-
-    for (let j = 0; j < currentLevel.length; j++) {
-      const currentStack = currentLevel[j];
-      if (!currentStack) {
-        continue;
-      }
-
-      for (let k = 0; k < parentLevel.length; k++) {
-        const parentStack = parentLevel[k];
-        if (!parentStack) {
-          continue;
-        }
-
-        if (currentStack.start >= parentStack.start && currentStack.end <= parentStack.end) {
-          parentStack.children.push(currentStack);
+      while (parentIndex + 1 < parentLevel.length) {
+        const nextParent = parentLevel[parentIndex + 1];
+        if (!nextParent || nextParent.start > start) {
           break;
         }
+        parentIndex++;
       }
+      const parent = parentLevel[parentIndex];
+      if (parent && start >= parent.start && end <= parent.end) {
+        parent.children.push(node);
+      }
+
+      if (root === undefined) {
+        root = node;
+      }
+      currentLevel.push(node);
+    }
+
+    parentLevel = currentLevel;
+  }
+
+  return {
+    stackTrace: root ?? emptyStackTrace(),
+    numTicks: Number(flamegraph.total),
+    maxSelf: Number(flamegraph.maxSelf),
+  };
+}
+
+/**
+ * Converts a Pyroscope SelectSeries response into the Perses timeline shape
+ */
+export function transformTimeline(
+  series: Series[] | undefined,
+  startMs: number,
+  endMs: number,
+  stepSeconds: number,
+): Timeline {
+  const startSeconds = Math.floor(startMs / MILLISECONDS);
+  const sampleCount = Math.max(0, Math.ceil((endMs - startMs) / MILLISECONDS / stepSeconds));
+  const samples = Array<number>(sampleCount).fill(0);
+
+  for (const point of series?.[0]?.points ?? []) {
+    const timestampMs = Number(point.timestamp);
+    const offsetSeconds = timestampMs / MILLISECONDS - startSeconds;
+    const index = Math.floor(offsetSeconds / stepSeconds);
+    // An aligned end point can occupy the slot immediately after the existing samples.
+    if (sampleCount > 0 && timestampMs <= endMs && index >= 0 && index <= sampleCount) {
+      samples[index] = point.value;
     }
   }
+
+  return { startTime: startSeconds, samples, durationDelta: stepSeconds };
+}
+
+function emptyStackTrace(): StackTrace {
+  return { id: 0, name: '', level: 0, start: 0, end: 0, total: 0, self: 0, children: [] };
+}
+
+function emptyProfileData(): ProfileData {
+  return {
+    profile: { stackTrace: emptyStackTrace() },
+    numTicks: 0,
+    maxSelf: 0,
+    metadata: { spyName: '', sampleRate: 0, units: '', name: '' },
+    timeline: { startTime: 0, samples: [], durationDelta: 0 },
+  };
 }

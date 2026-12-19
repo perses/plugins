@@ -11,20 +11,22 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { css, Theme } from '@mui/material';
-import { getDateAndTime } from '@perses-dev/components';
-import { FormatOptions, formatValue } from '@perses-dev/core';
-import { HeatMapData } from './HeatMapChart';
+import type { Theme } from '@mui/material';
+import { css } from '@mui/material';
+import type { FormatOptions } from '@perses-dev/components';
+import { formatValue, getDateAndTime } from '@perses-dev/components';
+
+import type { HeatMapData } from './HeatMapChart';
 
 interface CustomTooltipProps {
   data: HeatMapData;
   label: string;
   marker: string;
   xAxisCategories: number[];
-  yAxisCategories: string[];
   theme: Theme;
   yAxisFormat?: FormatOptions;
   countFormat?: FormatOptions;
+  formatWithUserTimeZone: (date: Date, formatString: string) => string;
 }
 
 export function generateTooltipHTML({
@@ -32,15 +34,15 @@ export function generateTooltipHTML({
   label,
   marker,
   xAxisCategories,
-  yAxisCategories,
   theme,
   yAxisFormat,
   countFormat,
+  formatWithUserTimeZone,
 }: CustomTooltipProps): string {
-  const [x, y] = data;
-  const xAxisLabel = xAxisCategories[x];
+  const [xIndex, yLower, yUpper] = data;
+  const xAxisLabel = xAxisCategories[xIndex];
 
-  const { formattedDate, formattedTime } = getDateAndTime(xAxisLabel);
+  const { formattedDate, formattedTime } = getDateAndTime(xAxisLabel, formatWithUserTimeZone);
 
   const tooltipHeader = css`
     border-bottom: 1px solid ${theme.palette.grey[500]};
@@ -57,14 +59,12 @@ export function generateTooltipHTML({
     margin-right: 16px;
   `;
 
-  const lowerBound = parseFloat(yAxisCategories[y]!);
-  const upperBound = yAxisCategories[y + 1]
-    ? parseFloat(yAxisCategories[y + 1]!)
-    : parseFloat(yAxisCategories[y]!) + parseFloat(yAxisCategories[y]!) - parseFloat(yAxisCategories[y - 1]!); // Top cell, upper bound need to be calculated from previous cell
+  const lowerBound = yLower;
+  const upperBound = yUpper;
 
   return `
     <div>
-      <div style="${tooltipHeader.styles}">${formattedDate} ${formattedTime}</div>
+      <div style="${tooltipHeader.styles}">${formattedDate} - ${formattedTime}</div>
       <div style="${tooltipContentStyles.styles}">
         <div style="${labelStyles.styles}">
           ${marker}

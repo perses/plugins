@@ -11,10 +11,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { PanelPlugin } from '@perses-dev/plugin-system';
-import { createInitialBarChartOptions, BarChartOptions } from './bar-chart-model';
+import type { PanelPlugin } from '@perses-dev/plugin-system';
+
+import type { BarChartOptions } from './bar-chart-model';
+import { createInitialBarChartOptions } from './bar-chart-model';
+import { BarChartExportAction } from './BarChartExportAction';
 import { BarChartOptionsEditorSettings } from './BarChartOptionsEditorSettings';
-import { BarChartPanel, BarChartPanelProps } from './BarChartPanel';
+import type { BarChartPanelProps } from './BarChartPanel';
+import { BarChartPanel } from './BarChartPanel';
 
 /**
  * The core BarChart panel plugin for Perses.
@@ -29,4 +33,10 @@ export const BarChart: PanelPlugin<BarChartOptions, BarChartPanelProps> = {
   ],
   supportedQueryTypes: ['TimeSeriesQuery'],
   createInitialOptions: createInitialBarChartOptions,
+  actions: [
+    {
+      component: BarChartExportAction,
+      location: 'header',
+    },
+  ],
 };

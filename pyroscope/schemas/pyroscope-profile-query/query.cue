@@ -14,18 +14,19 @@
 package model
 
 import (
+	"strings"
 	ds "github.com/perses/plugins/pyroscope/schemas/datasource:model"
 )
 
 kind: "PyroscopeProfileQuery"
-spec: close({
-	ds.#selector
-	maxNodes?: number
-	profileType: string
+spec: close(__closeAll({
+	ds.#selector...
+	maxNodes?:   number
+	profileType: strings.MinRunes(1)
 	filters?: [...{
-		labelName: string
+		labelName:  string
 		labelValue: string
-		operator: string
+		operator:   string
 	}]
 	service?: string
-})
+}))

@@ -11,9 +11,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { PanelPlugin } from '@perses-dev/plugin-system';
-import { TimeSeriesTablePanel, TimeSeriesTableProps } from './TimeSeriesTablePanel';
-import { TimeSeriesTableOptions } from './model';
+import type { PanelPlugin } from '@perses-dev/plugin-system';
+
+import { TimeSeriesTableItemSelectionActionsEditor, TimeSeriesTableSettingsEditor } from './components';
+import type { TimeSeriesTableOptions } from './model';
+import type { TimeSeriesTableProps } from './TimeSeriesTablePanel';
+import { TimeSeriesTablePanel } from './TimeSeriesTablePanel';
 
 /**
  * The core TimeSeriesTable panel plugin for Perses.
@@ -24,6 +27,10 @@ export const TimeSeriesTable: PanelPlugin<TimeSeriesTableOptions, TimeSeriesTabl
   queryOptions: {
     mode: 'instant',
   },
+  panelOptionsEditorComponents: [
+    { label: 'Settings', content: TimeSeriesTableSettingsEditor },
+    { label: 'Item Actions', content: TimeSeriesTableItemSelectionActionsEditor },
+  ],
   createInitialOptions: () => {
     return {};
   },

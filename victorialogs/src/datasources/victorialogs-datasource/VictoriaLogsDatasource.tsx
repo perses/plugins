@@ -11,17 +11,19 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { DatasourcePlugin } from '@perses-dev/plugin-system';
-import { VictoriaLogsClient, streamQueryRange, statsQueryRange, fieldNames, fieldValues } from '../../model/client';
-import { VictoriaLogsDatasourceSpec } from './types';
+import type { DatasourcePlugin } from '@perses-dev/plugin-system';
+
+import type { VictoriaLogsClient } from '../../model/client';
+import { streamQueryRange, statsQueryRange, fieldNames, fieldValues } from '../../model/client';
+import type { VictoriaLogsDatasourceSpec } from './types';
 import { VictoriaLogsDatasourceEditor } from './VictoriaLogsDatasourceEditor';
 
 const createClient: DatasourcePlugin<VictoriaLogsDatasourceSpec, VictoriaLogsClient>['createClient'] = (
   spec,
-  options
+  options,
 ) => {
   const { directUrl, proxy } = spec;
-  const { proxyUrl } = options;
+  const { proxyUrl, fetch: customFetch } = options;
 
   const datasourceUrl = directUrl ?? proxyUrl;
   if (datasourceUrl === undefined) {
@@ -34,10 +36,14 @@ const createClient: DatasourcePlugin<VictoriaLogsDatasourceSpec, VictoriaLogsCli
     options: {
       datasourceUrl,
     },
-    streamQueryRange: (params, headers) => streamQueryRange(params, { datasourceUrl, headers: headers ?? specHeaders }),
-    statsQueryRange: (params, headers) => statsQueryRange(params, { datasourceUrl, headers: headers ?? specHeaders }),
-    fieldNames: (params, headers) => fieldNames(params, { datasourceUrl, headers: headers ?? specHeaders }),
-    fieldValues: (params, headers) => fieldValues(params, { datasourceUrl, headers: headers ?? specHeaders }),
+    streamQueryRange: (params, headers) =>
+      streamQueryRange(params, { datasourceUrl, headers: headers ?? specHeaders, fetch: customFetch }),
+    statsQueryRange: (params, headers) =>
+      statsQueryRange(params, { datasourceUrl, headers: headers ?? specHeaders, fetch: customFetch }),
+    fieldNames: (params, headers) =>
+      fieldNames(params, { datasourceUrl, headers: headers ?? specHeaders, fetch: customFetch }),
+    fieldValues: (params, headers) =>
+      fieldValues(params, { datasourceUrl, headers: headers ?? specHeaders, fetch: customFetch }),
   };
 };
 

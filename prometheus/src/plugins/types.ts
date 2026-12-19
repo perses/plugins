@@ -11,17 +11,51 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { DurationString, HTTPProxy } from '@perses-dev/core';
-import { DatasourceSelectValue } from '@perses-dev/plugin-system';
-import { PrometheusDatasourceSelector } from '../model';
+import type { QueryParamValues } from '@perses-dev/components';
+import type { DatasourceSelectValue } from '@perses-dev/plugin-system';
+import type { DurationString, HTTPProxy } from '@perses-dev/spec';
+
+import type { PrometheusDatasourceSelector } from '../model';
 
 export const DEFAULT_SCRAPE_INTERVAL: DurationString = '1m';
+
+/**
+ * Optional section enabling the exemplars feature for this datasource.
+ * When enabled, the PrometheusTimeSeriesQuery plugin also queries the
+ * `/api/v1/query_exemplars` endpoint and returns exemplar data.
+ */
+export interface PrometheusExemplarsSpec {
+  enable: boolean;
+  /**
+   * Links attached to each exemplar, typically to open its trace in a tracing UI.
+   */
+  links?: PrometheusExemplarLinkSpec[];
+}
+
+export interface PrometheusExemplarLinkSpec {
+  /**
+   * Text of the link. The URL is displayed when not set.
+   */
+  name?: string;
+  /**
+   * URL template of the link. `${traceId}` is replaced with the trace ID of the exemplar,
+   * URL encoded unless another format is given (e.g. `${traceId:raw}`). Dashboard variables
+   * are supported too.
+   */
+  url: string;
+  /**
+   * Name of the exemplar label holding the trace ID (e.g. `trace_id`).
+   * Exemplars without this label do not get the link.
+   */
+  traceIDLabel: string;
+}
 
 export interface PrometheusDatasourceSpec {
   directUrl?: string;
   proxy?: HTTPProxy;
   scrapeInterval?: DurationString; // default to 1m
-  queryParams?: Record<string, string>;
+  queryParams?: QueryParamValues;
+  exemplars?: PrometheusExemplarsSpec;
 }
 
 export interface PrometheusVariableOptionsBase {
@@ -44,3 +78,11 @@ export type PrometheusPromQLVariableOptions = PrometheusVariableOptionsBase & {
   // Note: This field is not part of the Prometheus API.
   labelName: string;
 };
+
+export interface PrometheusPromQLAnnotationOptions {
+  datasource?: DatasourceSelectValue<PrometheusDatasourceSelector>;
+  expr: string;
+  title?: string;
+  legend?: string;
+  tags?: string[];
+}

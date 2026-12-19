@@ -11,8 +11,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { DurationString } from '@perses-dev/core';
-import ASTNode from '../components/promql/ast';
+import type { DurationString } from '@perses-dev/spec';
+
+import type ASTNode from '../components/promql/ast';
 
 // Just reuse dashboard model's type and re-export
 export type { DurationString };
@@ -20,8 +21,8 @@ export type { DurationString };
 export interface SuccessResponse<T> {
   status: 'success';
   data: T;
-  rawResponse?: Response;
   warnings?: string[];
+  infos?: string[];
 }
 
 export interface ErrorResponse<T> {
@@ -99,6 +100,26 @@ export interface RangeQueryRequestParameters {
 }
 
 export type RangeQueryResponse = ApiResponse<MatrixData>;
+
+// Ref https://prometheus.io/docs/prometheus/latest/querying/api/#querying-exemplars
+export interface QueryExemplarsRequestParameters {
+  query: string;
+  start: UnixTimestampSeconds;
+  end: UnixTimestampSeconds;
+}
+
+export interface ExemplarData {
+  labels: Metric;
+  value: string;
+  timestamp: UnixTimestampSeconds;
+}
+
+export interface ExemplarSeries {
+  seriesLabels: Metric;
+  exemplars: ExemplarData[];
+}
+
+export type QueryExemplarsResponse = ApiResponse<ExemplarSeries[]>;
 
 export interface SeriesRequestParameters {
   'match[]': string[];

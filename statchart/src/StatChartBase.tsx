@@ -11,21 +11,26 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { FC, ReactNode, useMemo } from 'react';
-import { FormatOptions } from '@perses-dev/core';
 import { Box, Typography, styled, useTheme } from '@mui/material';
-import merge from 'lodash/merge';
-import { use, EChartsCoreOption } from 'echarts/core';
-import { LineChart as EChartsLineChart, LineSeriesOption } from 'echarts/charts';
-import { GridComponent, DatasetComponent, TitleComponent, TooltipComponent } from 'echarts/components';
-import { CanvasRenderer } from 'echarts/renderers';
-import { EChart, FontSizeOption, GraphSeries, useChartsTheme } from '@perses-dev/components';
+import type { FontSizeOption, FormatOptions, GraphSeries } from '@perses-dev/components';
+import { EChart, useChartsTheme } from '@perses-dev/components';
 import chroma from 'chroma-js';
+import type { LineSeriesOption } from 'echarts/charts';
+import { LineChart as EChartsLineChart } from 'echarts/charts';
+import { GridComponent, DatasetComponent, TitleComponent, TooltipComponent } from 'echarts/components';
+import type { EChartsCoreOption } from 'echarts/core';
+import { use as registerECharts } from 'echarts/core';
+import { CanvasRenderer } from 'echarts/renderers';
+import merge from 'lodash/merge';
+import type { FC, ReactNode } from 'react';
+import { useMemo } from 'react';
+
+import type { ColorMode } from './stat-chart-model';
+import { resolveSparklineBandHeight } from './stat-chart-model';
 import { useOptimalFontSize } from './utils/calculate-font-size';
 import { formatStatChartValue } from './utils/format-stat-chart-value';
-import { ColorMode } from './stat-chart-model';
 
-use([EChartsLineChart, GridComponent, DatasetComponent, TitleComponent, TooltipComponent, CanvasRenderer]);
+registerECharts([EChartsLineChart, GridComponent, DatasetComponent, TitleComponent, TooltipComponent, CanvasRenderer]);
 
 const LINE_HEIGHT = 1.2;
 const SERIES_NAME_MAX_FONT_SIZE = 30;
@@ -48,7 +53,11 @@ export interface StatChartProps {
   sparkline?: LineSeriesOption;
   showSeriesName?: boolean;
   valueFontSize?: FontSizeOption;
+  legendFontSize?: FontSizeOption;
   colorMode?: ColorMode;
+  alignmentText?: string;
+  alignmentSeriesName?: string;
+  maxValueFontSize?: number;
 }
 
 export const StatChartBase: FC<StatChartProps> = (props) => {
@@ -61,7 +70,11 @@ export const StatChartBase: FC<StatChartProps> = (props) => {
     showSeriesName,
     format,
     valueFontSize,
+    legendFontSize,
     colorMode,
+    alignmentText,
+    alignmentSeriesName,
+    maxValueFontSize,
   } = props;
 
   const {
@@ -74,37 +87,42 @@ export const StatChartBase: FC<StatChartProps> = (props) => {
   const formattedValue = formatStatChartValue(data.calculatedValue, format);
   const containerPadding = chartsTheme.container.padding.default;
 
-  // calculate series name font size and height
+  const availableWidth = width - containerPadding * 2;
+
+  // in multi-series: legend gets a fixed portion of height (like Grafana)
   let seriesNameFontSize = useOptimalFontSize({
     text: data?.seriesData?.name ?? '',
     fontWeight: SERIES_NAME_FONT_WEIGHT,
     width,
-    height: height * 0.125, // assume series name will take 12.5% of available height
+    height: height * 0.2,
     lineHeight: LINE_HEIGHT,
     maxSize: SERIES_NAME_MAX_FONT_SIZE,
   });
 
+  if (legendFontSize !== undefined) {
+    seriesNameFontSize = legendFontSize;
+  } else if (alignmentSeriesName !== undefined) {
+    seriesNameFontSize = Math.max(14, Math.min(height * 0.18, SERIES_NAME_MAX_FONT_SIZE));
+  }
+
   const seriesNameHeight = showSeriesName ? seriesNameFontSize * LINE_HEIGHT + containerPadding : 0;
 
-  // calculate value font size and height
-  const availableWidth = width - containerPadding * 2;
   const availableHeight = height - seriesNameHeight;
+  const sparklineBand = sparkline ? resolveSparklineBandHeight(availableHeight) : 0;
+  const valueAreaHeight = sparkline ? Math.max(0, availableHeight - sparklineBand) : availableHeight * 0.9;
   const optimalValueFontSize = useOptimalFontSize({
-    text: formattedValue,
-    // override the font size if user selects it in the settings
+    text: alignmentText || formattedValue,
     fontSizeOverride: valueFontSize,
     fontWeight: VALUE_FONT_WEIGHT,
-    // without sparkline, use only 50% of the available width so it looks better for multiseries
     width: sparkline ? availableWidth : availableWidth * 0.5,
-    // with sparkline, use only 25% of available height to leave room for chart
-    // without sparkline, value should take up 90% of available space
-    height: sparkline ? availableHeight * 0.25 : availableHeight * 0.9,
+    height: valueAreaHeight,
     lineHeight: LINE_HEIGHT,
+    maxSize: maxValueFontSize,
   });
-  const valueFontHeight = optimalValueFontSize * LINE_HEIGHT;
-
-  // make sure the series name font size is slightly smaller than value font size
-  seriesNameFontSize = Math.min(optimalValueFontSize * 0.7, seriesNameFontSize);
+  // single-series: keep legend smaller than value (unless explicitly set)
+  if (alignmentSeriesName === undefined && legendFontSize === undefined) {
+    seriesNameFontSize = Math.min(optimalValueFontSize * 0.7, seriesNameFontSize);
+  }
 
   const option: EChartsCoreOption = useMemo(() => {
     if (!data.seriesData) return chartsTheme.noDataOption;
@@ -139,7 +157,7 @@ export const StatChartBase: FC<StatChartProps> = (props) => {
       },
       grid: {
         show: false,
-        top: '35%', // adds space above sparkline
+        top: 0,
         right: 0,
         bottom: 0,
         left: 0,
@@ -222,13 +240,16 @@ export const StatChartBase: FC<StatChartProps> = (props) => {
         {data.seriesData?.name}
       </SeriesName>
     );
-  }, [colorMode, showSeriesName, secondary, color, containerPadding, seriesNameFontSize, data?.seriesData?.name]);
+  }, [colorMode, showSeriesName, secondary, color, containerPadding, seriesNameFontSize, data.seriesData?.name]);
 
   return (
     <Box
       sx={{
-        height: '100%',
-        width: '100%',
+        height,
+        width: width,
+        minWidth: width,
+        flexShrink: 0,
+        overflow: 'hidden',
         backgroundColor: colorMode === 'background_solid' ? color : 'transparent',
         display: 'flex',
         flexDirection: 'column',
@@ -242,11 +263,12 @@ export const StatChartBase: FC<StatChartProps> = (props) => {
         <EChart
           sx={{
             width: '100%',
+            marginTop: 'auto',
           }}
           style={{
             // ECharts rounds the height to the nearest integer by default.
             // This can cause unneccessary scrollbars when the total height of this chart exceeds the 'height' prop.
-            height: Math.floor(height - seriesNameHeight - valueFontHeight),
+            height: Math.floor(sparklineBand),
           }}
           option={option}
           theme={chartsTheme.echartsTheme}
@@ -263,8 +285,6 @@ const SeriesName = styled(Typography, {
   color: color,
   padding: `${padding}px`,
   fontSize: `${fontSize}px`,
-  overflow: 'hidden',
-  textOverflow: 'ellipsis',
   whiteSpace: 'nowrap',
 }));
 
@@ -277,5 +297,5 @@ const Value = styled(Typography, {
     padding: sparkline ? `${padding}px ${padding}px 0 ${padding}px` : ` 0 ${padding}px`,
     whiteSpace: 'nowrap',
     lineHeight: LINE_HEIGHT,
-  })
+  }),
 );

@@ -11,21 +11,23 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { ReactElement } from 'react';
 import { Stack, TextField, MenuItem, CircularProgress } from '@mui/material';
-import { PyroscopeDatasourceSelector } from '../model';
+import type { ReactElement } from 'react';
+
+import type { PyroscopeDatasourceSelector } from '../model';
 import { useProfileTypes } from '../utils/use-query';
 
 export interface ProfileTypeSelectorProps {
   datasource: PyroscopeDatasourceSelector;
   value: string;
+  service?: string;
   onChange?(value: string): void;
 }
 
 export function ProfileTypeSelector(props: ProfileTypeSelectorProps): ReactElement {
-  const { datasource, value, onChange } = props;
+  const { datasource, value, service, onChange } = props;
 
-  const { data: profileTypesOptions, isLoading: isProfileTypesOptionsLoading } = useProfileTypes(datasource);
+  const { data: profileTypesOptions, isPending: isProfileTypesOptionsLoading } = useProfileTypes(datasource, service);
 
   return (
     <Stack position="relative" sx={{ width: '100%' }}>

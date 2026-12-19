@@ -11,11 +11,13 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { VictoriaLogsStreamQueryRangeResponse } from '../../model/types';
+import type { LogQueryContext } from '@perses-dev/plugin-system';
+import type { Mock } from 'vitest';
+
 import { VictoriaLogsDatasource } from '../../datasources/victorialogs-datasource';
-import { VictoriaLogsDatasourceSpec } from '../../datasources/victorialogs-datasource/types';
+import type { VictoriaLogsDatasourceSpec } from '../../datasources/victorialogs-datasource/types';
+import type { VictoriaLogsStreamQueryRangeResponse } from '../../model/types';
 import { VictoriaLogsLogQuery } from './VictoriaLogsLogQuery';
-import { LogQueryContext } from './interface';
 
 const datasource: VictoriaLogsDatasourceSpec = {
   directUrl: '/test',
@@ -24,7 +26,7 @@ const datasource: VictoriaLogsDatasourceSpec = {
 const victorialogsStubClient = VictoriaLogsDatasource.createClient(datasource, {});
 
 // Mock range query
-victorialogsStubClient.streamQueryRange = jest.fn(async () => {
+victorialogsStubClient.streamQueryRange = vi.fn(async () => {
   return [
     {
       service: 'api',
@@ -35,26 +37,27 @@ victorialogsStubClient.streamQueryRange = jest.fn(async () => {
   ] as VictoriaLogsStreamQueryRangeResponse;
 });
 
-const getDatasourceClient: jest.Mock = jest.fn(() => {
+const getDatasourceClient: Mock = vi.fn(() => {
   return victorialogsStubClient;
 });
 
 const createStubContext = (): LogQueryContext => {
   const stubLogContext: LogQueryContext = {
     datasourceStore: {
-      getDatasource: jest.fn(),
+      getDatasource: vi.fn(),
       getDatasourceClient: getDatasourceClient,
-      listDatasourceSelectItems: jest.fn(),
-      getLocalDatasources: jest.fn(),
-      setLocalDatasources: jest.fn(),
-      getSavedDatasources: jest.fn(),
-      setSavedDatasources: jest.fn(),
+      listDatasourceSelectItems: vi.fn(),
+      getLocalDatasources: vi.fn(),
+      setLocalDatasources: vi.fn(),
+      getSavedDatasources: vi.fn(),
+      setSavedDatasources: vi.fn(),
     },
     timeRange: {
       end: new Date('01-01-2025'),
       start: new Date('01-02-2025'),
     },
     variableState: {},
+    refreshKey: '',
   };
   return stubLogContext;
 };
@@ -66,7 +69,7 @@ describe('VictoriaLogsLogQuery', () => {
       {
         query: '{service="$service", level="$level"} |= "error"',
       },
-      createStubContext()
+      createStubContext(),
     );
     expect(variables).toEqual(['service', 'level']);
   });

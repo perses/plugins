@@ -11,36 +11,41 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { ReactElement } from 'react';
 import { InputLabel, Stack, useTheme } from '@mui/material';
-import { PyroscopeDatasourceSelector } from '../model';
-import { LabelFilter } from '../utils/types';
-import { FilterItem } from './FilterItem';
+import type { ReactElement } from 'react';
+
+import type { PyroscopeDatasourceSelector } from '../model';
+import type { LabelFilter } from '../utils/types';
+import { computeLabelScopeSelector } from '../utils/types';
 import { AddFilterItem } from './AddFilterItem';
+import { FilterItem } from './FilterItem';
 
 export interface FiltersProps {
   datasource: PyroscopeDatasourceSelector;
   value: LabelFilter[];
+  service?: string;
+  profileType?: string;
   onChange?: (value: LabelFilter[]) => void;
 }
 
 export function Filters(props: FiltersProps): ReactElement {
   const theme = useTheme();
-  const { datasource, value, onChange } = props;
+  const { datasource, value, service, profileType, onChange } = props;
+  const labelSelector = computeLabelScopeSelector(service, profileType);
 
-  const addFilterItem = () => {
+  const addFilterItem = (): void => {
     const newItem: LabelFilter = { labelName: '', labelValue: '', operator: '=' };
     const updatedFilters = [...value, newItem];
     onChange?.(updatedFilters);
   };
 
-  const updateFilter = (index: number, newValue: LabelFilter) => {
+  const updateFilter = (index: number, newValue: LabelFilter): void => {
     const nextFilters = [...value];
     nextFilters[index] = newValue;
     onChange?.(nextFilters);
   };
 
-  const deleteFilter = (index: number) => {
+  const deleteFilter = (index: number): void => {
     const nextFilters = [...value];
     nextFilters.splice(index, 1);
     if (nextFilters.length === 0) {
@@ -85,6 +90,7 @@ export function Filters(props: FiltersProps): ReactElement {
         <FilterItem
           key={`${filter.labelName}:${filter.operator}:${filter.labelValue}`}
           datasource={datasource}
+          labelSelector={labelSelector}
           value={filter}
           onChange={(newValue) => updateFilter(index, newValue)}
           deleteItem={() => deleteFilter(index)}

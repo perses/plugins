@@ -14,20 +14,21 @@
 import { ChartsProvider, testChartsTheme } from '@perses-dev/components';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { StatChartOptions } from './stat-chart-model';
+
+import type { StatChartOptions } from './stat-chart-model';
 import { StatChartOptionsEditorSettings } from './StatChartOptionsEditorSettings';
 
 describe('StatChartOptionsEditorSettings', () => {
-  const renderStatChartOptionsEditorSettings = (value: StatChartOptions, onChange = jest.fn()): void => {
+  const renderStatChartOptionsEditorSettings = (value: StatChartOptions, onChange = vi.fn()): void => {
     render(
       <ChartsProvider chartsTheme={testChartsTheme}>
         <StatChartOptionsEditorSettings value={value} onChange={onChange} />
-      </ChartsProvider>
+      </ChartsProvider>,
     );
   };
 
   it('can modify unit', () => {
-    const onChange = jest.fn();
+    const onChange = vi.fn();
     renderStatChartOptionsEditorSettings(
       {
         format: {
@@ -35,7 +36,7 @@ describe('StatChartOptionsEditorSettings', () => {
         },
         calculation: 'last',
       },
-      onChange
+      onChange,
     );
     const unitSelector = screen.getByRole('combobox', { name: 'Unit' });
     userEvent.click(unitSelector);
@@ -48,12 +49,12 @@ describe('StatChartOptionsEditorSettings', () => {
         format: {
           unit: 'percent',
         },
-      })
+      }),
     );
   });
 
   it('can modify calculation', () => {
-    const onChange = jest.fn();
+    const onChange = vi.fn();
     renderStatChartOptionsEditorSettings(
       {
         format: {
@@ -61,7 +62,7 @@ describe('StatChartOptionsEditorSettings', () => {
         },
         calculation: 'sum',
       },
-      onChange
+      onChange,
     );
     const calcSelector = screen.getByRole('combobox', { name: 'Calculation' });
     userEvent.click(calcSelector);
@@ -72,12 +73,12 @@ describe('StatChartOptionsEditorSettings', () => {
     expect(onChange).toHaveBeenCalledWith(
       expect.objectContaining({
         calculation: 'first-number',
-      })
+      }),
     );
   });
 
   it('can enable a sparkline', () => {
-    const onChange = jest.fn();
+    const onChange = vi.fn();
     renderStatChartOptionsEditorSettings(
       {
         format: {
@@ -85,7 +86,7 @@ describe('StatChartOptionsEditorSettings', () => {
         },
         calculation: 'sum',
       },
-      onChange
+      onChange,
     );
     const sparklineSwitch = screen.getByRole('checkbox', { name: 'Sparkline' });
     expect(sparklineSwitch).not.toBeChecked();
@@ -94,12 +95,12 @@ describe('StatChartOptionsEditorSettings', () => {
     expect(onChange).toHaveBeenCalledWith(
       expect.objectContaining({
         sparkline: {},
-      })
+      }),
     );
   });
 
   it('can disable a sparkline', () => {
-    const onChange = jest.fn();
+    const onChange = vi.fn();
     renderStatChartOptionsEditorSettings(
       {
         format: {
@@ -110,7 +111,7 @@ describe('StatChartOptionsEditorSettings', () => {
           color: '#ff0000',
         },
       },
-      onChange
+      onChange,
     );
     const sparklineSwitch = screen.getByRole('checkbox', { name: 'Sparkline' });
     expect(sparklineSwitch).toBeChecked();
@@ -119,7 +120,32 @@ describe('StatChartOptionsEditorSettings', () => {
     expect(onChange).toHaveBeenCalledWith(
       expect.objectContaining({
         sparkline: undefined,
-      })
+      }),
+    );
+  });
+
+  it('can change orientation', () => {
+    const onChange = vi.fn();
+    renderStatChartOptionsEditorSettings(
+      {
+        format: {
+          unit: 'days',
+        },
+        calculation: 'sum',
+        orientation: 'horizontal',
+      },
+      onChange,
+    );
+
+    const orientationSelector = screen.getByRole('combobox', { name: 'Orientation' });
+    userEvent.click(orientationSelector);
+    const verticalOption = screen.getByRole('option', { name: 'Vertical' });
+    userEvent.click(verticalOption);
+
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orientation: 'vertical',
+      }),
     );
   });
 });

@@ -11,38 +11,42 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import {
-  DatasourceSpec,
-  DurationString,
-  Notice,
-  parseDurationString,
-  TimeSeries,
-  TimeSeriesData,
-} from '@perses-dev/core';
-import { TimeSeriesQueryPlugin, datasourceSelectValueToSelector, replaceVariables } from '@perses-dev/plugin-system';
+import type { TimeSeriesQueryPlugin } from '@perses-dev/plugin-system';
+import { datasourceSelectValueToSelector, replaceVariables } from '@perses-dev/plugin-system';
+import type { DatasourceSpec, Notice, TimeSeries, TimeSeriesData, TimeSeriesExemplars } from '@perses-dev/spec';
+import { parseDurationString } from '@perses-dev/spec';
 import { fromUnixTime, milliseconds } from 'date-fns';
-import {
-  parseValueTuple,
+
+import type {
   PrometheusClient,
-  getDurationStringSeconds,
-  getPrometheusTimeRange,
-  getRangeStep,
-  DEFAULT_PROM,
   MatrixData,
   VectorData,
   ScalarData,
   InstantQueryResultType,
+  ExemplarSeries,
+} from '../../model';
+import {
+  parseValueTuple,
+  parseSampleValue,
+  getPrometheusTimeRange,
+  getRangeStep,
+  DEFAULT_PROM,
   PROM_DATASOURCE_KIND,
 } from '../../model';
 import { getFormattedPrometheusSeriesName } from '../../utils';
-import { DEFAULT_SCRAPE_INTERVAL, PrometheusDatasourceSpec } from '../types';
-import { PrometheusTimeSeriesQuerySpec } from './time-series-query-model';
+import { interpolateDatasourceProxyParams } from '../interpolation';
+import type { PrometheusDatasourceSpec } from '../types';
+import { DEFAULT_SCRAPE_INTERVAL } from '../types';
+import type { ExemplarLinkTemplate } from './exemplar-links';
+import { buildExemplarLinks, prepareExemplarLinks } from './exemplar-links';
+import { getMinStepSeconds } from './min-step';
 import { replacePromBuiltinVariables } from './replace-prom-builtin-variables';
+import type { PrometheusTimeSeriesQuerySpec } from './time-series-query-model';
 
 export const getTimeSeriesData: TimeSeriesQueryPlugin<PrometheusTimeSeriesQuerySpec>['getTimeSeriesData'] = async (
   spec,
   context,
-  abortSignal
+  abortSignal,
 ) => {
   if (spec.query === undefined || spec.query === null || spec.query === '') {
     // Do not make a request to the backend, instead return an empty TimeSeriesData
@@ -55,46 +59,52 @@ export const getTimeSeriesData: TimeSeriesQueryPlugin<PrometheusTimeSeriesQueryS
     datasourceSelectValueToSelector(
       spec.datasource ?? DEFAULT_PROM,
       context.variableState,
-      listDatasourceSelectItems
+      listDatasourceSelectItems,
     ) ?? DEFAULT_PROM;
 
   const datasource = (await context.datasourceStore.getDatasource(
-    selectedDatasource
+    selectedDatasource,
   )) as DatasourceSpec<PrometheusDatasourceSpec>;
+  const interpolatedOptions = interpolateDatasourceProxyParams(datasource, context.variableState);
+
   const datasourceScrapeInterval = Math.trunc(
-    milliseconds(parseDurationString(datasource.plugin.spec.scrapeInterval ?? DEFAULT_SCRAPE_INTERVAL)) / 1000
+    milliseconds(parseDurationString(datasource.plugin.spec.scrapeInterval ?? DEFAULT_SCRAPE_INTERVAL)) / 1000,
   );
 
   // Min step is the lower bound of the interval between data points
   // If no value is provided for it, it should default to the scrape interval of the datasource
-  const minStep =
-    getDurationStringSeconds(
-      // resolve any variable that may have been provided
-      // TODO add a validation check to make sure the variable is a DurationString, to avoid the back & forth cast here
-      replaceVariables(spec.minStep as string, context.variableState) as DurationString
-    ) ?? datasourceScrapeInterval;
+  const minStep = getMinStepSeconds(spec.minStep, context.variableState) ?? datasourceScrapeInterval;
 
   const timeRange = getPrometheusTimeRange(context.timeRange);
   const step = getRangeStep(timeRange, minStep, undefined, context.suggestedStepMs); // TODO: resolution
 
-  // Align the time range so that it's a multiple of the step
+  // `spec.instant` is a per-query override: `true` forces instant, `false` forces range.
+  // When left unset (Auto), defer to the panel-provided `context.mode`.
+  const isInstant = spec.instant ?? context.mode === 'instant';
+
   let { start, end } = timeRange;
 
-  const utcOffsetSec = new Date().getTimezoneOffset() * 60;
+  // Range queries are aligned so that start and end are multiples of the step.
+  // Instant queries have no step: they are evaluated at the exact end of the time range.
+  // Aligning them too would move the evaluation time back by up to one step, i.e. by
+  // several minutes on long time ranges and by a different amount for each panel width.
+  if (!isInstant) {
+    const utcOffsetSec = new Date().getTimezoneOffset() * 60;
 
-  const alignedEnd = Math.floor((end + utcOffsetSec) / step) * step - utcOffsetSec;
-  const alignedStart = Math.floor((start + utcOffsetSec) / step) * step - utcOffsetSec;
-  start = alignedStart;
-  end = alignedEnd;
+    const alignedEnd = Math.floor((end + utcOffsetSec) / step) * step - utcOffsetSec;
+    const alignedStart = Math.floor((start + utcOffsetSec) / step) * step - utcOffsetSec;
+    start = alignedStart;
+    end = alignedEnd;
 
-  /* Ensure end is always greater than start:
-     If the step is greater than equal to the diff of end and start,
-     both start, and end will eventually be rounded to the same value,
-     Consequently, the time range will be zero, which does not return any valid value
-  */
-  if (end === start) {
-    end = start + step;
-    console.warn(`Step (${step}) was larger than the time range! end of time range was set accordingly.`);
+    /* Ensure end is always greater than start:
+       If the step is greater than equal to the diff of end and start,
+       both start, and end will eventually be rounded to the same value,
+       Consequently, the time range will be zero, which does not return any valid value
+    */
+    if (end === start) {
+      end = start + step;
+      console.warn(`Step (${step}) was larger than the time range! end of time range was set accordingly.`);
+    }
   }
 
   // Replace variable placeholders in PromQL query
@@ -114,35 +124,39 @@ export const getTimeSeriesData: TimeSeriesQueryPlugin<PrometheusTimeSeriesQueryS
   const client: PrometheusClient = await context.datasourceStore.getDatasourceClient(selectedDatasource);
 
   // Make the request to Prom
+  // Exemplars are gated by the datasource-level feature toggle, can be overridden
+  // per query (`enableExemplars`: undefined = Auto), and are only fetched for range
+  // queries: the exemplars API is range-based and has no instant equivalent.
+  const exemplarsEnabled =
+    datasource.plugin.spec.exemplars?.enable === true && (spec.enableExemplars ?? true) && !isInstant;
 
   let response;
-  switch (context.mode) {
-    case 'instant':
-      response = await client.instantQuery(
-        {
-          query,
-          time: end,
-        },
-        undefined,
-        abortSignal
-      );
-      break;
-    case 'range':
-    default:
-      response = await client.rangeQuery(
-        {
-          query,
-          start,
-          end,
-          step,
-        },
-        undefined,
-        abortSignal
-      );
-      break;
+  let exemplarResponse: Awaited<ReturnType<PrometheusClient['queryExemplars']>> | undefined;
+  if (isInstant) {
+    response = await client.instantQuery({ query, time: end }, { ...interpolatedOptions, signal: abortSignal });
+  } else {
+    // The rejection handler is attached right away: a fast-failing exemplar request (e.g. backend
+    // without exemplar support) must not surface as an unhandled rejection while the range query runs.
+    const exemplarPromise = exemplarsEnabled
+      ? client.queryExemplars({ query, start, end }, { ...interpolatedOptions, signal: abortSignal }).catch((err) => {
+          console.warn('Failed to fetch exemplars', err);
+          return undefined;
+        })
+      : undefined;
+
+    response = await client.rangeQuery({ query, start, end, step }, { ...interpolatedOptions, signal: abortSignal });
+
+    if (exemplarPromise) {
+      exemplarResponse = await exemplarPromise;
+    }
   }
 
-  // TODO: What about error responses from Prom that have a response body?
+  // Non-2xx responses are already turned into an error by fetchJson. Some backends and proxies
+  // are non compliant with Prometheus spec and answer an invalid query with a 2xx status and an error body, which must not render as an empty chart.
+  if (response.status === 'error') {
+    throw new Error(response.error || `Prometheus query failed (${response.errorType || 'unknown error'})`);
+  }
+
   const result = response.data;
 
   // Custom display for response header warnings, configurable error responses display coming next
@@ -165,6 +179,10 @@ export const getTimeSeriesData: TimeSeriesQueryPlugin<PrometheusTimeSeriesQueryS
     stepMs: step * 1000,
 
     series: buildTimeSeries(query, result, seriesNameFormat),
+    exemplars: buildExemplars(
+      exemplarResponse?.status === 'success' ? exemplarResponse.data : undefined,
+      prepareExemplarLinks(datasource.plugin.spec.exemplars?.links, context.variableState),
+    ),
     metadata: {
       notices,
       executedQueryString: query,
@@ -173,6 +191,37 @@ export const getTimeSeriesData: TimeSeriesQueryPlugin<PrometheusTimeSeriesQueryS
 
   return chartData;
 };
+
+/**
+ * Converts the raw exemplar data from the Prometheus API into the
+ * TimeSeriesExemplars shape of the TimeSeriesData contract.
+ * Returns undefined when there is no exemplar data, so other panels/queries
+ * that don't use exemplars keep the payload unchanged.
+ */
+function buildExemplars(
+  data: ExemplarSeries[] | undefined,
+  linkTemplates: ExemplarLinkTemplate[],
+): TimeSeriesExemplars[] | undefined {
+  if (!data) return undefined;
+
+  return data.map((res) => ({
+    // Prometheus includes __name__ in exemplar series labels but omits it from range-query labels for expressions.
+    // We thus have to remove the __name__ label from the exemplar series labels, otherwise time series & exemplar won't match correctly.
+    seriesLabels: Object.fromEntries(
+      Object.entries(res.seriesLabels).filter(([labelName]) => labelName !== '__name__'),
+    ),
+    exemplars: res.exemplars.map((exemplar) => {
+      const links = buildExemplarLinks(linkTemplates, exemplar.labels);
+      return {
+        labels: exemplar.labels,
+        value: parseSampleValue(exemplar.value),
+        timestamp: exemplar.timestamp * 1000,
+        // Only set when there is a link, so the payload is unchanged for datasources without links.
+        ...(links !== undefined && { links }),
+      };
+    }),
+  }));
+}
 
 function buildVectorData(query: string, data: VectorData, seriesNameFormat: string | undefined): TimeSeries[] {
   return data.result.map((res) => {

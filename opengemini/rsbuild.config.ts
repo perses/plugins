@@ -31,7 +31,6 @@ export default createConfigForPlugin({
             '@emotion/react': { singleton: true },
             '@emotion/styled': { singleton: true },
             '@mui/material': { singleton: true },
-            '@perses-dev/core': { singleton: true },
             '@perses-dev/components': { singleton: true },
             '@perses-dev/plugin-system': { singleton: true },
             '@perses-dev/dashboards': { singleton: true },

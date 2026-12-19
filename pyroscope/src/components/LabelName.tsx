@@ -11,25 +11,29 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { ReactElement, useMemo } from 'react';
 import { TextField, Autocomplete } from '@mui/material';
-import { PyroscopeDatasourceSelector } from '../model';
+import type { ReactElement } from 'react';
+import { useMemo } from 'react';
+
+import type { PyroscopeDatasourceSelector } from '../model';
 import { useLabelNames, filterLabelNamesOptions } from '../utils/use-query';
 
 export interface LabelNameProps {
   datasource: PyroscopeDatasourceSelector;
+  labelSelector: string;
   value: string;
   onChange?(value: string): void;
 }
 
 export function LabelName(props: LabelNameProps): ReactElement {
-  const { datasource, value, onChange } = props;
+  const { datasource, labelSelector, value, onChange } = props;
 
-  const { data: labelNamesOptions, isLoading: isLabelNamesOptionsLoading } = useLabelNames(datasource);
+  // isLoading (not isPending): the query stays disabled while the label selector is empty.
+  const { data: labelNamesOptions, isLoading: isLabelNamesOptionsLoading } = useLabelNames(datasource, labelSelector);
 
   const filteredLabelNamesOptions = useMemo(
     () => filterLabelNamesOptions(labelNamesOptions?.names ?? []),
-    [labelNamesOptions]
+    [labelNamesOptions],
   );
 
   return (

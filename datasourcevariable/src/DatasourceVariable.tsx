@@ -11,8 +11,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { OptionsEditorProps, useListPluginMetadata, VariablePlugin } from '@perses-dev/plugin-system';
 import { Autocomplete, TextField } from '@mui/material';
+import type { OptionsEditorProps, VariablePlugin } from '@perses-dev/plugin-system';
+import { useListPluginMetadata } from '@perses-dev/plugin-system';
+import type { ReactElement } from 'react';
 import { useEffect, useMemo } from 'react';
 
 type StaticListVariableOptions = {
@@ -21,14 +23,14 @@ type StaticListVariableOptions = {
 
 const EMPTY_SELECTED_KIND = { label: '', value: '' };
 
-export const DatasourceVariableOptionEditor = (props: OptionsEditorProps<StaticListVariableOptions>) => {
+export const DatasourceVariableOptionEditor = (props: OptionsEditorProps<StaticListVariableOptions>): ReactElement => {
   const { onChange, value } = props;
   const { datasourcePluginKind } = value;
   const { data: datasourcePlugins } = useListPluginMetadata(['Datasource']);
 
   const datasourcePluginKindSet = useMemo(
     () => new Set(datasourcePlugins?.map((plugin) => plugin.spec.name)),
-    [datasourcePlugins]
+    [datasourcePlugins],
   );
 
   const options = Array.from(datasourcePluginKindSet).map((kind) => ({
@@ -39,16 +41,17 @@ export const DatasourceVariableOptionEditor = (props: OptionsEditorProps<StaticL
   const selectedKind = options.find((option) => option.label === datasourcePluginKind) ?? EMPTY_SELECTED_KIND;
 
   // If there is no selected kind and there are available options, select the first one
+  const selectedKindValue = selectedKind.value;
   useEffect(() => {
     const datasourcePluginKindArray = Array.from(datasourcePluginKindSet);
     if (
-      selectedKind.value === EMPTY_SELECTED_KIND.value &&
+      selectedKindValue === EMPTY_SELECTED_KIND.value &&
       datasourcePluginKindArray.length > 0 &&
       datasourcePluginKindArray[0]
     ) {
       onChange({ datasourcePluginKind: datasourcePluginKindArray[0] });
     }
-  }, [selectedKind, datasourcePluginKind, onChange, datasourcePluginKindSet]);
+  }, [selectedKindValue, onChange, datasourcePluginKindSet]);
 
   return (
     <Autocomplete

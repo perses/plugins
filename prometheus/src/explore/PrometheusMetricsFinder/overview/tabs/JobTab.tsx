@@ -11,20 +11,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { DatasourceSelector } from '@perses-dev/core';
-import {
-  CircularProgress,
-  FormControl,
-  InputLabel,
-  MenuItem,
-  Select,
-  Stack,
-  StackProps,
-  Typography,
-} from '@mui/material';
-import { ReactElement, useMemo, useState } from 'react';
+import type { StackProps } from '@mui/material';
+import { CircularProgress, FormControl, InputLabel, MenuItem, Select, Stack, Typography } from '@mui/material';
+import type { DatasourceSelector } from '@perses-dev/spec';
+import type { ReactElement } from 'react';
+import { useMemo, useState } from 'react';
+
 import { MetricList } from '../../display/list/MetricList';
-import { LabelFilter } from '../../types';
+import type { LabelFilter } from '../../types';
 import { useLabelValues } from '../../utils';
 
 export interface JobList extends StackProps {
@@ -42,9 +36,9 @@ export function JobList({ job, filters, datasource, isMetadataEnabled, onExplore
     return result;
   }, [filters, job]);
 
-  const { data, isLoading } = useLabelValues('__name__', filtersWithJobWithoutName, datasource);
+  const { data, isPending } = useLabelValues('__name__', filtersWithJobWithoutName, datasource);
 
-  if (isLoading) {
+  if (isPending) {
     return (
       <Stack width="100%" sx={{ alignItems: 'center', justifyContent: 'center' }}>
         <CircularProgress />
@@ -128,7 +122,7 @@ export interface JobTabProps extends StackProps {
 }
 
 export function JobTab({ filters, datasource, isMetadataEnabled, onExplore, ...props }: JobTabProps): ReactElement {
-  const { data: jobData, isLoading: isJobLoading } = useLabelValues('job', filters, datasource);
+  const { data: jobData, isPending: isJobLoading } = useLabelValues('job', filters, datasource);
 
   if (isJobLoading) {
     return (

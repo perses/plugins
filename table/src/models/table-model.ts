@@ -11,11 +11,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { Definition, FormatOptions, Transform, UnknownSpec } from '@perses-dev/core';
-import { TableDensity, TableCellConfig } from '@perses-dev/components';
-import { OptionsEditorProps } from '@perses-dev/plugin-system';
-import React from 'react';
 import { TextField, Stack, MenuItem, Typography } from '@mui/material';
+import { formatValue } from '@perses-dev/components';
+import type { TableDensity, TableCellConfig, FormatOptions, Transform } from '@perses-dev/components';
+import type { ActionOptions, OptionsEditorProps, SelectionOptions } from '@perses-dev/plugin-system';
+import type { Definition, UnknownSpec } from '@perses-dev/spec';
+import React from 'react';
 
 export interface ColumnSettings {
   name: string;
@@ -48,6 +49,7 @@ export interface ColumnSettings {
   align?: 'left' | 'center' | 'right';
 
   // When `true`, the column will be sortable.
+  // When unset, inherits TableOptions.enableSorting from General Settings.
   enableSorting?: boolean;
 
   // Default sort order for the column.
@@ -63,8 +65,27 @@ export interface ColumnSettings {
   hide?: boolean;
   // Customize cell display based on their value for this specific column.
   cellSettings?: CellSettings[];
+  /** When set, cells in this column are rendered as tags. */
+  tags?: TagsSettings;
 
   dataLink?: DataLink;
+}
+
+/**
+ * How tags that get no background color from a cell setting are colored:
+ * - `auto`: a color generated from the tag value.
+ * - `palette`: a color of the theme categorical palette, picked from the tag value.
+ * - `manual`: the `defaultColor`.
+ */
+export type TagsColorMode = 'auto' | 'palette' | 'manual';
+
+export interface TagsSettings {
+  /** If set, the cell value is split on this string and each part becomes a tag. */
+  delimiter?: string;
+  /** Defaults to `auto`. */
+  colorMode?: TagsColorMode;
+  /** Background color used by the `manual` color mode. Defaults to a neutral grey. */
+  defaultColor?: `#${string}`;
 }
 
 export interface DataLink {
@@ -138,6 +159,12 @@ export interface TableOptions {
   pagination?: boolean;
   // Enable filtering for individual columns.
   enableFiltering?: boolean;
+  // When true, columns are sortable by default unless overridden in columnSettings.
+  enableSorting?: boolean;
+  // Enable row selection.
+  selection?: SelectionOptions;
+  // Customize actions available for selected rows.
+  actions?: ActionOptions;
   // Customize column display and order them by their index in the array.
   columnSettings?: ColumnSettings[];
   // Customize cell display based on their value.
@@ -158,11 +185,28 @@ export function createInitialTableOptions(): TableOptions {
 
 export type TableSettingsEditorProps = OptionsEditorProps<TableOptions>;
 
+function parseRangeBound(rawValue: string): number | undefined {
+  const trimmed = rawValue.trim();
+  if (trimmed === '') {
+    return undefined;
+  }
+
+  const parsed = Number(trimmed);
+  return Number.isNaN(parsed) ? undefined : parsed;
+}
+
 /**
  * Formats the display text and colors based on cell settings
  */
-export function formatCellDisplay(value: unknown, setting: CellSettings, defaultText?: string): TableCellConfig {
-  const baseText = setting.text || defaultText || String(value);
+export function formatCellDisplay(
+  value: unknown,
+  setting: CellSettings,
+  defaultText?: string,
+  format?: FormatOptions,
+): TableCellConfig {
+  const formattedValue = typeof value === 'number' && format ? formatValue(value, format) : String(value);
+
+  const baseText = setting.text || defaultText || formattedValue;
   const displayText = `${setting.prefix ?? ''}${baseText}${setting.suffix ?? ''}`;
   return {
     text: displayText,
@@ -232,25 +276,33 @@ export function evaluateCondition(condition: Condition, value: unknown): boolean
 }
 
 /**
+ * Returns the text displayed by default when a Misc condition matches a value that has no text representation.
+ */
+export function getMiscDefaultText(setting: CellSettings): string | undefined {
+  if (setting.condition.kind !== 'Misc') return undefined;
+  switch (setting.condition.spec?.value) {
+    case 'null':
+      return 'null';
+    case 'NaN':
+      return 'NaN';
+    default:
+      return undefined;
+  }
+}
+
+/**
  * Evaluates all conditions and returns the cell config for the first matching condition
  */
-export function evaluateConditionalFormatting(value: unknown, settings: CellSettings[]): TableCellConfig | undefined {
+export function evaluateConditionalFormatting(
+  value: unknown,
+  settings: CellSettings[],
+  columnSetting?: ColumnSettings,
+): TableCellConfig | undefined {
   for (const setting of settings) {
     if (evaluateCondition(setting.condition, value)) {
-      // Handle special default text cases
-      let defaultText: string | undefined;
-      if (setting.condition.kind === 'Misc') {
-        switch (setting.condition.spec?.value) {
-          case 'null':
-            defaultText = 'null';
-            break;
-          case 'NaN':
-            defaultText = 'NaN';
-            break;
-        }
-      }
+      const defaultText = getMiscDefaultText(setting);
 
-      return formatCellDisplay(value, setting, defaultText);
+      return formatCellDisplay(value, setting, defaultText, columnSetting?.format);
     }
   }
 
@@ -264,7 +316,7 @@ export function evaluateConditionalFormatting(value: unknown, settings: CellSett
 export function renderConditionEditor(
   condition: Condition,
   onChange: (condition: Condition) => void,
-  size: 'small' | 'medium' = 'small'
+  size: 'small' | 'medium' = 'small',
 ): React.ReactElement | null {
   if (condition.kind === 'Value') {
     return React.createElement(TextField, {
@@ -272,7 +324,10 @@ export function renderConditionEditor(
       placeholder: 'Exact value',
       value: condition.spec?.value ?? '',
       onChange: (e: { target: { value: string } }) =>
-        onChange({ ...condition, spec: { value: e.target.value } } as ValueCondition),
+        onChange({
+          ...condition,
+          spec: { value: e.target.value },
+        } as ValueCondition),
       fullWidth: true,
       size: size,
     });
@@ -289,8 +344,15 @@ export function renderConditionEditor(
           label: 'From',
           placeholder: 'Start of range',
           value: condition.spec?.min ?? '',
-          onChange: (e: { target: { value: string } }) =>
-            onChange({ ...condition, spec: { ...condition.spec, min: +e.target.value } } as RangeCondition),
+          onChange: (e: { target: { value: string } }) => {
+            const nextMin = parseRangeBound(e.target.value);
+            onChange({
+              ...condition,
+              spec: { ...condition.spec, min: nextMin },
+            } as RangeCondition);
+          },
+          type: 'number',
+          slotProps: { htmlInput: { step: 'any' } },
           fullWidth: true,
           size: size,
         }),
@@ -299,12 +361,19 @@ export function renderConditionEditor(
           label: 'To',
           placeholder: 'End of range (inclusive)',
           value: condition.spec?.max ?? '',
-          onChange: (e: { target: { value: string } }) =>
-            onChange({ ...condition, spec: { ...condition.spec, max: +e.target.value } } as RangeCondition),
+          onChange: (e: { target: { value: string } }) => {
+            const nextMax = parseRangeBound(e.target.value);
+            onChange({
+              ...condition,
+              spec: { ...condition.spec, max: nextMax },
+            } as RangeCondition);
+          },
+          type: 'number',
+          slotProps: { htmlInput: { step: 'any' } },
           fullWidth: true,
           size: size,
         }),
-      ]
+      ],
     );
   } else if (condition.kind === 'Regex') {
     return React.createElement(TextField, {
@@ -312,7 +381,10 @@ export function renderConditionEditor(
       placeholder: 'JavaScript regular expression',
       value: condition.spec?.expr ?? '',
       onChange: (e: { target: { value: string } }) =>
-        onChange({ ...condition, spec: { expr: e.target.value } } as RegexCondition),
+        onChange({
+          ...condition,
+          spec: { expr: e.target.value },
+        } as RegexCondition),
       fullWidth: true,
       size: size,
     });
@@ -332,7 +404,10 @@ export function renderConditionEditor(
         label: 'Value',
         value: condition.spec?.value ?? '',
         onChange: (e: { target: { value: string } }) =>
-          onChange({ ...condition, spec: { value: e.target.value } } as MiscCondition),
+          onChange({
+            ...condition,
+            spec: { value: e.target.value },
+          } as MiscCondition),
         fullWidth: true,
         size: size,
       },
@@ -351,11 +426,11 @@ export function renderConditionEditor(
                 key: 'caption',
                 variant: 'caption',
               },
-              option.caption
+              option.caption,
             ),
-          ])
-        )
-      )
+          ]),
+        ),
+      ),
     );
   }
   return null;

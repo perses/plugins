@@ -11,8 +11,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { DatasourceSelector } from '@perses-dev/core';
-import { DatasourceSelectValue, isVariableDatasource } from '@perses-dev/plugin-system';
+import type { DatasourceSelectValue } from '@perses-dev/plugin-system';
+import { isVariableDatasource } from '@perses-dev/plugin-system';
+import type { DatasourceSelector } from '@perses-dev/spec';
 
 export const PROM_DATASOURCE_KIND = 'PrometheusDatasource' as const;
 
@@ -32,7 +33,7 @@ export const DEFAULT_PROM: PrometheusDatasourceSelector = { kind: PROM_DATASOURC
  * Returns true if the provided datasourceSelectValue is the default PrometheusDatasourceSelector.
  */
 export function isDefaultPromSelector(
-  datasourceSelectValue: DatasourceSelectValue<PrometheusDatasourceSelector>
+  datasourceSelectValue: DatasourceSelectValue<PrometheusDatasourceSelector>,
 ): boolean {
   return !isVariableDatasource(datasourceSelectValue) && datasourceSelectValue.name === undefined;
 }
@@ -41,7 +42,7 @@ export function isDefaultPromSelector(
  * Type guard to make sure a datasourceSelectValue is a Prometheus one.
  */
 export function isPrometheusDatasourceSelector(
-  datasourceSelectValue: DatasourceSelectValue<DatasourceSelector>
+  datasourceSelectValue: DatasourceSelectValue<DatasourceSelector>,
 ): datasourceSelectValue is PrometheusDatasourceSelector {
   return isVariableDatasource(datasourceSelectValue) || datasourceSelectValue.kind === PROM_DATASOURCE_KIND;
 }

@@ -12,10 +12,12 @@
 // limitations under the License.
 
 import { Divider, List } from '@mui/material';
-import { Fragment, ReactElement } from 'react';
 import { replaceVariablesInString, useAllVariableValues } from '@perses-dev/plugin-system';
-import { Span, Link } from '../trace';
-import { CustomLinks } from '../../gantt-chart-model';
+import type { ReactElement } from 'react';
+import { Fragment } from 'react';
+
+import type { CustomLinks } from '../../gantt-chart-model';
+import type { Span, Link } from '../trace';
 import { AttributeItem, AttributeItems } from './Attributes';
 
 export interface SpanLinkListProps {

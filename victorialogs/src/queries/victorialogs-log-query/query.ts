@@ -11,13 +11,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import type { LogQueryPlugin, LogQueryContext } from '@perses-dev/plugin-system';
 import { replaceVariables } from '@perses-dev/plugin-system';
-import { LogEntry, LogData } from '@perses-dev/core';
-import { VictoriaLogsStreamQueryRangeResponse } from '../../model/types';
-import { VictoriaLogsClient } from '../../model/client';
+import type { LogData, LogEntry } from '@perses-dev/spec';
+
+import type { VictoriaLogsClient } from '../../model/client';
+import type { VictoriaLogsStreamQueryRangeResponse } from '../../model/types';
 import { DEFAULT_DATASOURCE } from '../constants';
-import { VictoriaLogsLogQuerySpec } from './types';
-import { LogQueryPlugin, LogQueryContext } from './interface';
+import type { VictoriaLogsLogQuerySpec } from './types';
 
 function convertStreamToLogs(data: VictoriaLogsStreamQueryRangeResponse, defaultTime: string): LogData {
   const entries: LogEntry[] = [];
@@ -40,7 +41,7 @@ function convertStreamToLogs(data: VictoriaLogsStreamQueryRangeResponse, default
 
 export const getVictoriaLogsLogData: LogQueryPlugin<VictoriaLogsLogQuerySpec>['getLogData'] = async (
   spec: VictoriaLogsLogQuerySpec,
-  context: LogQueryContext
+  context: LogQueryContext,
 ) => {
   if (!spec.query) {
     return {
@@ -51,7 +52,7 @@ export const getVictoriaLogsLogData: LogQueryPlugin<VictoriaLogsLogQuerySpec>['g
 
   const query = replaceVariables(spec.query, context.variableState);
   const client = (await context.datasourceStore.getDatasourceClient<VictoriaLogsClient>(
-    spec.datasource ?? DEFAULT_DATASOURCE
+    spec.datasource ?? DEFAULT_DATASOURCE,
   )) as VictoriaLogsClient;
 
   const { start, end } = context.timeRange;

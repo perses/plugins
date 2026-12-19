@@ -11,31 +11,33 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { DatasourceSelect, DatasourceSelectProps } from '@perses-dev/plugin-system';
-import { useId } from '@perses-dev/components';
-import { produce } from 'immer';
 import { FormControl, InputLabel, Stack, TextField, useTheme } from '@mui/material';
-import { ReactElement } from 'react';
+import type { DatasourceSelectProps } from '@perses-dev/plugin-system';
+import { DatasourceSelect, useDatasourceSelectValueToSelector } from '@perses-dev/plugin-system';
+import { produce } from 'immer';
+import type { ReactElement } from 'react';
+import { useId } from 'react';
+
+import { ProfileTypeSelector, Service, Filters } from '../../components';
+import type { PyroscopeDatasourceSelector } from '../../model';
 import {
   DEFAULT_PYROSCOPE,
   isDefaultPyroscopeSelector,
   isPyroscopeDatasourceSelector,
   PYROSCOPE_DATASOURCE_KIND,
 } from '../../model';
-import { ProfileTypeSelector, Service, Filters } from '../../components';
-import {
-  ProfileQueryEditorProps,
-  useMaxNodesState,
-  useProfileTypeState,
-  useServiceState,
-  useFiltersState,
-} from './query-editor-model';
+import type { ProfileQueryEditorProps } from './query-editor-model';
+import { useMaxNodesState, useProfileTypeState, useServiceState, useFiltersState } from './query-editor-model';
 
 export function PyroscopeProfileQueryEditor(props: ProfileQueryEditorProps): ReactElement {
   const { onChange, value } = props;
   const { datasource } = value;
-  const selectedDatasource = datasource ?? DEFAULT_PYROSCOPE;
-  const datasourceSelectLabelID = useId('pyroscope-datasource-label');
+  const datasourceSelectValue = datasource ?? DEFAULT_PYROSCOPE;
+  const selectedDatasource = useDatasourceSelectValueToSelector(
+    datasourceSelectValue,
+    PYROSCOPE_DATASOURCE_KIND,
+  ) as PyroscopeDatasourceSelector;
+  const datasourceSelectLabelID = useId();
 
   const { maxNodes, handleMaxNodesChange, maxNodesHasError } = useMaxNodesState(props);
   const { profileType, handleProfileTypeChange } = useProfileTypeState(props);
@@ -50,7 +52,7 @@ export function PyroscopeProfileQueryEditor(props: ProfileQueryEditorProps): Rea
           produce(value, (draft) => {
             // If they're using the default, just omit the datasource prop (i.e. set to undefined)
             draft.datasource = isDefaultPyroscopeSelector(next) ? undefined : next;
-          })
+          }),
         );
         return;
       }
@@ -67,7 +69,7 @@ export function PyroscopeProfileQueryEditor(props: ProfileQueryEditorProps): Rea
         </InputLabel>
         <DatasourceSelect
           datasourcePluginKind={PYROSCOPE_DATASOURCE_KIND}
-          value={selectedDatasource}
+          value={datasourceSelectValue}
           onChange={handleDatasourceChange}
           labelId={datasourceSelectLabelID}
           label="Pyroscope Datasource"
@@ -85,7 +87,12 @@ export function PyroscopeProfileQueryEditor(props: ProfileQueryEditorProps): Rea
         }}
       >
         <Service datasource={selectedDatasource} value={service} onChange={handleServiceChange} />
-        <ProfileTypeSelector datasource={selectedDatasource} value={profileType} onChange={handleProfileTypeChange} />
+        <ProfileTypeSelector
+          datasource={selectedDatasource}
+          value={profileType}
+          service={service}
+          onChange={handleProfileTypeChange}
+        />
         <TextField
           type="number"
           size="small"
@@ -97,7 +104,13 @@ export function PyroscopeProfileQueryEditor(props: ProfileQueryEditorProps): Rea
           slotProps={{ htmlInput: { step: 1 } }}
         />
       </Stack>
-      <Filters datasource={selectedDatasource} value={filters} onChange={handleFiltersChange} />
+      <Filters
+        datasource={selectedDatasource}
+        value={filters}
+        service={service}
+        profileType={profileType}
+        onChange={handleFiltersChange}
+      />
     </Stack>
   );
 }

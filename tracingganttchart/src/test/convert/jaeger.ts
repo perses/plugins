@@ -11,7 +11,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { otlpcommonv1, otlpresourcev1, otlptracev1 } from '@perses-dev/core';
+import type * as otlpcommonv1 from '@perses-dev/spec/dist/dashboard/query-type/otlp/common/v1/common';
+import type * as otlpresourcev1 from '@perses-dev/spec/dist/dashboard/query-type/otlp/resource/v1/resource';
+import type * as otlptracev1 from '@perses-dev/spec/dist/dashboard/query-type/otlp/trace/v1/trace';
 
 // the following Jaeger data types and parsing function should eventually be moved to a Jaeger data source plugin
 
@@ -105,13 +107,13 @@ function buildKeyValue(tag: Tag): otlpcommonv1.KeyValue {
 }
 
 function buildAnyValue(tags: Tag): otlpcommonv1.AnyValue {
+  const tagType = tags.type;
   switch (tags.type) {
     case 'string':
       return { stringValue: tags.value };
     case 'int64':
       return { intValue: tags.value.toString() };
     default:
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      throw new Error(`unknown jaeger tag type ${(tags as any).type}`);
+      throw new Error(`unknown jaeger tag type ${tagType}`);
   }
 }

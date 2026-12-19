@@ -12,19 +12,21 @@
 // limitations under the License.
 
 import { IconButton, Menu, MenuItem } from '@mui/material';
-import { MouseEvent, useState } from 'react';
-import LaunchIcon from 'mdi-material-ui/Launch';
-import { InfoTooltip } from '@perses-dev/components';
+import { InfoTooltip, sanitizeUrl } from '@perses-dev/components';
 import { replaceVariablesInString, useAllVariableValues, useRouterContext } from '@perses-dev/plugin-system';
-import { Span } from '../trace';
-import { CustomLinks } from '../../gantt-chart-model';
+import LaunchIcon from 'mdi-material-ui/Launch';
+import type { MouseEvent, ReactElement } from 'react';
+import { useState } from 'react';
+
+import type { CustomLinks } from '../../gantt-chart-model';
+import type { Span } from '../trace';
 
 export interface SpanLinksButtonProps {
   customLinks: CustomLinks;
   span: Span;
 }
 
-export function SpanLinksButton(props: SpanLinksButtonProps) {
+export function SpanLinksButton(props: SpanLinksButtonProps): ReactElement | null {
   const { customLinks, span } = props;
   const variableValues = useAllVariableValues();
   const { RouterComponent } = useRouterContext();
@@ -36,33 +38,43 @@ export function SpanLinksButton(props: SpanLinksButtonProps) {
   }
 
   // if there is a single span link, render the button directly without a menu
-  if (span.links.length == 1 && span.links[0]) {
+  if (span.links.length === 1 && span.links[0]) {
     const link = span.links[0];
+    const href = sanitizeUrl(
+      replaceVariablesInString(customLinks.links.span, variableValues, {
+        ...customLinks.variables,
+        traceId: link.traceId,
+        spanId: link.spanId,
+      }),
+    );
+    if (!href) {
+      return (
+        <InfoTooltip description="this link is disabled because its URL uses a scheme that is not allowed">
+          <span>
+            <IconButton size="small" disabled>
+              <LaunchIcon fontSize="inherit" />
+            </IconButton>
+          </span>
+        </InfoTooltip>
+      );
+    }
     return (
       <InfoTooltip description="open linked span">
-        <IconButton
-          size="small"
-          component={RouterComponent}
-          to={replaceVariablesInString(customLinks.links.span, variableValues, {
-            ...customLinks.variables,
-            traceId: link.traceId,
-            spanId: link.spanId,
-          })}
-        >
+        <IconButton size="small" component={RouterComponent} to={href}>
           <LaunchIcon fontSize="inherit" />
         </IconButton>
       </InfoTooltip>
     );
   }
 
-  const handleOpenMenu = (event: MouseEvent<HTMLButtonElement>) => {
+  const handleOpenMenu = (event: MouseEvent<HTMLButtonElement>): void => {
     // do not propagate onClick event to the table row (otherwise, the detail pane would open)
     event.stopPropagation();
 
     setAnchorEl(event.currentTarget);
   };
 
-  const handleClose = (event: MouseEvent) => {
+  const handleClose = (event: MouseEvent): void => {
     // Closing the menu, i.e. clicking on the fullscreen transparent MUI backdrop element, does trigger a click on the table row (which opens the detail pane).
     // Therefore, stop propagating this event
     event.stopPropagation();
@@ -84,20 +96,27 @@ export function SpanLinksButton(props: SpanLinksButtonProps) {
         </IconButton>
       </InfoTooltip>
       <Menu anchorEl={anchorEl} open={isOpen} onClose={handleClose}>
-        {span.links.map((link) => (
-          <MenuItem
-            key={link.spanId}
-            component={RouterComponent}
-            onClick={handleClose}
-            to={replaceVariablesInString(customLinks.links.span!, variableValues, {
+        {span.links.map((link) => {
+          const href = sanitizeUrl(
+            replaceVariablesInString(customLinks.links.span!, variableValues, {
               ...customLinks.variables,
               traceId: link.traceId,
               spanId: link.spanId,
-            })}
-          >
-            Open linked span {link.spanId}
-          </MenuItem>
-        ))}
+            }),
+          );
+          if (!href) {
+            return (
+              <MenuItem key={link.spanId} disabled>
+                Open linked span {link.spanId} (disabled: URL scheme not allowed)
+              </MenuItem>
+            );
+          }
+          return (
+            <MenuItem key={link.spanId} component={RouterComponent} onClick={handleClose} to={href}>
+              Open linked span {link.spanId}
+            </MenuItem>
+          );
+        })}
       </Menu>
     </>
   );

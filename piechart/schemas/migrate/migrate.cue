@@ -18,7 +18,7 @@ import (
 )
 
 #grafanaType: "piechart"
-#panel: _
+#panel:       _
 
 kind: "PieChart"
 spec: {
@@ -27,7 +27,7 @@ spec: {
 
 	#unit: *commonMigrate.#mapping.unit[#panel.fieldConfig.defaults.unit] | null
 	if #unit != null {
-		format: unit: #unit
+		format: unit: #unit...
 	}
 	#decimal: *#panel.fieldConfig.defaults.decimal | *#panel.fieldConfig.defaults.decimals | null
 	if #decimal != null {
@@ -43,7 +43,7 @@ spec: {
 	if #panel.options.legend != _|_ if #showLegend {
 		legend: {
 			position: *(#panel.options.legend.placement & "right") | "bottom"
-			mode: *(#panel.options.legend.displayMode & "table")  | "list"
+			mode:     *(#panel.options.legend.displayMode & "table") | "list"
 		}
 	}
 
@@ -52,11 +52,13 @@ spec: {
 		showLabels: true
 	}
 
-	#colorMode: *#panel.fieldConfig.defaults.color.mode | null
-	if #colorMode == "shades" {
-		#mappedColor: *commonMigrate.#mapping.color[#panel.fieldConfig.defaults.color.fixedColor] | "#555555"
-		colorPalette: [#mappedColor]
-	}
+	visual: {
+		#colorMode: *#panel.fieldConfig.defaults.color.mode | null
+		if #colorMode == "shades" {
+			#mappedColor: *commonMigrate.#mapping.color[#panel.fieldConfig.defaults.color.fixedColor] | "#555555"
+			colorPalette: [#mappedColor]
+		}
 
-	radius: 50
+		outerRadius: 100
+	}
 }

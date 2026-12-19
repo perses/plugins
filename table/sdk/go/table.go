@@ -27,8 +27,9 @@ const PluginKind = "Table"
 type Density string
 
 const (
-	CompactDensity  Density = "auto"
-	StandardDensity Density = "always"
+	CompactDensity     Density = "compact"
+	StandardDensity    Density = "standard"
+	ComfortableDensity Density = "comfortable"
 )
 
 type Align string
@@ -39,12 +40,26 @@ const (
 	RightAlign  Align = "right"
 )
 
+type ColorMode string
+
+const (
+	AutoColorMode    ColorMode = "auto"
+	PaletteColorMode ColorMode = "palette"
+	ManualColorMode  ColorMode = "manual"
+)
+
 type Sort string
 
 const (
 	AscSort  Sort = "asc"
 	DescSort Sort = "desc"
 )
+
+type DataLink struct {
+	URL        string `json:"url" yaml:"url"`
+	Title      string `json:"title,omitempty" yaml:"title,omitempty"`
+	OpenNewTab bool   `json:"openNewTab" yaml:"openNewTab"`
+}
 
 type ColumnSettings struct {
 	Name              string         `json:"name" yaml:"name"`
@@ -58,6 +73,15 @@ type ColumnSettings struct {
 	Width             float64        `json:"width,omitempty" yaml:"width,omitempty"`
 	Hide              bool           `json:"hide,omitempty" yaml:"hide,omitempty"`
 	CellSettings      []CellSettings `json:"cellSettings,omitempty" yaml:"cellSettings,omitempty"`
+	Tags              *TagsSettings  `json:"tags,omitempty" yaml:"tags,omitempty"`
+	DataLink          *DataLink      `json:"dataLink,omitempty" yaml:"dataLink,omitempty"`
+}
+
+type TagsSettings struct {
+	Delimiter string    `json:"delimiter,omitempty" yaml:"delimiter,omitempty"`
+	ColorMode ColorMode `json:"colorMode,omitempty" yaml:"colorMode,omitempty"`
+	// DefaultColor is only used (and allowed) with ManualColorMode.
+	DefaultColor string `json:"defaultColor,omitempty" yaml:"defaultColor,omitempty"`
 }
 
 type ValueConditionSpec struct {
@@ -159,6 +183,7 @@ type PluginSpec struct {
 	DefaultColumnHidden bool               `json:"defaultColumnHidden,omitempty" yaml:"defaultColumnHidden,omitempty"`
 	Pagination          bool               `json:"pagination,omitempty" yaml:"pagination,omitempty"`
 	EnableFiltering     bool               `json:"enableFiltering,omitempty" yaml:"enableFiltering,omitempty"`
+	EnableSorting       bool               `json:"enableSorting,omitempty" yaml:"enableSorting,omitempty"`
 	ColumnSettings      []ColumnSettings   `json:"columnSettings,omitempty" yaml:"columnSettings,omitempty"`
 	CellSettings        []CellSettings     `json:"cellSettings,omitempty" yaml:"cellSettings,omitempty"`
 	Transforms          []common.Transform `json:"transforms,omitempty" yaml:"transforms,omitempty"`

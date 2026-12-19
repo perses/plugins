@@ -11,10 +11,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { TimeSeriesQueryPlugin, parseVariables } from '@perses-dev/plugin-system';
+import type { TimeSeriesQueryPlugin } from '@perses-dev/plugin-system';
+import { parseVariables } from '@perses-dev/plugin-system';
+
 import { getLokiTimeSeriesData } from './get-loki-time-series-data';
+import type { LokiTimeSeriesQuerySpec } from './loki-time-series-query-types';
 import { LokiQueryEditor } from './LokiTimeSeriesQueryEditor';
-import { LokiTimeSeriesQuerySpec } from './loki-time-series-query-types';
 
 export const LokiTimeSeriesQuery: TimeSeriesQueryPlugin<LokiTimeSeriesQuerySpec> = {
   getTimeSeriesData: getLokiTimeSeriesData,
@@ -22,7 +24,7 @@ export const LokiTimeSeriesQuery: TimeSeriesQueryPlugin<LokiTimeSeriesQuerySpec>
   createInitialOptions: () => ({ query: '' }),
   dependsOn: (spec) => {
     const queryVariables = parseVariables(spec.query);
-    const allVariables = [...new Set([...queryVariables])];
+    const allVariables = [...new Set(queryVariables)];
     return {
       variables: allVariables,
     };

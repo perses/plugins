@@ -11,28 +11,30 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { DatasourceSpec } from '@perses-dev/core';
-import { TraceQueryContext } from '@perses-dev/plugin-system';
+import type { TraceQueryContext } from '@perses-dev/plugin-system';
+import type { DatasourceSpec } from '@perses-dev/spec';
+import type { Mock } from 'vitest';
+
 import { MOCK_SEARCH_RESPONSE_VPARQUET4, MOCK_TRACE_DATA_SEARCHRESULT, MOCK_TRACE_RESPONSE_SMALL } from '../test';
-import { TempoDatasourceSpec } from './tempo-datasource-types';
 import { TempoDatasource } from './tempo-datasource';
+import type { TempoDatasourceSpec } from './tempo-datasource-types';
 import { TempoTraceQuery } from './tempo-trace-query/TempoTraceQuery';
 
-jest.mock('echarts/core');
+vi.mock('echarts/core');
 
 const datasource: TempoDatasourceSpec = {
   directUrl: '/test',
 };
 
 const tempoStubClient = TempoDatasource.createClient(datasource, {});
-tempoStubClient.query = jest.fn(async () => MOCK_TRACE_RESPONSE_SMALL);
-tempoStubClient.searchWithFallback = jest.fn(async () => MOCK_SEARCH_RESPONSE_VPARQUET4);
+tempoStubClient.query = vi.fn(async () => MOCK_TRACE_RESPONSE_SMALL);
+tempoStubClient.search = vi.fn(async () => MOCK_SEARCH_RESPONSE_VPARQUET4);
 
-const getDatasourceClient: jest.Mock = jest.fn(() => {
+const getDatasourceClient: Mock = vi.fn(() => {
   return tempoStubClient;
 });
 
-const getDatasource: jest.Mock = jest.fn((): DatasourceSpec<TempoDatasourceSpec> => {
+const getDatasource: Mock = vi.fn((): DatasourceSpec<TempoDatasourceSpec> => {
   return {
     default: false,
     plugin: {
@@ -47,12 +49,12 @@ const stubTempoContext: TraceQueryContext = {
   datasourceStore: {
     getDatasource: getDatasource,
     getDatasourceClient: getDatasourceClient,
-    listDatasourceSelectItems: jest.fn(),
+    listDatasourceSelectItems: vi.fn(),
 
-    getLocalDatasources: jest.fn(),
-    setLocalDatasources: jest.fn(),
-    getSavedDatasources: jest.fn(),
-    setSavedDatasources: jest.fn(),
+    getLocalDatasources: vi.fn(),
+    setLocalDatasources: vi.fn(),
+    getSavedDatasources: vi.fn(),
+    setSavedDatasources: vi.fn(),
   },
   absoluteTimeRange: {
     start: new Date('2023-12-16T21:57:48.057Z'), // last 1 hour
@@ -66,7 +68,7 @@ describe('TempoTraceQuery', () => {
       {
         query: 'duration > 900ms',
       },
-      stubTempoContext
+      stubTempoContext,
     );
     expect(results).toEqual(MOCK_TRACE_DATA_SEARCHRESULT);
   });
@@ -74,7 +76,7 @@ describe('TempoTraceQuery', () => {
   it('should convert base64-encoded trace IDs and span IDs in the response to hex format', async () => {
     const results = await TempoTraceQuery.getTraceData({ query: 'fbd37845209d43cdccd418dc5f9ff021' }, stubTempoContext);
     expect(results.trace?.resourceSpans[0]?.scopeSpans[0]?.spans[1]?.traceId).toEqual(
-      'fbd37845209d43cdccd418dc5f9ff021'
+      'fbd37845209d43cdccd418dc5f9ff021',
     );
     expect(results.trace?.resourceSpans[0]?.scopeSpans[0]?.spans[1]?.spanId).toEqual('8467bca11377c166');
     expect(results.trace?.resourceSpans[0]?.scopeSpans[0]?.spans[1]?.parentSpanId).toEqual('9c22eb77cb5c14c7');

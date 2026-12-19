@@ -11,10 +11,13 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { produce } from 'immer';
 import { Slider, Switch, ToggleButton, ToggleButtonGroup } from '@mui/material';
 import { OptionsEditorControl, OptionsEditorGroup, SettingsAutocomplete } from '@perses-dev/components';
-import { ReactElement } from 'react';
+import { produce } from 'immer';
+import type { ReactElement } from 'react';
+
+import { PaletteSelector } from './components/PaletteSelector';
+import type { StackOptions, TimeSeriesChartVisualOptions } from './time-series-chart-model';
 import {
   DEFAULT_AREA_OPACITY,
   DEFAULT_CONNECT_NULLS,
@@ -23,11 +26,9 @@ import {
   DEFAULT_POINT_RADIUS,
   POINT_SIZE_OFFSET,
   STACK_CONFIG,
-  StackOptions,
   STACK_OPTIONS,
   LINE_STYLE_CONFIG,
   VISUAL_CONFIG,
-  TimeSeriesChartVisualOptions,
   DEFAULT_DISPLAY,
 } from './time-series-chart-model';
 
@@ -44,7 +45,7 @@ export function VisualOptionsEditor({ value, onChange }: VisualOptionsEditorProp
       produce(value, (draft) => {
         draft.lineWidth = newValue;
         draft.pointRadius = symbolSize;
-      })
+      }),
     );
   };
 
@@ -53,7 +54,7 @@ export function VisualOptionsEditor({ value, onChange }: VisualOptionsEditorProp
     onChange(
       produce(value, (draft) => {
         draft.areaOpacity = newValue;
-      })
+      }),
     );
   };
 
@@ -74,7 +75,7 @@ export function VisualOptionsEditor({ value, onChange }: VisualOptionsEditorProp
             onChange={(__, newValue) => {
               const updatedValue: TimeSeriesChartVisualOptions = {
                 ...value,
-                stack: newValue.id === 'none' ? undefined : newValue.id, // stack is optional so remove property when 'None' is selected
+                stack: newValue.id === 'none' ? undefined : newValue.id,
               };
               // stacked area chart preset to automatically set area under a curve shading
               if (newValue.id === 'all' && !value.areaOpacity) {
@@ -87,6 +88,7 @@ export function VisualOptionsEditor({ value, onChange }: VisualOptionsEditorProp
           ></SettingsAutocomplete>
         }
       />
+      <PaletteSelector value={value.palette} onChange={(palette) => onChange({ ...value, palette })} />
       <OptionsEditorControl
         label="Display"
         control={

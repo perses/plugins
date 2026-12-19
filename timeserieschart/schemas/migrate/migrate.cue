@@ -24,9 +24,9 @@ import (
 
 // key: grafana line style, value: perses line style
 #lineStyleMapping: {
-	solid:  "solid"
-	dash: "dashed"
-	dot: "dotted"
+	solid: "solid"
+	dash:  "dashed"
+	dot:   "dotted"
 }
 
 kind: "TimeSeriesChart"
@@ -37,15 +37,18 @@ spec: {
 	if #panel.options.legend != _|_ if #showLegend {
 		legend: {
 			if #panel.type == "timeseries" {
-				position: *(#panel.options.legend.placement & "right") | "bottom"
-				mode:     *(#panel.options.legend.displayMode & "table") | "list"
-				values: [for calc in #panel.options.legend.calcs
-					if (commonMigrate.#mapping.calc[calc] != _|_) {commonMigrate.#mapping.calc[calc]},
-				]
+				position: (*(#panel.options.legend.placement & "right") | "bottom")...
+				mode:     (*(#panel.options.legend.displayMode & "table") | "list")...
+
+				_calcs: *#panel.options.legend.calcs | []
+				if _calcs != [] {
+					values: [for calc in _calcs
+					if (commonMigrate.#mapping.calc[calc] != _|_) {commonMigrate.#mapping.calc[calc]}]
+				}
 			}
 			if #panel.type == "graph" {
 				#rightSide: *#panel.legend.rightSide | false
-				position: [// switch
+				position: [ // switch
 					if #rightSide {"right"},
 					"bottom",
 				][0]
@@ -55,11 +58,10 @@ spec: {
 					"list",
 				][0]
 				values: [for oldCalc, newCalc in commonMigrate.#mapping.calc
-					if #panel.legend[oldCalc] != _|_
-					if #panel.legend[oldCalc] == true {
-						newCalc
-					},
-				]
+				if #panel.legend[oldCalc] != _|_
+				if #panel.legend[oldCalc] == true {
+					newCalc
+				}]
 			}
 		}
 	}
@@ -67,7 +69,7 @@ spec: {
 	// yAxis
 	#unit: *commonMigrate.#mapping.unit[#panel.fieldConfig.defaults.unit] | null
 	if #unit != null {
-		yAxis: format: unit: #unit
+		yAxis: format: unit: #unit...
 	}
 
 	#decimal: *#panel.fieldConfig.defaults.decimal | *#panel.fieldConfig.defaults.decimals | null
@@ -80,7 +82,7 @@ spec: {
 		}
 	}
 
-	#min: [// switch
+	#min: [ // switch
 		if (*#panel.fieldConfig.defaults.min | null) != null {
 			#panel.fieldConfig.defaults.min
 		},
@@ -93,7 +95,7 @@ spec: {
 		yAxis: min: #min
 	}
 
-	#max: [// switch
+	#max: [ // switch
 		if (*#panel.fieldConfig.defaults.max | null) != null {
 			#panel.fieldConfig.defaults.max
 		},
@@ -106,7 +108,7 @@ spec: {
 		yAxis: max: #max
 	}
 
-	#logBase: [// switch
+	#logBase: [ // switch
 		if (*#panel.fieldConfig.defaults.logBase | null) != null {
 			#panel.fieldConfig.defaults.logBase
 		},
@@ -114,6 +116,12 @@ spec: {
 	][0]
 	if #logBase != null {
 		yAxis: logBase: #logBase
+	}
+
+	// Grafana custom.axisCenteredZero. Only a true value is carried over.
+	#axisCenteredZero: *#panel.fieldConfig.defaults.custom.axisCenteredZero | false
+	if #axisCenteredZero == true {
+		yAxis: axisCenteredZero: true
 	}
 
 	#yAxisLabel: *#panel.fieldConfig.defaults.custom.axisLabel | null
@@ -129,7 +137,7 @@ spec: {
 		thresholds: {
 			// defaultColor: TODO how to fill this one?
 			steps: [for _, step in #steps if step.value != _|_ {
-				value: [// switch
+				value: [ // switch
 					if step.value == null {0},
 					step.value,
 				][0]
@@ -141,13 +149,13 @@ spec: {
 	// visual
 	#lineWidthRaw: *#panel.fieldConfig.defaults.custom.lineWidth | null
 	#lineWidth: [
-		if (#lineWidthRaw & string) != _|_ { strconv.Atoi(#lineWidthRaw) },
+		if (#lineWidthRaw & string) != _|_ {strconv.Atoi(#lineWidthRaw)},
 		#lineWidthRaw,
 	][0]
 	if #lineWidth != null {
 		visual: lineWidth: [
-			if #lineWidth > 3 { 3 },        // line width can't go beyond 3 in Perses
-			if #lineWidth < 0.25 { 0.25 },  // line width can't go below 0.25 in Perses
+			if #lineWidth > 3 {3},       // line width can't go beyond 3 in Perses
+			if #lineWidth < 0.25 {0.25}, // line width can't go below 0.25 in Perses
 			#lineWidth,
 		][0]
 	}
@@ -157,7 +165,11 @@ spec: {
 		visual: lineStyle: #lineStyleMapping[#lineStyle]
 	}
 
-	#fillOpacity: *#panel.fieldConfig.defaults.custom.fillOpacity | null
+	#fillOpacityRaw: *#panel.fieldConfig.defaults.custom.fillOpacity | null
+	#fillOpacity: [
+		if (#fillOpacityRaw & string) != _|_ {strconv.Atoi(#fillOpacityRaw)},
+		#fillOpacityRaw,
+	][0]
 	if #fillOpacity != null {
 		visual: areaOpacity: #fillOpacity / 100
 	}
@@ -170,7 +182,7 @@ spec: {
 
 	#drawStyle: *#panel.fieldConfig.defaults.custom.drawStyle | null
 	if #drawStyle != null {
-		visual: display: [// switch
+		visual: display: [ // switch
 			if #drawStyle == "bars" {"bar"},
 			"line",
 		][0]
@@ -181,30 +193,58 @@ spec: {
 		visual: stack: "all"
 	}
 
+	#panelTransform: *#panel.fieldConfig.defaults.custom.transform | null
+
 	// migrate fixedColor overrides to querySettings when applicable
 	#querySettings: [
 		for i, target in (*#panel.targets | []) {
 			queryIndex: i
+			if #panelTransform == "negative-Y" {
+				negativeY: true
+			}
 			for override in (*#panel.fieldConfig.overrides | [])
 			if (override.matcher.id == "byName" || override.matcher.id == "byRegexp" || override.matcher.id == "byFrameRefID") && override.matcher.options != _|_
+			// byName is an exact match. The regexp is only evaluated for byRegexp with a legendFormat: an invalid regexp or
+			// a null legendFormat in any operand of && or || would fail the whole migration.
+			let matched = [
+				if override.matcher.id == "byName" {(*target.legendFormat | null) == override.matcher.options},
+				if override.matcher.id == "byRegexp" if (*target.legendFormat | null) != null {target.legendFormat =~ strings.Trim(override.matcher.options, "/")},
+				if override.matcher.id == "byFrameRefID" {(*target.refId | null) == override.matcher.options},
+				false,
+			][0]
 			for property in override.properties
-			if (override.matcher.id == "byName" || override.matcher.id == "byRegexp") && (target.legendFormat == override.matcher.options || target.legendFormat =~ strings.Trim(override.matcher.options, "/")) ||
-			   (override.matcher.id == "byFrameRefID" && target.refId == override.matcher.options) {
+			if matched {
 				if property.id == "color" if (*property.value.fixedColor | null) != null {
-					colorMode: "fixed"
+					colorMode:  "fixed"
 					colorValue: *commonMigrate.#mapping.color[property.value.fixedColor] | property.value.fixedColor
 				}
 				if property.id == "custom.lineStyle" if (*property.value.fill | null) != null {
 					lineStyle: #lineStyleMapping[property.value.fill]
 				}
 				if property.id == "custom.fillOpacity" {
-					areaOpacity: property.value / 100
+					#queryFillOpacity: [
+						if (property.value & string) != _|_ {strconv.Atoi(property.value)},
+						property.value,
+					][0]
+					areaOpacity: #queryFillOpacity / 100
+				}
+				if property.id == "unit" {
+					#queryUnit: *commonMigrate.#mapping.unit[property.value] | null
+					if #queryUnit != null {
+						format: unit: #queryUnit
+					}
+				}
+				if property.id == "custom.transform" if property.value == "negative-Y" {
+					negativeY: true
 				}
 			}
-		}
+		},
 	]
+
 	// don't keep elements that just define the queryIndex
-	#querySettingsFiltered: [for qs in #querySettings if len(qs) > 1 { qs }]
+	// NB: count the fields via a comprehension, as len() on the struct directly triggers a cyclic reference error since CUE v0.17
+	// Related to issue: https://github.com/cue-lang/cue/issues/4487
+	#querySettingsFiltered: [for qs in #querySettings if len([for k, _ in qs {k}]) > 1 {qs}]
 	if len(#querySettingsFiltered) != 0 {
 		querySettings: #querySettingsFiltered
 	}

@@ -11,7 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { StepOptions, ThresholdColorPalette, ThresholdOptions, FormatOptions } from '@perses-dev/core';
+import type { FormatOptions, StepOptions, ThresholdColorPalette, ThresholdOptions } from '@perses-dev/components';
 import zip from 'lodash/zip';
 
 export type GaugeColorStop = [number, string];
@@ -24,7 +24,7 @@ export function convertThresholds(
   thresholds: ThresholdOptions,
   unit: FormatOptions,
   max: number,
-  palette: ThresholdColorPalette
+  palette: ThresholdColorPalette,
 ): EChartsAxisLineColors {
   const defaultThresholdColor = thresholds.defaultColor ?? palette.defaultColor;
   const defaultThresholdSteps: EChartsAxisLineColors = [[0, defaultThresholdColor]];

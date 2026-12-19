@@ -11,8 +11,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { DatasourceSelector } from '@perses-dev/core';
-import { DatasourceSelectValue, isVariableDatasource } from '@perses-dev/plugin-system';
+import type { DatasourceSelectValue } from '@perses-dev/plugin-system';
+import { isVariableDatasource } from '@perses-dev/plugin-system';
+import type { DatasourceSelector } from '@perses-dev/spec';
 
 export const LOKI_DATASOURCE_KIND = 'LokiDatasource' as const;
 
@@ -27,7 +28,7 @@ export function isDefaultLokiSelector(datasourceSelectValue: DatasourceSelectVal
 }
 
 export function isLokiDatasourceSelector(
-  datasourceSelectValue: DatasourceSelectValue
+  datasourceSelectValue: DatasourceSelectValue,
 ): datasourceSelectValue is LokiDatasourceSelector {
   return isVariableDatasource(datasourceSelectValue) || datasourceSelectValue.kind === LOKI_DATASOURCE_KIND;
 }

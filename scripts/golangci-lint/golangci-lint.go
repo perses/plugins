@@ -18,23 +18,18 @@ import (
 	"os/exec"
 	"path/filepath"
 
-	"github.com/perses/perses/scripts/pkg/npm"
+	"github.com/perses/plugins/scripts/npm"
 	"github.com/sirupsen/logrus"
 )
-
-func hasGoFiles(dir string) bool {
-	// Check if go.mod exists
-	_, err := os.Stat(filepath.Join(dir, "go.mod"))
-	return err == nil
-}
 
 func main() {
 	var isError bool
 
 	for _, workspace := range npm.MustGetWorkspaces(".") {
-		// Skip workspaces without Go files
-		if !hasGoFiles(workspace) {
-			logrus.Infof("skipping golangci-lint for the plugin %s (no Go files)", workspace)
+		schemasPath := filepath.Join(workspace, "schemas")
+		if _, err := os.Stat(schemasPath); os.IsNotExist(err) {
+			// No schemas, skip go validation
+			logrus.Infof("skipping golangci-lint for %s (no schemas)", workspace)
 			continue
 		}
 

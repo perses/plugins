@@ -12,7 +12,9 @@
 // limitations under the License.
 
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { RawFilterInput, RawFilterInputProps } from './FilterInputs';
+
+import type { RawFilterInputProps } from './FilterInputs';
+import { RawFilterInput } from './FilterInputs';
 
 describe('FilterInputs', () => {
   const renderInputs = ({
@@ -33,12 +35,12 @@ describe('FilterInputs', () => {
         isLabelValuesOptionsLoading={isLabelValuesOptionsLoading}
         onChange={onChange}
         onDelete={onDelete}
-      />
+      />,
     );
   };
 
   it('should set the label name and label value', async () => {
-    const onChange = jest.fn();
+    const onChange = vi.fn();
     renderInputs({ onChange });
 
     const nameInput = screen.getByRole('combobox', { name: 'Label Name' });

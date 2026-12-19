@@ -1,13 +1,7 @@
 module: "github.com/perses/plugins/statushistorychart@v0"
-language: {
-	version: "v0.15.1"
-}
-source: {
-	kind: "git"
-}
-deps: {
-	"github.com/perses/shared/cue@v0": {
-		v:       "v0.53.0-rc.2"
-		default: true
-	}
+language: version: "v0.18.0"
+source: kind:      "git"
+deps: "github.com/perses/shared/cue@v0": {
+	v:       "v0.56.0-beta.6"
+	default: true
 }

@@ -13,6 +13,10 @@
 
 package model
 
+import (
+	"github.com/perses/shared/cue/common"
+)
+
 #palette: {
 	mode: "auto" | "categorical"
 }
@@ -22,17 +26,19 @@ package model
 }
 
 #links: {
-	trace?: string
+	trace?:      common.#linkURL
 	attributes?: [...#attributeLink]
 }
 
 #attributeLink: {
 	name: string
-	link: string
+	link: common.#linkURL
 }
 
 kind: "TracingGanttChart"
 spec: close({
-	visual?: #visual
-	links?:  #links
+	visual?:    #visual
+	links?:     #links
+	selection?: common.#selection
+	actions?:   common.#actions
 })

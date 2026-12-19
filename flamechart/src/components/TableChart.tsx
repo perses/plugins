@@ -11,13 +11,16 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { ReactElement, useMemo, useState } from 'react';
 import { Stack, useTheme, Link } from '@mui/material';
-import { ProfileData } from '@perses-dev/core';
-import { Table, TableColumnConfig } from '@perses-dev/components';
-import { SortingState } from '@tanstack/react-table';
+import type { TableColumnConfig } from '@perses-dev/components';
+import { Table } from '@perses-dev/components';
+import type { ProfileData } from '@perses-dev/spec';
+import type { SortingState } from '@tanstack/react-table';
+import type { ReactElement } from 'react';
+import { useMemo, useState } from 'react';
+
+import type { TableChartSample } from '../utils/data-model';
 import { tableRecursionJson } from '../utils/data-transform';
-import { TableChartSample } from '../utils/data-model';
 import { formatItemValue } from '../utils/format';
 import { SearchBar } from './SearchBar';
 
@@ -47,10 +50,10 @@ export function TableChart(props: TableChartProps): ReactElement {
     return tableRecursionJson(data.profile.stackTrace, searchValue);
   }, [data, searchValue]);
 
-  const columns: Array<TableColumnConfig<unknown>> = useMemo(() => {
+  const columns: Array<TableColumnConfig<TableChartSample>> = useMemo(() => {
     const unit = data.metadata?.units || '';
 
-    const columnSettings: Array<TableColumnConfig<unknown>> = [
+    const columnSettings: Array<TableColumnConfig<TableChartSample>> = [
       {
         accessorKey: 'name',
         header: 'Name',
@@ -58,15 +61,15 @@ export function TableChart(props: TableChartProps): ReactElement {
         align: 'left',
         enableSorting: true,
         width: 0.5 * availableWidth,
-        cell: (ctx) => {
-          const cellValue = ctx.getValue();
+        cell: (ctx): ReactElement => {
+          const cellValue = ctx.getValue<string>();
           return (
             <Link
               href="#"
               underline="hover"
               onClick={(e) => {
                 e.preventDefault();
-                const currentSample = ctx.row.original as TableChartSample;
+                const currentSample = ctx.row.original;
                 onSelectedIdChange(currentSample.id); // focus on this item in the flame graph
                 onSearchValueChange(currentSample.name);
               }}
@@ -84,8 +87,8 @@ export function TableChart(props: TableChartProps): ReactElement {
         align: 'right',
         enableSorting: true,
         width: 0.25 * availableWidth - SCROLL_BAR_WIDTH,
-        cell: (ctx) => {
-          const cellValue = ctx.getValue();
+        cell: (ctx): string => {
+          const cellValue = ctx.getValue<number>();
           return formatItemValue(unit, cellValue);
         },
       },
@@ -96,8 +99,8 @@ export function TableChart(props: TableChartProps): ReactElement {
         align: 'right',
         enableSorting: true,
         width: 0.25 * availableWidth,
-        cell: (ctx) => {
-          const cellValue = ctx.getValue();
+        cell: (ctx): string => {
+          const cellValue = ctx.getValue<number>();
           return formatItemValue(unit, cellValue);
         },
       },

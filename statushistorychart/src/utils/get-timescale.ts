@@ -11,8 +11,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { getCommonTimeScale, TimeScale, TimeSeriesData } from '@perses-dev/core';
-import { PanelData } from '@perses-dev/plugin-system';
+import { getCommonTimeScale } from '@perses-dev/components';
+import type { PanelData } from '@perses-dev/plugin-system';
+import type { TimeScale, TimeSeriesData } from '@perses-dev/spec';
 
 export function getCommonTimeScaleForQueries(queries: Array<PanelData<TimeSeriesData>>): TimeScale | undefined {
   const seriesData = queries.map((query) => query.data);

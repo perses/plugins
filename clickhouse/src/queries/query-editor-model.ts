@@ -11,9 +11,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { useState } from 'react';
+import type { OptionsEditorProps } from '@perses-dev/plugin-system';
 import { produce } from 'immer';
-import { OptionsEditorProps } from '@perses-dev/plugin-system';
+import { useState } from 'react';
 
 /**
  * Generic type for any ClickHouse query spec that has a query field
@@ -28,7 +28,9 @@ type ClickHouseQuerySpec = {
  * changes with the overall spec value once the input is blurred to prevent re-running queries in the panel's preview
  * every time the user types.
  */
-export function useQueryState<T extends ClickHouseQuerySpec>(props: OptionsEditorProps<T>): {
+export function useQueryState<T extends ClickHouseQuerySpec>(
+  props: OptionsEditorProps<T>,
+): {
   query: string;
   handleQueryChange: (e: string) => void;
   handleQueryBlur: () => void;
@@ -58,7 +60,7 @@ export function useQueryState<T extends ClickHouseQuerySpec>(props: OptionsEdito
     onChange(
       produce(value, (draft) => {
         draft.query = query;
-      })
+      }),
     );
   };
 

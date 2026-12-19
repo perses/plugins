@@ -11,15 +11,21 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { use } from 'echarts/core';
-import { PieChart as EChartsPieChart } from 'echarts/charts';
-import { GridComponent, DatasetComponent, TitleComponent, TooltipComponent, LegendComponent } from 'echarts/components';
-import { CanvasRenderer } from 'echarts/renderers';
 import { Box, useTheme } from '@mui/material';
-import { ReactElement } from 'react';
+import type { FormatOptions, ModeOption } from '@perses-dev/components';
 import { EChart, useChartsTheme } from '@perses-dev/components';
+import { PieChart as EChartsPieChart } from 'echarts/charts';
+import { DatasetComponent, GridComponent, LegendComponent, TitleComponent, TooltipComponent } from 'echarts/components';
+import type { ECharts } from 'echarts/core';
+import { use as registerECharts } from 'echarts/core';
+import { CanvasRenderer } from 'echarts/renderers';
+import type { ReactElement } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 
-use([
+import { DEFAULT_OUTER_RADIUS } from './pie-chart-model';
+import { getLabelFormatter, getTooltipFormatter } from './utils';
+
+registerECharts([
   EChartsPieChart,
   GridComponent,
   DatasetComponent,
@@ -28,77 +34,105 @@ use([
   LegendComponent,
   CanvasRenderer,
 ]);
+
+const CHART_SX = { width: '100%', height: '100%' };
+const CONTAINER_SX = { overflow: 'auto' };
+const EMPHASIS_SHADOW_BLUR = 10;
+const EMPHASIS_SCALE_SIZE = 5;
+const PIE_INSET = EMPHASIS_SHADOW_BLUR + EMPHASIS_SCALE_SIZE;
+export const MIN_SHOW_LABEL_ANGLE = 360 * 0.05;
 export interface PieChartData {
   id?: string;
   name: string;
   value: number | null;
+  itemStyle?: {
+    color: string;
+  };
 }
 
 export interface PieChartBaseProps {
   width: number;
   height: number;
   data: PieChartData[] | null;
+  mode?: ModeOption;
   showLabels?: boolean;
+  formatOptions?: FormatOptions;
+  innerRadius?: number;
+  outerRadius?: number;
 }
 
 export function PieChartBase(props: PieChartBaseProps): ReactElement {
-  const { width, height, data, showLabels } = props;
+  const {
+    width,
+    height,
+    data,
+    mode,
+    formatOptions,
+    showLabels,
+    innerRadius,
+    outerRadius = DEFAULT_OUTER_RADIUS,
+  } = props;
   const chartsTheme = useChartsTheme();
   const muiTheme = useTheme();
+  const chartRef = useRef<ECharts | undefined>(undefined);
 
-  const option = {
-    tooltip: {
-      trigger: 'item',
-      formatter: '{b}: {c} ({d}%)',
-      appendTo: document.body,
-      confine: false,
-    },
-    series: [
-      {
-        type: 'pie',
-        radius: '90%',
-        label: {
-          show: Boolean(showLabels),
-          position: 'inner',
-          fontSize: 14,
-          formatter: '{b}\n{c}',
-          overflow: 'truncate',
-          fontWeight: 'bold',
-        },
-        center: ['50%', '50%'],
-        data: data,
-        emphasis: {
+  useLayoutEffect(() => {
+    chartRef.current?.resize({ width, height });
+  }, [height, width]);
+
+  const containerStyle = useMemo(() => ({ width, height }), [width, height]);
+
+  const option = useMemo(() => {
+    // ECharts treats numeric radii as pixels, so convert persisted percentages at the rendering boundary.
+    const radius = innerRadius === undefined ? `${outerRadius}%` : [`${innerRadius}%`, `${outerRadius}%`];
+    return {
+      tooltip: {
+        trigger: 'item',
+        formatter: getTooltipFormatter(formatOptions),
+        appendTo: document.body,
+        confine: false,
+      },
+      series: [
+        {
+          type: 'pie',
+          radius,
+          left: PIE_INSET,
+          right: PIE_INSET,
+          top: PIE_INSET,
+          bottom: PIE_INSET,
+          minShowLabelAngle: MIN_SHOW_LABEL_ANGLE,
+          labelLayout: { hideOverlap: true },
+          label: {
+            show: Boolean(showLabels),
+            position: 'inner',
+            fontSize: 14,
+            formatter: getLabelFormatter(mode, formatOptions),
+            overflow: 'truncate',
+            fontWeight: 'bold',
+          },
+          center: ['50%', '50%'],
+          data: data,
+          emphasis: {
+            scaleSize: EMPHASIS_SCALE_SIZE,
+            itemStyle: {
+              shadowBlur: EMPHASIS_SHADOW_BLUR,
+              shadowOffsetX: 0,
+              shadowColor: 'rgba(0, 0, 0, 0.5)',
+            },
+          },
           itemStyle: {
-            shadowBlur: 10,
-            shadowOffsetX: 0,
-            shadowColor: 'rgba(0, 0, 0, 0.5)',
+            borderRadius: 5,
+            borderColor: muiTheme.palette.background.default,
+            borderWidth: 2,
           },
         },
-        itemStyle: {
-          borderRadius: 5,
-          borderColor: muiTheme.palette.background.default,
-          borderWidth: 2,
-        },
-      },
-    ],
-  };
+      ],
+    };
+  }, [data, formatOptions, innerRadius, mode, muiTheme.palette.background.default, outerRadius, showLabels]);
 
   return (
-    <Box
-      style={{
-        width: width,
-        height: height,
-      }}
-      sx={{ overflow: 'auto' }}
-    >
-      <EChart
-        sx={{
-          width: '100%',
-          height: '100%',
-        }}
-        option={option}
-        theme={chartsTheme.echartsTheme}
-      />
+    <Box style={containerStyle} sx={CONTAINER_SX}>
+      <EChart _instance={chartRef} sx={CHART_SX} option={option} theme={chartsTheme.echartsTheme} />
     </Box>
   );
 }

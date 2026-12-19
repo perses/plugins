@@ -11,27 +11,26 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { pluginReact } from '@rsbuild/plugin-react';
 import { createConfigForPlugin } from '../rsbuild.shared';
 
 export default createConfigForPlugin({
   name: 'Table',
   rsbuildConfig: {
     server: { port: 3014 },
-    plugins: [pluginReact()],
   },
   moduleFederation: {
     exposes: {
       './Table': './src/Table.ts',
     },
     shared: {
-      react: { requiredVersion: '18.2.0', singleton: true },
-      'react-dom': { requiredVersion: '18.2.0', singleton: true },
+      react: { requiredVersion: '^18.3.0 || ^19.0.0', singleton: true },
+      'react/jsx-runtime': { requiredVersion: '^18.3.0 || ^19.0.0', singleton: true },
+      'react-dom': { requiredVersion: '^18.3.0 || ^19.0.0', singleton: true },
       echarts: { singleton: true },
       'date-fns': { singleton: true },
       'date-fns-tz': { singleton: true },
       lodash: { singleton: true },
-      '@perses-dev/core': { singleton: true },
+      '@perses-dev/spec': { singleton: true },
       '@perses-dev/components': { singleton: true },
       '@perses-dev/plugin-system': { singleton: true },
       '@perses-dev/dashboards': { singleton: true },

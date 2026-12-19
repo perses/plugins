@@ -11,22 +11,23 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { DatasourcePlugin } from '@perses-dev/plugin-system';
-import { ClickHouseDatasourceSpec, ClickHouseDatasourceClient } from './click-house-datasource-types';
-import { ClickHouseDatasourceEditor } from './ClickHouseDatasourceEditor';
+import type { DatasourcePlugin } from '@perses-dev/plugin-system';
+
 import { query } from '../../model/click-house-client';
+import type { ClickHouseDatasourceSpec, ClickHouseDatasourceClient } from './click-house-datasource-types';
+import { ClickHouseDatasourceEditor } from './ClickHouseDatasourceEditor';
 
 const createClient: DatasourcePlugin<ClickHouseDatasourceSpec, ClickHouseDatasourceClient>['createClient'] = (
   spec,
-  options
+  options,
 ) => {
   const { directUrl, proxy } = spec;
-  const { proxyUrl } = options;
+  const { proxyUrl, fetch: customFetch } = options;
 
   const datasourceUrl = directUrl ?? proxyUrl;
   if (datasourceUrl === undefined) {
     throw new Error(
-      'No URL specified for ClickHouseDatasource client. You can use directUrl in the spec to configure it.'
+      'No URL specified for ClickHouseDatasource client. You can use directUrl in the spec to configure it.',
     );
   }
 
@@ -36,7 +37,7 @@ const createClient: DatasourcePlugin<ClickHouseDatasourceSpec, ClickHouseDatasou
     options: {
       datasourceUrl,
     },
-    query: (params, headers) => query(params, { datasourceUrl, headers: headers ?? specHeaders }),
+    query: (params, headers) => query(params, { datasourceUrl, headers: headers ?? specHeaders, fetch: customFetch }),
   };
 };
 

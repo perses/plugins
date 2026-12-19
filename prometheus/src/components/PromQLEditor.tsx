@@ -11,16 +11,20 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import CodeMirror, { ReactCodeMirrorProps } from '@uiw/react-codemirror';
-import { PromQLExtension, CompleteConfiguration } from '@prometheus-io/codemirror-promql';
 import { EditorView } from '@codemirror/view';
 import { useTheme, CircularProgress, InputLabel, Stack, IconButton, Tooltip } from '@mui/material';
-import FileTreeIcon from 'mdi-material-ui/FileTree';
-import { ReactElement, useMemo, useState } from 'react';
 import { ErrorAlert } from '@perses-dev/components';
-import CloseIcon from 'mdi-material-ui/Close';
 import { useReplaceVariablesInString } from '@perses-dev/plugin-system';
-import { PrometheusDatasourceSelector } from '../model';
+import type { CompleteConfiguration } from '@prometheus-io/codemirror-promql';
+import { PromQLExtension } from '@prometheus-io/codemirror-promql';
+import type { ReactCodeMirrorProps } from '@uiw/react-codemirror';
+import CodeMirror from '@uiw/react-codemirror';
+import CloseIcon from 'mdi-material-ui/Close';
+import FileTreeIcon from 'mdi-material-ui/FileTree';
+import type { ReactElement } from 'react';
+import { useMemo, useState } from 'react';
+
+import type { PrometheusDatasourceSelector } from '../model';
 import { replacePromBuiltinVariables } from '../plugins/prometheus-time-series-query/replace-prom-builtin-variables';
 import { useParseQuery } from './query';
 import TreeNode from './TreeNode';
@@ -62,7 +66,7 @@ export function PromQLEditor({
     queryExpr = replacePromBuiltinVariables(queryExpr, minStepMs, intervalMs);
   }
 
-  const { data: parseQueryResponse, isLoading, error } = useParseQuery(queryExpr ?? '', datasource, isTreeViewVisible);
+  const { data: parseQueryResponse, isPending, error } = useParseQuery(queryExpr ?? '', datasource, isTreeViewVisible);
 
   const handleShowTreeView = (): void => {
     setTreeViewVisible(!isTreeViewVisible);
@@ -150,11 +154,10 @@ export function PromQLEditor({
                     backgroundColor: theme.palette.background.default,
                   }}
                 >
-                  {isLoading ? (
-                    <CircularProgress />
-                  ) : parseQueryResponse?.data ? (
+                  {isPending && <CircularProgress />}
+                  {!isPending && parseQueryResponse?.data && (
                     <TreeNode node={parseQueryResponse.data} reverse={false} childIdx={0} datasource={datasource} />
-                  ) : null}
+                  )}
                 </div>
               )}
             </div>

@@ -15,14 +15,17 @@ package model
 
 import (
 	"github.com/perses/shared/cue/common"
-	commonProxy "github.com/perses/shared/cue/common/proxy"
+	"github.com/perses/spec/cue/datasource"
 )
 
 #kind: "PyroscopeDatasource"
 
 kind: #kind
-spec: {
-	commonProxy.#baseHTTPDatasourceSpec
-}
+spec: __closeAll({
+	datasource.#HTTPDatasourceSpec...
+	minStep?: =~#durationRegex
+})
 
-#selector: common.#datasourceSelector & { _kind: #kind }
+#durationRegex: "^(\\d+y)?(\\d+w)?(\\d+d)?(\\d+h)?(\\d+m)?(\\d+s)?(\\d+ms)?$"
+
+#selector: common.#datasourceSelector & {_kind: #kind}

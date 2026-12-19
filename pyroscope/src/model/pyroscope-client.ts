@@ -11,52 +11,70 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { fetch, RequestHeaders } from '@perses-dev/core';
-import { DatasourceClient } from '@perses-dev/plugin-system';
-import {
-  SearchProfilesParameters,
-  SearchProfilesResponse,
+import type { FetchFn, RequestHeaders } from '@perses-dev/client';
+import type { DatasourceClient } from '@perses-dev/plugin-system';
+
+import type {
   SearchProfileTypesParameters,
   SearchProfileTypesResponse,
   SearchLabelNamesParameters,
   SearchLabelNamesResponse,
   SearchLabelValuesParameters,
   SearchLabelValuesResponse,
+  SelectMergeStacktracesRequest,
+  SelectMergeStacktracesResponse,
+  SelectSeriesRequest,
+  SelectSeriesResponse,
+  SeriesLabelsResponse,
 } from './api-types';
 
 interface PyroscopeClientOptions {
   datasourceUrl: string;
   headers?: RequestHeaders;
+  minStepSeconds?: number;
 }
 
 export interface PyroscopeClient extends DatasourceClient {
   options: PyroscopeClientOptions;
-  searchProfiles(params: SearchProfilesParameters, headers?: RequestHeaders): Promise<SearchProfilesResponse>;
+  selectMergeStacktraces(
+    body: SelectMergeStacktracesRequest,
+    headers?: RequestHeaders,
+  ): Promise<SelectMergeStacktracesResponse>;
+  selectSeries(body: SelectSeriesRequest, headers?: RequestHeaders): Promise<SelectSeriesResponse>;
   searchProfileTypes(
     params: SearchProfileTypesParameters,
     headers: RequestHeaders,
-    body: Record<string, string | number>
+    body: Record<string, string | number>,
   ): Promise<SearchProfileTypesResponse>;
   searchLabelNames(
     params: SearchLabelNamesParameters,
     headers: RequestHeaders,
-    body: Record<string, string | number>
+    body: Record<string, string | number | string[]>,
   ): Promise<SearchLabelNamesResponse>;
   searchLabelValues(
     params: SearchLabelValuesParameters,
     headers: RequestHeaders,
-    body: Record<string, string | number>
+    body: Record<string, string | number | string[]>,
   ): Promise<SearchLabelValuesResponse>;
-  searchServices(params: SearchLabelValuesParameters, headers: RequestHeaders): Promise<SearchLabelValuesResponse>;
+  searchServices(
+    params: SearchLabelValuesParameters,
+    headers: RequestHeaders,
+    body: Record<string, string | number>,
+  ): Promise<SearchLabelValuesResponse>;
 }
 
 export interface QueryOptions {
   datasourceUrl: string;
   headers?: RequestHeaders;
+  fetch?: FetchFn;
 }
 
-export const executeRequest = async <T>(...args: Parameters<typeof global.fetch>): Promise<T> => {
-  const response = await fetch(...args);
+export const executeRequest = async <T>(
+  customFetch: FetchFn | undefined,
+  ...args: Parameters<typeof global.fetch>
+): Promise<T> => {
+  const doFetch = customFetch ?? fetch;
+  const response = await doFetch(...args);
   try {
     return await response.json();
   } catch (e) {
@@ -65,28 +83,13 @@ export const executeRequest = async <T>(...args: Parameters<typeof global.fetch>
   }
 };
 
-function fetchWithGet<T, TResponse>(apiURI: string, params: T | null, queryOptions: QueryOptions): Promise<TResponse> {
-  const { datasourceUrl, headers = {} } = queryOptions;
-
-  let url = `${datasourceUrl}${apiURI}`;
-  if (params) {
-    url += '?' + new URLSearchParams(params);
-  }
-  const init = {
-    method: 'GET',
-    headers,
-  };
-
-  return executeRequest<TResponse>(url, init);
-}
-
 function fetchWithPost<T, TResponse>(
   apiURI: string,
   params: T | null,
   queryOptions: QueryOptions,
-  body: Record<string, string | number>
+  body: Record<string, unknown>,
 ): Promise<TResponse> {
-  const { datasourceUrl, headers = {} } = queryOptions;
+  const { datasourceUrl, headers = {}, fetch: customFetch } = queryOptions;
 
   let url = `${datasourceUrl}${apiURI}`;
   if (params) {
@@ -94,21 +97,44 @@ function fetchWithPost<T, TResponse>(
   }
   const init = {
     method: 'POST',
-    headers,
+    headers: { 'content-type': 'application/json', ...headers },
     body: JSON.stringify(body),
   };
 
-  return executeRequest<TResponse>(url, init);
+  return executeRequest<TResponse>(customFetch, url, init);
 }
 
 /**
- * Returns profiling data.
+ * Returns the flame graph for the matching profiles.
  */
-export function searchProfiles(
-  params: SearchProfilesParameters,
-  queryOptions: QueryOptions
-): Promise<SearchProfilesResponse> {
-  return fetchWithGet<SearchProfilesParameters, SearchProfilesResponse>('/pyroscope/render', params, queryOptions);
+export function selectMergeStacktraces(
+  body: SelectMergeStacktracesRequest,
+  queryOptions: QueryOptions,
+): Promise<SelectMergeStacktracesResponse> {
+  const { datasourceUrl, headers = {}, fetch: customFetch } = queryOptions;
+
+  return executeRequest<SelectMergeStacktracesResponse>(
+    customFetch,
+    `${datasourceUrl}/querier.v1.QuerierService/SelectMergeStacktraces`,
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...headers },
+      body: JSON.stringify(body),
+    },
+  );
+}
+
+/**
+ * Returns the time series (timeline) for the matching profiles.
+ */
+export function selectSeries(body: SelectSeriesRequest, queryOptions: QueryOptions): Promise<SelectSeriesResponse> {
+  const { datasourceUrl, headers = {}, fetch: customFetch } = queryOptions;
+
+  return executeRequest<SelectSeriesResponse>(customFetch, `${datasourceUrl}/querier.v1.QuerierService/SelectSeries`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...headers },
+    body: JSON.stringify(body),
+  });
 }
 
 /**
@@ -117,13 +143,13 @@ export function searchProfiles(
 export function searchProfileTypes(
   params: SearchProfileTypesParameters,
   queryOptions: QueryOptions,
-  body: Record<string, string | number>
+  body: Record<string, string | number>,
 ): Promise<SearchProfileTypesResponse> {
   return fetchWithPost<SearchProfileTypesParameters, SearchProfileTypesResponse>(
     '/querier.v1.QuerierService/ProfileTypes',
     params,
     queryOptions,
-    body
+    body,
   );
 }
 
@@ -133,13 +159,13 @@ export function searchProfileTypes(
 export function searchLabelNames(
   params: SearchLabelNamesParameters,
   queryOptions: QueryOptions,
-  body: Record<string, string | number>
+  body: Record<string, string | number | string[]>,
 ): Promise<SearchLabelNamesResponse> {
   return fetchWithPost<SearchLabelNamesParameters, SearchLabelNamesResponse>(
     '/querier.v1.QuerierService/LabelNames',
     params,
     queryOptions,
-    body
+    body,
   );
 }
 
@@ -149,28 +175,42 @@ export function searchLabelNames(
 export function searchLabelValues(
   params: SearchLabelValuesParameters,
   queryOptions: QueryOptions,
-  body: Record<string, string | number>
+  body: Record<string, string | number | string[]>,
 ): Promise<SearchLabelValuesResponse> {
   return fetchWithPost<SearchLabelValuesParameters, SearchLabelValuesResponse>(
     '/querier.v1.QuerierService/LabelValues',
     params,
     queryOptions,
-    body
+    body,
   );
 }
 
 /**
- * Returns a list of all services.
- * This is a special case of label values where the label name is "service_name".
+ * Returns all services using Pyroscope's metadata-backed Series lookup.
  */
-export function searchServices(
+export async function searchServices(
   params: SearchLabelValuesParameters,
-  queryOptions: QueryOptions
+  queryOptions: QueryOptions,
+  body: Record<string, string | number>,
 ): Promise<SearchLabelValuesResponse> {
-  return fetchWithPost<SearchLabelValuesParameters, SearchLabelValuesResponse>(
-    '/querier.v1.QuerierService/LabelValues',
+  const response = await fetchWithPost<SearchLabelValuesParameters, SeriesLabelsResponse>(
+    '/querier.v1.QuerierService/Series',
     params,
     queryOptions,
-    { name: 'service_name' }
+    {
+      ...body,
+      // Pyroscope answers Series from block metadata, without scanning the query backend, only when
+      // exactly these two label names are requested and no matchers are sent (see isProfileTypeQuery in
+      // the Pyroscope query frontend). Keep __profile_type__ even though it is not used below.
+      labelNames: ['service_name', '__profile_type__'],
+    },
   );
+  const names = new Set<string>();
+  for (const labelSet of response.labelsSet ?? []) {
+    const serviceName = labelSet.labels?.find((label) => label.name === 'service_name')?.value;
+    if (serviceName) {
+      names.add(serviceName);
+    }
+  }
+  return { names: [...names].toSorted() };
 }

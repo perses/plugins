@@ -13,25 +13,50 @@
 
 import { Stack, styled, useTheme } from '@mui/material';
 import { memo } from 'react';
-import { Viewport, rowHeight } from '../utils';
-import { CustomLinks, TracingGanttChartOptions } from '../../gantt-chart-model';
-import { Span } from '../trace';
-import { SpanName } from './SpanName';
+
+import type { CustomLinks, TracingGanttChartOptions } from '../../gantt-chart-model';
+import type { Span } from '../trace';
+import type { Viewport } from '../utils';
+import { rowHeight } from '../utils';
 import { SpanDuration } from './SpanDuration';
+import { SpanName } from './SpanName';
 
 interface GanttTableRowProps {
   options: TracingGanttChartOptions;
   customLinks?: CustomLinks;
   span: Span;
   viewport: Viewport;
+  /** this span is opened in the attribute pane */
   selected?: boolean;
+  /** this span is matched in the search results */
+  matched?: boolean;
+  /** this span is focused by clicking prev/next in the search bar */
+  focused?: boolean;
   nameColumnWidth: number;
   divider: React.ReactNode;
   onClick: (span: Span) => void;
+  onEventClick?: (span: Span, eventIndex: number) => void;
+  /** render a checkbox to select the span, if defined */
+  checked?: boolean;
+  onCheckedChange?: (span: Span) => void;
 }
 
 export const GanttTableRow = memo(function GanttTableRow(props: GanttTableRowProps) {
-  const { options, customLinks, span, viewport, selected, nameColumnWidth, divider, onClick } = props;
+  const {
+    options,
+    customLinks,
+    span,
+    viewport,
+    selected,
+    matched,
+    focused,
+    nameColumnWidth,
+    divider,
+    onClick,
+    onEventClick,
+    checked,
+    onCheckedChange,
+  } = props;
   const theme = useTheme();
 
   const handleOnClick = (): void => {
@@ -41,15 +66,34 @@ export const GanttTableRow = memo(function GanttTableRow(props: GanttTableRowPro
     onClick(span);
   };
 
+  let backgroundColor: string | undefined;
+  if (selected) {
+    backgroundColor = theme.palette.action.focus;
+  } else if (focused) {
+    backgroundColor = theme.palette.action.selected;
+  } else if (matched) {
+    backgroundColor = theme.palette.action.hover;
+  }
+
   return (
     <RowContainer
-      sx={{ backgroundColor: selected ? theme.palette.action.selected : 'inherit' }}
+      sx={{
+        backgroundColor,
+        // overwrite hover if background color is set (selected, focused or matched)
+        '&:hover': backgroundColor ? { backgroundColor } : undefined,
+      }}
       direction="row"
       onClick={handleOnClick}
     >
-      <SpanName customLinks={customLinks} span={span} nameColumnWidth={nameColumnWidth} />
+      <SpanName
+        customLinks={customLinks}
+        span={span}
+        nameColumnWidth={nameColumnWidth}
+        checked={checked}
+        onCheckedChange={onCheckedChange}
+      />
       {divider}
-      <SpanDuration options={options} span={span} viewport={viewport} />
+      <SpanDuration options={options} span={span} viewport={viewport} onEventClick={onEventClick} />
     </RowContainer>
   );
 });

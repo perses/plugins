@@ -11,7 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { TimeSeriesData, TimeSeries } from '@perses-dev/core';
+import type { TimeSeriesData, TimeSeries } from '@perses-dev/spec';
 import { TimeSeriesQueryPlugin, replaceVariables } from '@perses-dev/plugin-system';
 import { OpenGeminiQueryResponse, OpenGeminiSeries, OpenGeminiClient } from '../../datasources/opengemini-datasource';
 import { OpenGeminiTimeSeriesQuerySpec } from './opengemini-time-series-query-types';

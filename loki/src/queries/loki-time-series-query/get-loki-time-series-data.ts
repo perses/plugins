@@ -11,13 +11,17 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { TimeSeries, DurationString, parseDurationString } from '@perses-dev/core';
-import { TimeSeriesQueryPlugin, replaceVariables } from '@perses-dev/plugin-system';
+import type { TimeSeriesQueryPlugin } from '@perses-dev/plugin-system';
+import { replaceVariable, replaceVariables } from '@perses-dev/plugin-system';
+import type { DurationString, TimeSeries } from '@perses-dev/spec';
+import { convertTimeToDuration, formatDuration, parseDurationString } from '@perses-dev/spec';
 import { milliseconds } from 'date-fns';
-import { LokiClient } from '../../model/loki-client';
-import { LokiMatrixResult } from '../../model/loki-client-types';
+
+import type { LokiClient } from '../../model/loki-client';
+import { toUnixSeconds } from '../../model/loki-client';
+import type { LokiMatrixResult, LokiVectorResult } from '../../model/loki-client-types';
 import { DEFAULT_DATASOURCE } from '../constants';
-import { LokiTimeSeriesQuerySpec, LokiTimeSeriesQueryResponse } from './loki-time-series-query-types';
+import type { LokiTimeSeriesQuerySpec } from './loki-time-series-query-types';
 
 export type LokiMatrixResponse = {
   resultType: 'matrix';
@@ -46,7 +50,7 @@ function getLokiRangeStep(
   startMs: number,
   endMs: number,
   minStepSeconds = DEFAULT_MIN_STEP_SECONDS,
-  suggestedStepMs = 0
+  suggestedStepMs = 0,
 ): number {
   const suggestedStepSeconds = suggestedStepMs / 1000;
   const queryRangeSeconds = (endMs - startMs) / 1000;
@@ -59,17 +63,9 @@ function getLokiRangeStep(
   return Math.max(suggestedStepSeconds, minStepSeconds, safeStep);
 }
 
-/**
- * Formats step in seconds as a duration string for Loki API
- */
-function formatStepForLoki(stepSeconds: number): string {
-  if (stepSeconds < 60) {
-    return `${Math.round(stepSeconds)}s`;
-  } else if (stepSeconds < 3600) {
-    return `${Math.round(stepSeconds / 60)}m`;
-  } else {
-    return `${Math.round(stepSeconds / 3600)}h`;
-  }
+function replaceLokiBuiltinVariables(query: string, stepMs: number): string {
+  const updatedQuery = replaceVariable(query, '__interval_ms', stepMs.toString());
+  return replaceVariable(updatedQuery, '__interval', formatDuration(convertTimeToDuration(stepMs)));
 }
 
 function convertMatrixToTimeSeries(matrix: LokiMatrixResult[]): TimeSeries[] {
@@ -88,9 +84,22 @@ function convertMatrixToTimeSeries(matrix: LokiMatrixResult[]): TimeSeries[] {
   });
 }
 
+function convertVectorToTimeSeries(vector: LokiVectorResult[]): TimeSeries[] {
+  return vector.map((series) => {
+    const name = Object.entries(series.metric)
+      .map(([k, v]) => `${k}=${v}`)
+      .join(', ');
+    return {
+      name,
+      values: [[Number(series.value[0]) * 1000, Number(series.value[1])]],
+      labels: series.metric,
+    };
+  });
+}
+
 export const getLokiTimeSeriesData: TimeSeriesQueryPlugin<LokiTimeSeriesQuerySpec>['getTimeSeriesData'] = async (
   spec,
-  context
+  context,
 ) => {
   if (!spec.query) {
     return {
@@ -100,26 +109,57 @@ export const getLokiTimeSeriesData: TimeSeriesQueryPlugin<LokiTimeSeriesQuerySpe
     };
   }
 
-  const query = replaceVariables(spec.query, context.variableState);
-  const client = (await context.datasourceStore.getDatasourceClient<LokiClient>(
-    spec.datasource ?? DEFAULT_DATASOURCE
-  )) as LokiClient;
-
   const { start, end } = context.timeRange;
 
-  // Calculate proper step using similar logic to Prometheus
   const minStepSeconds = spec.step
     ? (getDurationStringSeconds(spec.step as DurationString) ?? DEFAULT_MIN_STEP_SECONDS)
     : DEFAULT_MIN_STEP_SECONDS;
-  const stepSeconds = getLokiRangeStep(start.getTime(), end.getTime(), minStepSeconds, context.suggestedStepMs);
-  const stepString = formatStepForLoki(stepSeconds);
+  const stepSeconds = Math.ceil(
+    getLokiRangeStep(start.getTime(), end.getTime(), minStepSeconds, context.suggestedStepMs),
+  );
   const stepMs = stepSeconds * 1000;
 
-  const response: LokiTimeSeriesQueryResponse = await client.queryRange({
+  const query = replaceVariables(replaceLokiBuiltinVariables(spec.query, stepMs), context.variableState);
+  const client = (await context.datasourceStore.getDatasourceClient<LokiClient>(
+    spec.datasource ?? DEFAULT_DATASOURCE,
+  )) as LokiClient;
+
+  if (context.mode === 'instant') {
+    const response = await client.query({ query, time: toUnixSeconds(end) });
+
+    if (response.data.resultType === 'vector') {
+      return {
+        series: convertVectorToTimeSeries(response.data.result as LokiVectorResult[]),
+        timeRange: { start, end },
+        stepMs,
+        metadata: { executedQueryString: query },
+      };
+    }
+
+    return {
+      series: [],
+      timeRange: { start, end },
+      stepMs,
+      metadata: { notices: [{ type: 'warning', message: "log streams are not supported in 'instant' mode" }] },
+    };
+  }
+
+  // Range mode (default)
+  // Same grid as the Prometheus plugin, so that queries of a panel share timestamps.
+  const utcOffsetMs = new Date().getTimezoneOffset() * 60_000;
+  const alignedStartMs = Math.floor((start.getTime() + utcOffsetMs) / stepMs) * stepMs - utcOffsetMs;
+  // Rounded up to include the newest logs.
+  let alignedEndMs = Math.ceil((end.getTime() + utcOffsetMs) / stepMs) * stepMs - utcOffsetMs;
+  if (alignedEndMs === alignedStartMs) {
+    alignedEndMs += stepMs;
+  }
+  const timeRange = { start: new Date(alignedStartMs), end: new Date(alignedEndMs) };
+
+  const response = await client.queryRange({
     query,
-    start: start.getTime().toString(),
-    end: end.getTime().toString(),
-    step: stepString,
+    start: alignedStartMs.toString(),
+    end: alignedEndMs.toString(),
+    step: formatDuration(convertTimeToDuration(stepMs)),
   });
 
   if (response.data.resultType === 'matrix') {
@@ -127,7 +167,7 @@ export const getLokiTimeSeriesData: TimeSeriesQueryPlugin<LokiTimeSeriesQuerySpe
 
     return {
       series: convertedSeries,
-      timeRange: { start, end },
+      timeRange,
       stepMs,
       metadata: {
         executedQueryString: query,
@@ -137,7 +177,7 @@ export const getLokiTimeSeriesData: TimeSeriesQueryPlugin<LokiTimeSeriesQuerySpe
 
   return {
     series: [],
-    timeRange: { start, end },
+    timeRange,
     stepMs,
   };
 };

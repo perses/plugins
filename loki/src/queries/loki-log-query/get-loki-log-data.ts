@@ -11,13 +11,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import type { LogQueryPlugin, LogQueryContext } from '@perses-dev/plugin-system';
 import { replaceVariables } from '@perses-dev/plugin-system';
-import { LogEntry, LogData } from '@perses-dev/core';
-import { LokiStreamResult } from '../../model/loki-client-types';
-import { LokiClient } from '../../model/loki-client';
+import type { LogData, LogEntry } from '@perses-dev/spec';
+
+import type { LokiClient } from '../../model/loki-client';
+import type { LokiStreamResult } from '../../model/loki-client-types';
 import { DEFAULT_DATASOURCE } from '../constants';
-import { LokiLogQuerySpec, LokiLogQueryResponse } from './loki-log-query-types';
-import { LogQueryPlugin, LogQueryContext } from './log-query-plugin-interface';
+import type { LokiLogQuerySpec } from './loki-log-query-types';
 
 function convertStreamsToLogs(streams: LokiStreamResult[]): LogData {
   const entries: LogEntry[] = [];
@@ -40,7 +41,7 @@ function convertStreamsToLogs(streams: LokiStreamResult[]): LogData {
 
 export const getLokiLogData: LogQueryPlugin<LokiLogQuerySpec>['getLogData'] = async (
   spec: LokiLogQuerySpec,
-  context: LogQueryContext
+  context: LogQueryContext,
 ) => {
   if (!spec.query) {
     return {
@@ -51,12 +52,12 @@ export const getLokiLogData: LogQueryPlugin<LokiLogQuerySpec>['getLogData'] = as
 
   const query = replaceVariables(spec.query, context.variableState);
   const client = (await context.datasourceStore.getDatasourceClient<LokiClient>(
-    spec.datasource ?? DEFAULT_DATASOURCE
+    spec.datasource ?? DEFAULT_DATASOURCE,
   )) as LokiClient;
 
   const { start, end } = context.timeRange;
 
-  const response: LokiLogQueryResponse = await client.queryRange({
+  const response = await client.queryRange({
     query,
     start: start.getTime().toString(),
     end: end.getTime().toString(),

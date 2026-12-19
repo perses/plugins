@@ -11,9 +11,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import type { LogEntry } from '@perses-dev/spec';
 import React from 'react';
-import { LogEntry } from '@perses-dev/core';
-import { LogsTableOptions } from '../model';
+
+import type { LogsTableOptions } from '../model';
 import { EmptyLogsState } from './EmptyLogsState';
 import { useExpandedRows } from './hooks/useExpandedRows';
 import { VirtualizedLogsList } from './VirtualizedLogsList';

@@ -11,15 +11,19 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { Button, Divider, Skeleton, Stack, StackProps, TableCell, Typography } from '@mui/material';
-import { Fuzzy, FuzzyMatchingInterval } from '@nexucis/fuzzy';
-import { DatasourceSelector } from '@perses-dev/core';
+import type { StackProps } from '@mui/material';
+import { Button, Divider, Skeleton, Stack, TableCell, Typography } from '@mui/material';
+import type { FuzzyMatchingInterval } from '@nexucis/fuzzy';
+import { Fuzzy } from '@nexucis/fuzzy';
 import { useExplorerQueryParams } from '@perses-dev/explore';
+import type { DatasourceSelector } from '@perses-dev/spec';
 import CompassIcon from 'mdi-material-ui/Compass';
-import { ReactElement, ReactNode, useMemo } from 'react';
+import type { ReactElement, ReactNode } from 'react';
+import { useMemo } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { TableVirtuoso } from 'react-virtuoso';
-import { LabelFilter } from '../../types';
+
+import type { LabelFilter } from '../../types';
 import { useMetricMetadata } from '../../utils';
 import { MetricChip } from '../MetricChip';
 
@@ -40,7 +44,7 @@ export function MetricRow({
   isMetadataEnabled,
   onExplore,
 }: MetricRowProps): ReactElement {
-  const { metadata, isLoading } = useMetricMetadata(metricName, datasource, isMetadataEnabled);
+  const { metadata, isPending } = useMetricMetadata(metricName, datasource, isMetadataEnabled);
 
   const searchParams = useExplorerQueryParams({
     data: { tab: 'finder', datasource, filters, exploredMetric: metricName },
@@ -53,14 +57,14 @@ export function MetricRow({
       </TableCell>
 
       <TableCell style={{ width: 115, textAlign: 'center' }}>
-        {isMetadataEnabled && isLoading ? (
+        {isMetadataEnabled && isPending ? (
           <Skeleton variant="rounded" width={75} />
         ) : (
           <MetricChip label={metadata?.type ?? 'unknown'} />
         )}
       </TableCell>
       <TableCell style={{ width: '100%' }}>
-        {isMetadataEnabled && isLoading ? (
+        {isMetadataEnabled && isPending ? (
           <Skeleton variant="text" width={180} />
         ) : (
           <Typography sx={{ fontStyle: metadata?.help ? 'initial' : 'italic', minWidth: '30vw' }}>

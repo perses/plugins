@@ -11,13 +11,16 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { ReactElement, useMemo } from 'react';
 import { InputLabel, Stack, useTheme } from '@mui/material';
-import CodeMirror, { EditorView, ReactCodeMirrorProps } from '@uiw/react-codemirror';
-import { isValidTraceId } from '@perses-dev/core';
 import { useTimeRange } from '@perses-dev/plugin-system';
-import { TempoClient } from '../model';
-import { TraceQLExtension } from './TraceQLExtension';
+import { isValidTraceId } from '@perses-dev/spec';
+import type { ReactCodeMirrorProps } from '@uiw/react-codemirror';
+import CodeMirror, { EditorView } from '@uiw/react-codemirror';
+import type { ReactElement } from 'react';
+import { useMemo } from 'react';
+
+import type { TempoClient } from '../model';
+import { TraceQLExtension as createTraceQLExtension } from './TraceQLExtension';
 
 export interface TraceQLEditorProps extends Omit<ReactCodeMirrorProps, 'theme' | 'extensions'> {
   client?: TempoClient;
@@ -29,7 +32,7 @@ export function TraceQLEditor({ client, ...rest }: TraceQLEditorProps): ReactEle
 
   const { absoluteTimeRange } = useTimeRange();
   const traceQLExtension = useMemo(() => {
-    return TraceQLExtension({ client, timeRange: absoluteTimeRange });
+    return createTraceQLExtension({ client, timeRange: absoluteTimeRange });
   }, [client, absoluteTimeRange]);
 
   const codemirrorTheme = useMemo(() => {

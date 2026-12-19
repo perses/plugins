@@ -16,6 +16,11 @@ spec:
 
   # It is the http configuration that will be used by the Perses' server to redirect to the datasource any query sent by the UI.
   proxy: <HTTP Proxy specification> # Optional
+
+  # Lower bound for the timeline resolution (step) of profile queries, as a duration (e.g. "15s", "1m").
+  # Rounded up to whole seconds, since the Pyroscope SelectSeries API only accepts integer seconds.
+  # Defaults to "15s".
+  minStep: <duration> # Optional
 ```
 
 ### HTTP Proxy specification
@@ -56,12 +61,18 @@ spec:
         spec:
           url: "http://pyroscope.example.com:4040"
           allowedEndpoints:
-            - endpointPattern: "/render"
-              method: "GET"
-            - endpointPattern: "/labels"
-              method: "GET"
-            - endpointPattern: "/label-values"
-              method: "GET"
+            - endpointPattern: "/querier.v1.QuerierService/SelectMergeStacktraces"
+              method: "POST"
+            - endpointPattern: "/querier.v1.QuerierService/SelectSeries"
+              method: "POST"
+            - endpointPattern: "/querier.v1.QuerierService/Series"
+              method: "POST"
+            - endpointPattern: "/querier.v1.QuerierService/ProfileTypes"
+              method: "POST"
+            - endpointPattern: "/querier.v1.QuerierService/LabelNames"
+              method: "POST"
+            - endpointPattern: "/querier.v1.QuerierService/LabelValues"
+              method: "POST"
           secret: "pyroscope_secret_config"
 ```
 

@@ -11,12 +11,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { LegendItem } from '@perses-dev/components';
-import { applyValueMapping, TimeScale, TimeSeriesData } from '@perses-dev/core';
-import { PanelData } from '@perses-dev/plugin-system';
+import type { LegendItem } from '@perses-dev/components';
+import { applyValueMapping } from '@perses-dev/components';
+import type { PanelData } from '@perses-dev/plugin-system';
+import type { TimeScale, TimeSeriesData } from '@perses-dev/spec';
 import { useMemo } from 'react';
-import { StatusHistoryChartOptions } from '../status-history-model';
-import { StatusHistoryDataItem } from '../StatusHistoryChartBase';
+
+import type { StatusHistoryChartOptions } from '../status-history-model';
+import type { StatusHistoryDataItem } from '../StatusHistoryChartBase';
 import { FALLBACK_COLOR, getColorsForValues } from './get-color';
 import { getCommonTimeScaleForQueries } from './get-timescale';
 
@@ -47,7 +49,7 @@ function generateCompleteTimestamps(timescale?: TimeScale): number[] {
 export function useStatusHistoryDataModel(
   queryResults: Array<PanelData<TimeSeriesData>>,
   themeColors: string[],
-  spec: StatusHistoryChartOptions
+  spec: StatusHistoryChartOptions,
 ): StatusHistoryDataModel {
   return useMemo(() => {
     if (!queryResults || queryResults.length === 0) {

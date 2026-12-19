@@ -11,11 +11,13 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { parseVariables } from '@perses-dev/plugin-system';
+import type { LogQueryPlugin, LogQueryContext } from '@perses-dev/plugin-system';
+import { calculateVolumeInterval, parseVariables } from '@perses-dev/plugin-system';
+import type { QueryDefinition } from '@perses-dev/spec';
+
 import { getVictoriaLogsLogData } from './query';
+import type { VictoriaLogsLogQuerySpec } from './types';
 import { VictoriaLogsLogQueryEditor } from './VictoriaLogsLogQueryEditor';
-import { VictoriaLogsLogQuerySpec } from './types';
-import { LogQueryPlugin } from './interface';
 
 export const VictoriaLogsLogQuery: LogQueryPlugin<VictoriaLogsLogQuerySpec> = {
   getLogData: getVictoriaLogsLogData,
@@ -23,9 +25,31 @@ export const VictoriaLogsLogQuery: LogQueryPlugin<VictoriaLogsLogQuerySpec> = {
   createInitialOptions: () => ({ query: '' }),
   dependsOn: (spec) => {
     const queryVariables = parseVariables(spec.query);
-    const allVariables = [...new Set([...queryVariables])];
+    const allVariables = [...new Set(queryVariables)];
     return {
       variables: allVariables,
+    };
+  },
+  createVolumeQuery: (spec: VictoriaLogsLogQuerySpec, ctx: LogQueryContext): QueryDefinition | null => {
+    if (!spec.query || !spec.query.trim()) {
+      return null;
+    }
+
+    const interval = calculateVolumeInterval(ctx.timeRange.end.getTime() - ctx.timeRange.start.getTime());
+    const volumeQuery = `${spec.query} | stats by (_time:${interval}, _stream) count() as volume`;
+
+    return {
+      kind: 'TimeSeriesQuery',
+      spec: {
+        plugin: {
+          kind: 'VictoriaLogsTimeSeriesQuery',
+          spec: {
+            query: volumeQuery,
+            datasource: spec.datasource,
+            step: interval,
+          },
+        },
+      },
     };
   },
 };

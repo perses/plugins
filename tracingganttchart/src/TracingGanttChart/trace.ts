@@ -11,7 +11,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { otlpcommonv1, otlpresourcev1, otlptracev1 } from '@perses-dev/core';
+import type * as otlpcommonv1 from '@perses-dev/spec/dist/dashboard/query-type/otlp/common/v1/common';
+import type * as otlpresourcev1 from '@perses-dev/spec/dist/dashboard/query-type/otlp/resource/v1/resource';
+import type * as otlptracev1 from '@perses-dev/spec/dist/dashboard/query-type/otlp/trace/v1/trace';
 import { sortedIndexBy } from 'lodash';
 
 /** holds the trace and computed properties required for the Gantt chart */
@@ -63,6 +65,19 @@ export interface Link {
   traceId: string;
   spanId: string;
   attributes: otlpcommonv1.KeyValue[];
+}
+
+/**
+ * getTraceId returns the ID of an OTLP trace, i.e. the trace ID of its first span (all spans of a trace share the same trace ID).
+ */
+export function getTraceId(trace: otlptracev1.TracesData): string | undefined {
+  for (const resourceSpan of trace.resourceSpans) {
+    for (const scopeSpan of resourceSpan.scopeSpans) {
+      const span = scopeSpan.spans[0];
+      if (span) return span.traceId;
+    }
+  }
+  return undefined;
 }
 
 /**
@@ -121,6 +136,18 @@ export function getTraceModel(trace: otlptracev1.TracesData): Trace {
   }
 
   return { trace, rootSpans, spanById, startTimeUnixMs, endTimeUnixMs };
+}
+
+/**
+ * Recursively iterates all spans depth-first.
+ * Return false from the callback to skip a span's children.
+ */
+export function forEachSpan(spans: Span[], fn: (span: Span) => boolean | void): void {
+  for (const span of spans) {
+    if (fn(span) !== false) {
+      forEachSpan(span.childSpans, fn);
+    }
+  }
 }
 
 function parseResource(resource?: otlpresourcev1.Resource): Resource {

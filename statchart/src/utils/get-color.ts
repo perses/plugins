@@ -11,16 +11,17 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { PersesChartsTheme } from '@perses-dev/components';
-import { applyValueMapping, ThresholdOptions, ValueMapping } from '@perses-dev/core';
-import { StatChartOptions } from '../stat-chart-model';
+import type { PersesChartsTheme, ThresholdOptions, ValueMapping } from '@perses-dev/components';
+import { applyValueMapping } from '@perses-dev/components';
+
+import type { StatChartOptions } from '../stat-chart-model';
 
 type StatChartValue = number | string | null;
 
 export function getStatChartColor(
   chartsTheme: PersesChartsTheme,
   spec?: StatChartOptions,
-  value?: StatChartValue
+  value?: StatChartValue,
 ): string {
   const { mappings, thresholds } = spec ?? {};
 
@@ -63,7 +64,7 @@ function getColorFromThresholds(
   value: StatChartValue,
   thresholds: ThresholdOptions,
   chartsTheme: PersesChartsTheme,
-  defaultColor: string
+  defaultColor: string,
 ): string | null {
   if (thresholds?.steps && typeof value === 'number') {
     const matchingColors = thresholds.steps

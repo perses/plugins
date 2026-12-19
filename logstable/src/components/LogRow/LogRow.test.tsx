@@ -11,14 +11,16 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import type { LogEntry } from '@perses-dev/spec';
+import type { RenderResult } from '@testing-library/react';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
-import { LogEntry } from '@perses-dev/core';
+
 import { LogRow } from './LogRow';
 
 // Mock clipboard API
 Object.assign(navigator, {
   clipboard: {
-    writeText: jest.fn(() => Promise.resolve()),
+    writeText: vi.fn(() => Promise.resolve()),
   },
 });
 
@@ -29,21 +31,21 @@ describe('LogRow', () => {
     labels: { level: 'info', service: 'foo', region: 'bar' },
   };
 
-  const renderLogRow = ({ onSelect = jest.fn(), isSelected = false } = {}) => {
+  const renderLogRow = ({ onSelect = vi.fn(), isSelected = false } = {}): RenderResult => {
     return render(
       <LogRow
         log={mockLog}
         index={0}
         isExpanded={false}
-        onToggle={jest.fn()}
+        onToggle={vi.fn()}
         isSelected={isSelected}
         onSelect={onSelect}
-      />
+      />,
     );
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('should render log message', () => {
@@ -57,7 +59,7 @@ describe('LogRow', () => {
   });
 
   describe('copy formats', () => {
-    const openCopyMenu = async () => {
+    const openCopyMenu = async (): Promise<{ container: HTMLElement }> => {
       const { container } = renderLogRow();
       const row = container.querySelector('[data-log-index="0"]')!;
 
@@ -119,12 +121,32 @@ describe('LogRow', () => {
   });
 
   it('should handle selection click', () => {
-    const onSelect = jest.fn();
+    const onSelect = vi.fn();
     const { container } = renderLogRow({ onSelect });
     const content = container.querySelector('[data-log-index="0"] > div')!;
 
     fireEvent.mouseDown(content);
 
     expect(onSelect).toHaveBeenCalledWith(0, expect.objectContaining({ type: 'mousedown' }));
+  });
+
+  describe('ANSI rendering', () => {
+    it('should render ANSI colored log text as HTML', () => {
+      const ansiLog: LogEntry = {
+        timestamp: 1767225600,
+        line: '\x1b[31mERROR\x1b[0m connection refused',
+        labels: { level: 'error' },
+      };
+      render(<LogRow log={ansiLog} index={0} isExpanded={false} onToggle={vi.fn()} />);
+      const errorSpan = document.querySelector('.ansi-red-fg');
+      expect(errorSpan).toBeInTheDocument();
+      expect(errorSpan).toHaveTextContent('ERROR');
+    });
+
+    it('should render plain log text without dangerouslySetInnerHTML', () => {
+      renderLogRow(); // uses existing mockLog with plain text 'foo bar baz'
+      expect(screen.getByText('foo bar baz')).toBeInTheDocument();
+      expect(document.querySelector('[class*="ansi-"]')).toBeNull();
+    });
   });
 });

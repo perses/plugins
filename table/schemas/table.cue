@@ -16,7 +16,7 @@ package model
 import (
 	"strings"
 	"github.com/perses/shared/cue/common"
-	model "github.com/perses/perses/cue/model/api/v1/common"
+	pluginSpec "github.com/perses/spec/cue/plugin"
 )
 
 kind: "Table"
@@ -26,10 +26,13 @@ spec: close({
 	defaultColumnHeight?: "auto" | number
 	defaultColumnHidden?: bool
 	pagination?:          bool
-	enableFiltering?:    bool
-	columnSettings?: [...#columnSettings]
-	cellSettings?: [...#cellSettings]
-	transforms?: [...common.#transform]
+	enableFiltering?:     bool
+	enableSorting?:       bool
+	columnSettings?:      [...#columnSettings]
+	cellSettings?:        [...#cellSettings]
+	transforms?:          [...common.#transform]
+	selection?:           common.#selection
+	actions?:             common.#actions
 })
 
 #columnSettings: {
@@ -37,7 +40,7 @@ spec: close({
 	header?:            string
 	headerDescription?: string
 	cellDescription?:   string
-	plugin?:            model.#Plugin
+	plugin?:            pluginSpec.#Plugin
 	format?:            common.#format
 	align?:             "left" | "center" | "right"
 	enableSorting?:     bool
@@ -45,9 +48,17 @@ spec: close({
 	width?:             number | "auto"
 	hide?:              bool
 	cellSettings?:      [...#cellSettings]
+	tags?: {
+		delimiter?: strings.MinRunes(1)
+		colorMode?: "auto" | "palette" | "manual"
+		// defaultColor is only used (and allowed) with the manual color mode
+		if colorMode != _|_ if colorMode == "manual" {
+			defaultColor?: =~"^#(?:[0-9a-fA-F]{3}){1,2}$"
+		}
+	}
 	dataLink?: {
-		url: string
-		title?: string
+		url:        common.#linkURL
+		title?:     string
 		openNewTab: bool
 	}
 }
@@ -63,7 +74,7 @@ spec: close({
 	kind: "Range"
 	spec: {
 		min?: number
-		max?: number & >= min
+		max?: number & >=min
 	}
 }
 

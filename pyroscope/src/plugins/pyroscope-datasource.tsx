@@ -11,24 +11,29 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { DatasourcePlugin } from '@perses-dev/plugin-system';
+import type { DatasourcePlugin } from '@perses-dev/plugin-system';
+import { parseDurationString } from '@perses-dev/spec';
+import { milliseconds } from 'date-fns';
+
+import type { PyroscopeClient } from '../model/pyroscope-client';
 import {
-  PyroscopeClient,
-  searchProfiles,
+  selectMergeStacktraces,
+  selectSeries,
   searchProfileTypes,
   searchLabelNames,
   searchLabelValues,
   searchServices,
 } from '../model/pyroscope-client';
-import { PyroscopeDatasourceSpec } from './pyroscope-datasource-types';
+import type { PyroscopeDatasourceSpec } from './pyroscope-datasource-types';
+import { DEFAULT_MIN_STEP } from './pyroscope-datasource-types';
 import { PyroscopeDatasourceEditor } from './PyroscopeDatasourceEditor';
 
 /**
  * Creates a PyroscopeClient for a specific datasource spec.
  */
 const createClient: DatasourcePlugin<PyroscopeDatasourceSpec, PyroscopeClient>['createClient'] = (spec, options) => {
-  const { directUrl, proxy } = spec;
-  const { proxyUrl } = options;
+  const { directUrl, proxy, minStep } = spec;
+  const { proxyUrl, fetch: customFetch } = options;
 
   // Use the direct URL if specified, but fallback to the proxyUrl by default if not specified
   const datasourceUrl = directUrl ?? proxyUrl;
@@ -38,18 +43,25 @@ const createClient: DatasourcePlugin<PyroscopeDatasourceSpec, PyroscopeClient>['
 
   const specHeaders = proxy?.spec.headers;
 
+  const minStepSeconds = Math.max(1, Math.ceil(milliseconds(parseDurationString(minStep || DEFAULT_MIN_STEP)) / 1000));
+
   return {
     options: {
       datasourceUrl,
+      minStepSeconds,
     },
-    searchProfiles: (params, headers) => searchProfiles(params, { datasourceUrl, headers: headers ?? specHeaders }),
+    selectMergeStacktraces: (body, headers) =>
+      selectMergeStacktraces(body, { datasourceUrl, headers: headers ?? specHeaders, fetch: customFetch }),
+    selectSeries: (body, headers) =>
+      selectSeries(body, { datasourceUrl, headers: headers ?? specHeaders, fetch: customFetch }),
     searchProfileTypes: (params, headers, body) =>
-      searchProfileTypes(params, { datasourceUrl, headers: headers ?? specHeaders }, body),
+      searchProfileTypes(params, { datasourceUrl, headers: headers ?? specHeaders, fetch: customFetch }, body),
     searchLabelNames: (params, headers, body) =>
-      searchLabelNames(params, { datasourceUrl, headers: headers ?? specHeaders }, body),
+      searchLabelNames(params, { datasourceUrl, headers: headers ?? specHeaders, fetch: customFetch }, body),
     searchLabelValues: (params, headers, body) =>
-      searchLabelValues(params, { datasourceUrl, headers: headers ?? specHeaders }, body),
-    searchServices: (params, headers) => searchServices(params, { datasourceUrl, headers: headers ?? specHeaders }),
+      searchLabelValues(params, { datasourceUrl, headers: headers ?? specHeaders, fetch: customFetch }, body),
+    searchServices: (params, headers, body) =>
+      searchServices(params, { datasourceUrl, headers: headers ?? specHeaders, fetch: customFetch }, body),
   };
 };
 

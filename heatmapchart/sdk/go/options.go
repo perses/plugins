@@ -14,6 +14,8 @@
 package heatmap
 
 import (
+	"fmt"
+
 	"github.com/perses/perses/go-sdk/common"
 )
 
@@ -34,6 +36,30 @@ func CountFormat(format common.Format) Option {
 func ShowVisualMap(show bool) Option {
 	return func(builder *Builder) error {
 		builder.ShowVisualMap = show
+		return nil
+	}
+}
+
+func Min(min float64) Option {
+	return func(builder *Builder) error {
+		builder.Min = min
+		return nil
+	}
+}
+
+func Max(max float64) Option {
+	return func(builder *Builder) error {
+		builder.Max = max
+		return nil
+	}
+}
+
+func WithLogBase(logBase uint) Option {
+	return func(builder *Builder) error {
+		if logBase != 2 && logBase != 10 {
+			return fmt.Errorf("invalid log base %d: want 2 or 10", logBase)
+		}
+		builder.LogBase = logBase
 		return nil
 	}
 }

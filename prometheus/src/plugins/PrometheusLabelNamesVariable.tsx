@@ -11,17 +11,13 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import {
-  VariablePlugin,
-  GetVariableOptionsContext,
-  replaceVariables,
-  parseVariables,
-  datasourceSelectValueToSelector,
-  isVariableDatasource,
-} from '@perses-dev/plugin-system';
-import { PrometheusClient, DEFAULT_PROM, getPrometheusTimeRange, PROM_DATASOURCE_KIND } from '../model';
+import type { VariablePlugin, GetVariableOptionsContext } from '@perses-dev/plugin-system';
+import { parseVariables, datasourceSelectValueToSelector, isVariableDatasource } from '@perses-dev/plugin-system';
+
+import { DEFAULT_PROM, getPrometheusTimeRange, PROM_DATASOURCE_KIND } from '../model';
+import { interpolateMatchers, resolvePrometheusDatasource } from './interpolation';
 import { stringArrayToVariableOptions, PrometheusLabelNamesVariableEditor } from './prometheus-variables';
-import { PrometheusLabelNamesVariableOptions } from './types';
+import type { PrometheusLabelNamesVariableOptions } from './types';
 
 export const PrometheusLabelNamesVariable: VariablePlugin<PrometheusLabelNamesVariableOptions> = {
   getVariableOptions: async (spec: PrometheusLabelNamesVariableOptions, ctx: GetVariableOptionsContext) => {
@@ -29,19 +25,23 @@ export const PrometheusLabelNamesVariable: VariablePlugin<PrometheusLabelNamesVa
       datasourceSelectValueToSelector(
         spec.datasource ?? DEFAULT_PROM,
         ctx.variables,
-        await ctx.datasourceStore.listDatasourceSelectItems(PROM_DATASOURCE_KIND)
+        await ctx.datasourceStore.listDatasourceSelectItems(PROM_DATASOURCE_KIND),
       ) ?? DEFAULT_PROM;
-    const client: PrometheusClient = await ctx.datasourceStore.getDatasourceClient(datasourceSelector);
-    const match = spec.matchers ? spec.matchers.map((m) => replaceVariables(m, ctx.variables)) : undefined;
+    const { client, requestOptions } = await resolvePrometheusDatasource(
+      ctx.datasourceStore,
+      datasourceSelector,
+      ctx.variables,
+    );
+    const match = interpolateMatchers(spec.matchers, ctx.variables);
     const timeRange = getPrometheusTimeRange(ctx.timeRange);
 
-    const { data: options } = await client.labelNames({ 'match[]': match, ...timeRange });
+    const { data: options } = await client.labelNames({ 'match[]': match, ...timeRange }, requestOptions);
     return {
       data: stringArrayToVariableOptions(options),
     };
   },
   dependsOn: (spec: PrometheusLabelNamesVariableOptions) => {
-    const matcherVariables = spec.matchers?.map((m) => parseVariables(m)).flat() || [];
+    const matcherVariables = spec.matchers?.flatMap((m) => parseVariables(m)) || [];
     const datasourceVariables =
       spec.datasource && isVariableDatasource(spec.datasource) ? parseVariables(spec.datasource) : [];
     return { variables: [...matcherVariables, ...datasourceVariables] };

@@ -11,61 +11,77 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { ReactElement, useMemo, useRef, useState } from 'react';
 import { Box, useTheme } from '@mui/material';
-import type { GridComponentOption } from 'echarts';
-import merge from 'lodash/merge';
-import {
-  getTimeSeriesValues,
-  DEFAULT_LEGEND,
-  getCalculations,
-  formatValue,
-  StepOptions,
-  TimeSeries,
-  TimeSeriesValueTuple,
-  TimeSeriesData,
-  CalculationType,
-} from '@perses-dev/core';
-import {
-  LEGEND_VALUE_CONFIG,
-  PanelProps,
-  useTimeRange,
-  validateLegendSpec,
-  legendValues,
-} from '@perses-dev/plugin-system';
-import {
+import type {
   ChartInstance,
-  YAxisLabel,
   ZoomEventData,
-  useChartsTheme,
   SelectedLegendItemState,
-  ContentWithLegend,
   TableColumnConfig,
   LegendItem,
   LegendProps,
-  useId,
   TooltipConfig,
-  DEFAULT_TOOLTIP_CONFIG,
   TimeChartSeriesMapping,
+  StepOptions,
 } from '@perses-dev/components';
 import {
-  TimeSeriesChartOptions,
+  YAxisLabel,
+  useChartsTheme,
+  ContentWithLegend,
+  DEFAULT_TOOLTIP_CONFIG,
+  getFormattedMultipleYAxesLayout,
+  DEFAULT_LEGEND,
+  formatValue,
+  getTimeSeriesValues,
+} from '@perses-dev/components';
+import { usePanelAnnotationsWithData } from '@perses-dev/dashboards';
+import type { PanelProps, CalculationType } from '@perses-dev/plugin-system';
+import {
+  LEGEND_VALUE_CONFIG,
+  useTimeRange,
+  validateLegendSpec,
+  legendValues,
+  getCalculations,
+} from '@perses-dev/plugin-system';
+import type { Labels, TimeSeries, TimeSeriesData, TimeSeriesValueTuple } from '@perses-dev/spec';
+import type { GridComponentOption } from 'echarts';
+import merge from 'lodash/merge';
+import type { ReactElement } from 'react';
+import { memo, useCallback, useId, useMemo, useRef, useState } from 'react';
+
+import type { TimeSeriesChartOptions } from './time-series-chart-model';
+import {
   DEFAULT_FORMAT,
   DEFAULT_VISUAL,
+  resolveMultipleYAxisFormats,
   THRESHOLD_PLOT_INTERVAL,
-  QuerySettingsOptions,
 } from './time-series-chart-model';
+import { TimeSeriesChartBase } from './TimeSeriesChartBase';
+import type { TimeSeriesAnnotation } from './utils/annotation';
+import { convertAnnotationToTimeSeriesAnnotation } from './utils/annotation';
+import type { ExemplarChartData } from './utils/data-transform';
 import {
   getTimeSeries,
   getCommonTimeScaleForQueries,
   convertPanelYAxis,
   getThresholdSeries,
   convertPercentThreshold,
+  getYAxisBounds,
 } from './utils/data-transform';
 import { getSeriesColor } from './utils/palette-gen';
-import { TimeSeriesChartBase } from './TimeSeriesChartBase';
 
 export type TimeSeriesChartProps = PanelProps<TimeSeriesChartOptions, TimeSeriesData>;
+
+/**
+ * Stable string key for a labels record, so exemplars can be matched to their
+ * series regardless of the labels order.
+ */
+function labelsKey(labels: Labels): string {
+  return JSON.stringify(
+    Object.keys(labels)
+      .toSorted()
+      .map((labelName) => [labelName, labels[labelName]]),
+  );
+}
 
 // Using an "ALL" value to handle the case on first loading the chart where we
 // want to select all, but do not want all of the legend items to be visually highlighted.
@@ -76,7 +92,7 @@ export type TimeSeriesChartProps = PanelProps<TimeSeriesChartOptions, TimeSeries
 // TODO: simplify this if we switch the list-based legend UI to use checkboxes,
 // where we *would* want to visually select all items in this case.
 
-export function TimeSeriesChartPanel(props: TimeSeriesChartProps): ReactElement | null {
+function TimeSeriesChartPanelComponent(props: TimeSeriesChartProps): ReactElement | null {
   const {
     spec: { thresholds, yAxis, tooltip, querySettings: querySettingsList },
     contentDimensions,
@@ -84,7 +100,7 @@ export function TimeSeriesChartPanel(props: TimeSeriesChartProps): ReactElement 
   } = props;
   const chartsTheme = useChartsTheme();
   const muiTheme = useTheme();
-  const chartId = useId('time-series-panel');
+  const chartId = useId();
 
   const chartRef = useRef<ChartInstance>(null);
 
@@ -126,18 +142,118 @@ export function TimeSeriesChartPanel(props: TimeSeriesChartProps): ReactElement 
     return convertPanelYAxis(yAxis);
   }, [yAxis]);
 
+  // The min and max applied to the chart, so the percent thresholds are placed within the displayed range.
+  const { min: yAxisMin, max: yAxisMax } = getYAxisBounds(yAxis);
+
+  // The left axis is the panel unit, unless every query overrides it.
+  // Extra units keep the querySettings order and are drawn on the right.
+  const { additionalFormats, formatToYAxisIndex, leftFormat } = useMemo(
+    () => resolveMultipleYAxisFormats(props.spec.yAxis?.format, querySettingsList, queryResults.length),
+    [props.spec.yAxis?.format, querySettingsList, queryResults.length],
+  );
+
   const [selectedLegendItems, setSelectedLegendItems] = useState<SelectedLegendItemState>('ALL');
   const [legendSorting, setLegendSorting] = useState<NonNullable<LegendProps['tableProps']>['sorting']>();
 
   const { setTimeRange } = useTimeRange();
 
+  const annotationsWithData = usePanelAnnotationsWithData(props.definition?.spec.annotations);
+
+  const annotations: TimeSeriesAnnotation[] = useMemo(
+    () => convertAnnotationToTimeSeriesAnnotation(annotationsWithData),
+    [annotationsWithData],
+  );
+
+  const calculationTypes = legend?.values;
+
+  // Point processing and legend statistics depend on query data, not legend selection.
+  // Reuse these arrays when toggling series instead of rescanning every sample.
+  const { timeScale, preparedQueries } = useMemo(() => {
+    const commonScale = getCommonTimeScaleForQueries(queryResults);
+    const settingsByQuery = new Map(querySettingsList?.map((settings) => [settings.queryIndex, settings]));
+    let seriesIndex = 0;
+    const queries = commonScale
+      ? queryResults.map((result, queryIndex) => {
+          const querySettings = settingsByQuery.get(queryIndex);
+          const series = result.data.series.map((timeSeries) => {
+            const baseValues = getTimeSeriesValues(timeSeries, commonScale);
+            const values = querySettings?.negativeY
+              ? baseValues.map(([t, v]): TimeSeriesValueTuple => [t, v === null ? null : -v])
+              : baseValues;
+            const calculations = calculationTypes
+              ? getCalculations(timeSeries.values, calculationTypes as CalculationType[])
+              : undefined;
+            let maxValue = 0;
+            if (querySettings?.format?.unit) {
+              for (const [, value] of timeSeries.values) {
+                maxValue = Math.max(maxValue, Math.abs(value ?? 0));
+              }
+            }
+            const seriesId = `${chartId}${timeSeries.name}${seriesIndex}`;
+            seriesIndex += 1;
+            return { timeSeries, seriesId, values, calculations, maxValue };
+          });
+          return { querySettings, series, exemplars: result.data.exemplars };
+        })
+      : [];
+    return { timeScale: commonScale, preparedQueries: queries };
+  }, [queryResults, querySettingsList, calculationTypes, chartId]);
+
+  // Prepare all exemplar groups independently of legend selection. The base chart
+  // filters their scatter series without rebuilding marker data for visible groups.
+  const chartExemplars = useMemo(() => {
+    const groups: ExemplarChartData[] = [];
+    let seriesIndex = 0;
+    for (const { querySettings, series, exemplars } of preparedQueries) {
+      // Labels identify a series within a query, not across different queries.
+      const seriesByLabels = new Map<string, ExemplarChartData>();
+      for (const { timeSeries, seriesId } of series) {
+        const seriesName = timeSeries.formattedName ?? timeSeries.name;
+        if (exemplars?.length && timeSeries.labels) {
+          seriesByLabels.set(labelsKey(timeSeries.labels), {
+            seriesId,
+            seriesName,
+            color: getSeriesColor({
+              defaultCategoricalPalette: categoricalPalette as string[],
+              visual,
+              muiPrimaryColor: muiTheme.palette.primary.main,
+              seriesName,
+              seriesIndex,
+              querySettings,
+              queryHasMultipleResults: series.length > 1,
+            }),
+            seriesLabels: timeSeries.labels,
+            yAxisIndex: formatToYAxisIndex.get(querySettings?.format?.unit ?? '') ?? 0,
+            negativeY: querySettings?.negativeY,
+            exemplars: [],
+          });
+        }
+        seriesIndex += 1;
+      }
+      for (const group of exemplars ?? []) {
+        if (group.exemplars.length === 0) continue;
+        const matched = seriesByLabels.get(labelsKey(group.seriesLabels));
+        if (matched) groups.push({ ...matched, exemplars: group.exemplars });
+      }
+    }
+    return groups;
+  }, [preparedQueries, categoricalPalette, visual, muiTheme.palette.primary.main, formatToYAxisIndex]);
+
   // Populate series data based on query results
-  const { timeScale, timeChartData, timeSeriesMapping, legendItems } = useMemo(() => {
-    const timeScale = getCommonTimeScaleForQueries(queryResults);
+  const {
+    timeChartData,
+    timeSeriesMapping,
+    legendItems,
+    seriesFormatMap: computedSeriesFormatMap,
+    maxValuesByFormat,
+  } = useMemo(() => {
     if (timeScale === undefined) {
       return {
-        timeChartData: [],
-        timeSeriesMapping: [],
+        timeChartData: [] as TimeSeries[],
+        timeSeriesMapping: [] as TimeChartSeriesMapping,
+        legendItems: [] as LegendItem[],
+        seriesFormatMap: new Map(),
+        maxValuesByFormat: new Map<string, number>(),
       };
     }
 
@@ -148,95 +264,105 @@ export function TimeSeriesChartPanel(props: TimeSeriesChartProps): ReactElement 
     const timeChartData: TimeSeries[] = [];
     const timeSeriesMapping: TimeChartSeriesMapping = [];
 
-    // Index is counted across multiple queries which ensures the categorical color palette does not reset for every query
-    let seriesIndex = 0;
+    // Track max values for each format unit (used for dynamic Y axis offset calculation)
+    const maxValuesByFormat = new Map<string, number>();
+    const seriesFormatMap = new Map<string, typeof format>();
 
-    // Mapping of each set of query results to be ECharts option compatible
-    // TODO: Look into performance optimizations and moving parts of mapping to the lower level chart
-    for (let queryIndex = 0; queryIndex < queryResults.length; queryIndex++) {
-      const result = queryResults[queryIndex];
-
-      // Retrieve querySettings for this query, if exists.
-      // queries & querySettings indices do not necessarily match, so we have to check the tail value of the $ref attribute
-      let querySettings: QuerySettingsOptions | undefined;
-      for (const item of querySettingsList ?? []) {
-        if (item.queryIndex === queryIndex) {
-          querySettings = item;
-          // We don't break the loop here just in case there are multiple querySettings defined for the
-          // same queryIndex, because in that case we want the last one to take precedence.
-        }
-      }
-
-      if (result) {
-        for (let i = 0; i < result.data.series.length; i++) {
-          const timeSeries: TimeSeries | undefined = result.data.series[i];
-          if (timeSeries === undefined) {
-            return { timeChartData: [], timeSeriesMapping: [], legendItems: [] };
-          }
-
-          // Format is determined by seriesNameFormat in query spec
-          const formattedSeriesName = timeSeries.formattedName ?? timeSeries.name;
-
-          // Color is used for line, tooltip, and legend
-          const seriesColor = getSeriesColor({
-            // ECharts type for color is not always an array but it is always an array in ChartsProvider
-            categoricalPalette: categoricalPalette as string[],
-            visual,
-            muiPrimaryColor: muiTheme.palette.primary.main,
-            seriesName: formattedSeriesName,
-            seriesIndex,
-            querySettings: querySettings,
-            queryHasMultipleResults: (queryResults[queryIndex]?.data?.series?.length ?? 0) > 1,
-          });
-
-          // We add a unique id for the chart to disambiguate items across charts
-          // when there are multiple on the page.
-          const seriesId = chartId + timeSeries.name + seriesIndex;
-
-          const legendCalculations = legend?.values
-            ? getCalculations(timeSeries.values, legend.values as CalculationType[])
-            : undefined;
-
-          // When we initially load the chart, we want to show all series, but
-          // DO NOT want to visualy highlight all the items in the legend.
-          const isSelectAll = selectedLegendItems === 'ALL';
-          const isSelected = !isSelectAll && !!selectedLegendItems[seriesId];
-          const showTimeSeries = isSelected || isSelectAll;
-
-          if (showTimeSeries) {
-            // Use timeChartData.length to ensure the data that is passed into the tooltip accounts for
-            // which legend items are selected. This must happen before timeChartData.push to avoid an
-            // off-by-one error, seriesIndex cannot be used since it's needed to cycle through palette
-            const datasetIndex = timeChartData.length;
-
-            // Each series is stored as a separate dataset source.
-            // https://apache.github.io/echarts-handbook/en/concepts/dataset/#how-to-reference-several-datasets
-            timeSeriesMapping.push(
-              getTimeSeries(seriesId, datasetIndex, formattedSeriesName, visual, timeScale, seriesColor, querySettings)
-            );
-
-            timeChartData.push({
-              name: formattedSeriesName,
-              values: getTimeSeriesValues(timeSeries, timeScale),
-            });
-          }
-
-          if (legend && legendItems) {
-            legendItems.push({
-              id: seriesId, // Avoids duplicate key console errors when there are duplicate series names
-              label: formattedSeriesName,
-              color: seriesColor,
-              data: legendCalculations,
-            });
-          }
-
-          // Used for repeating colors in Categorical palette
-          seriesIndex++;
-        }
+    let visibleSeriesCount = 0;
+    for (const { series } of preparedQueries) {
+      for (const { seriesId } of series) {
+        if (selectedLegendItems === 'ALL' || selectedLegendItems[seriesId]) visibleSeriesCount++;
       }
     }
 
-    if (thresholds && thresholds.steps) {
+    // Index is counted across multiple queries which ensures the categorical color palette does not reset for every query
+    let seriesIndex = 0;
+
+    for (const { querySettings, series } of preparedQueries) {
+      for (const { timeSeries, seriesId, values, calculations, maxValue } of series) {
+        // Format is determined by seriesNameFormat in query spec
+        const formattedSeriesName = timeSeries.formattedName ?? timeSeries.name;
+
+        // Color is used for line, tooltip, and legend
+        const seriesColor = getSeriesColor({
+          // ECharts type for color is not always an array but it is always an array in ChartsProvider
+          defaultCategoricalPalette: categoricalPalette as string[],
+          visual,
+          muiPrimaryColor: muiTheme.palette.primary.main,
+          seriesName: formattedSeriesName,
+          seriesIndex,
+          querySettings: querySettings,
+          queryHasMultipleResults: series.length > 1,
+        });
+
+        // When we initially load the chart, we want to show all series, but
+        // DO NOT want to visualy highlight all the items in the legend.
+        const isSelectAll = selectedLegendItems === 'ALL';
+        const isSelected = !isSelectAll && !!selectedLegendItems[seriesId];
+        const showTimeSeries = isSelected || isSelectAll;
+
+        if (showTimeSeries) {
+          // Use timeChartData.length to ensure the data that is passed into the tooltip accounts for
+          // which legend items are selected. This must happen before timeChartData.push to avoid an
+          // off-by-one error, seriesIndex cannot be used since it's needed to cycle through palette
+          const datasetIndex = timeChartData.length;
+
+          // Determine yAxisIndex based on the query's format setting
+          const queryFormat = querySettings?.format;
+          const yAxisIndex = queryFormat?.unit ? (formatToYAxisIndex.get(queryFormat.unit) ?? 0) : 0;
+
+          // Each series is stored as a separate dataset source.
+          // https://apache.github.io/echarts-handbook/en/concepts/dataset/#how-to-reference-several-datasets
+          timeSeriesMapping.push(
+            getTimeSeries(
+              seriesId,
+              datasetIndex,
+              formattedSeriesName,
+              visual,
+              timeScale,
+              seriesColor,
+              querySettings,
+              yAxisIndex,
+              visibleSeriesCount,
+            ),
+          );
+
+          // Store the format for this series for tooltip formatting
+          if (queryFormat) {
+            seriesFormatMap.set(seriesId, queryFormat);
+
+            // Track max value for this format unit (used for dynamic Y axis offset calculation)
+            const unitKey = queryFormat.unit;
+            if (unitKey) {
+              const currentMax = maxValuesByFormat.get(unitKey) ?? 0;
+              if (maxValue > currentMax) {
+                maxValuesByFormat.set(unitKey, maxValue);
+              }
+            }
+          }
+
+          timeChartData.push({
+            name: formattedSeriesName,
+            values,
+          });
+        }
+
+        if (legend && legendItems) {
+          legendItems.push({
+            id: seriesId, // Avoids duplicate key console errors when there are duplicate series names
+            label: formattedSeriesName,
+            color: seriesColor,
+            data: calculations,
+          });
+        }
+
+        // Used for repeating colors in Categorical palette
+        seriesIndex += 1;
+      }
+    }
+
+    // map thresholds only if there is at least one time series to avoid displaying thresholds without any data
+    if (thresholds && thresholds.steps && timeChartData.length > 0) {
       // Convert how thresholds are defined in the panel spec to valid ECharts 'line' series.
       // These are styled with predefined colors and a dashed style to look different than series from query results.
       // Regular series are used instead of markLines since thresholds currently show in our React TimeSeriesTooltip.
@@ -248,9 +374,9 @@ export function TimeSeriesChartPanel(props: TimeSeriesChartProps): ReactElement 
         const stepOption: StepOptions = {
           color: thresholdLineColor,
           value:
-            // yAxis is passed here since it corresponds to dashboard JSON instead of the already converted ECharts yAxis
+            // The bounds are taken from the dashboard JSON instead of the already converted ECharts yAxis
             thresholds.mode === 'percent'
-              ? convertPercentThreshold(step.value, timeChartData, yAxis?.max, yAxis?.min)
+              ? convertPercentThreshold(step.value, timeChartData, yAxisMax, yAxisMin)
               : step.value,
         };
         const thresholdName = step.name ?? `Threshold ${index + 1}`;
@@ -269,7 +395,7 @@ export function TimeSeriesChartPanel(props: TimeSeriesChartProps): ReactElement 
           values: thresholdTimeValueTuple,
         });
         timeSeriesMapping.push(getThresholdSeries(thresholdName, stepOption, seriesIndex));
-        seriesIndex++;
+        seriesIndex += 1;
       });
     }
 
@@ -278,21 +404,37 @@ export function TimeSeriesChartPanel(props: TimeSeriesChartProps): ReactElement 
       timeChartData,
       timeSeriesMapping,
       legendItems,
+      seriesFormatMap,
+      maxValuesByFormat,
     };
   }, [
-    queryResults,
+    preparedQueries,
+    timeScale,
     thresholds,
     selectedLegendItems,
     legend,
     visual,
-    querySettingsList,
-    yAxis?.max,
-    yAxis?.min,
+    yAxisMax,
+    yAxisMin,
     categoricalPalette,
-    chartId,
     chartsTheme.thresholds,
     muiTheme.palette.primary.main,
+    formatToYAxisIndex,
   ]);
+
+  const multipleYLayout = useMemo(() => {
+    const leftUnit = leftFormat.unit ?? 'decimal';
+    const panelUnit = format.unit ?? 'decimal';
+    if (additionalFormats.length === 0 && leftUnit === panelUnit) {
+      return undefined;
+    }
+    const maxValues = additionalFormats.map((fmt) => {
+      const unitKey = fmt.unit;
+      return unitKey ? (maxValuesByFormat?.get(unitKey) ?? 1000) : 1000;
+    });
+    return getFormattedMultipleYAxesLayout(echartsYAxis, leftFormat, additionalFormats, maxValues);
+  }, [echartsYAxis, format, leftFormat, additionalFormats, maxValuesByFormat]);
+  const multipleYAxes = multipleYLayout?.axes;
 
   // Translate the legend values into columns for the table legend.
   const legendColumns = useMemo(() => {
@@ -327,29 +469,45 @@ export function TimeSeriesChartPanel(props: TimeSeriesChartProps): ReactElement 
 
         return columns;
       },
-      [] as Array<TableColumnConfig<LegendItem>>
+      [] as Array<TableColumnConfig<LegendItem>>,
     );
   }, [legend?.values, format]);
+
+  const gridOverrides: GridComponentOption = useMemo(() => {
+    if (echartsYAxis.show === false) {
+      return {
+        left: 0,
+        right: 0,
+        bottom: 30,
+        containLabel: false,
+      };
+    }
+    // containLabel already fits every vertical axis label, including offset right axes.
+    const rightPad = multipleYLayout?.rightGridPadding ?? 20;
+    return {
+      left: yAxis && yAxis.label ? 30 : 20,
+      right: rightPad,
+      bottom: 0,
+      containLabel: true,
+    };
+  }, [echartsYAxis.show, yAxis, multipleYLayout]);
+
+  const handleDataZoom = useCallback(
+    (event: ZoomEventData): void => {
+      setTimeRange({ start: new Date(event.start), end: new Date(event.end) });
+    },
+    [setTimeRange],
+  );
 
   if (adjustedContentDimensions === undefined) {
     return null;
   }
 
-  // override default spacing, see: https://echarts.apache.org/en/option.html#grid
-  const gridLeft = yAxis && yAxis.label ? 30 : 20;
-  const gridOverrides: GridComponentOption = {
-    left: !echartsYAxis.show ? 0 : gridLeft,
-    right: 20,
-    bottom: 0,
-  };
-
-  const handleDataZoom = (event: ZoomEventData): void => {
-    // TODO: add ECharts transition animation on zoom
-    setTimeRange({ start: new Date(event.start), end: new Date(event.end) });
-  };
-
-  // Used to opt in to ECharts trigger item which show subgroup data accurately
-  const isStackedBar = visual.display === 'bar' && visual.stack === 'all';
+  // Used to opt in to ECharts trigger item which show subgroup data accurately.
+  // Derived from the actual series mapping rather than `visual.stack` alone so that
+  // bar charts stacked only via per-query overrides also use the right tooltip mode.
+  const isStackedBar =
+    visual.display === 'bar' && timeSeriesMapping.some((s) => s?.type === 'bar' && s.stack === 'all');
 
   // Turn on tooltip pinning by default but opt out for stacked bar or if explicitly set in tooltip panel spec
   let enablePinning = true;
@@ -401,9 +559,12 @@ export function TimeSeriesChartPanel(props: TimeSeriesChartProps): ReactElement 
                 height={height}
                 data={timeChartData}
                 seriesMapping={timeSeriesMapping}
+                exemplars={chartExemplars}
+                annotations={annotations}
                 timeScale={timeScale}
-                yAxis={echartsYAxis}
+                yAxis={multipleYAxes ?? echartsYAxis}
                 format={format}
+                seriesFormatMap={computedSeriesFormatMap}
                 grid={gridOverrides}
                 isStackedBar={isStackedBar}
                 tooltipConfig={tooltipConfig}
@@ -420,3 +581,20 @@ export function TimeSeriesChartPanel(props: TimeSeriesChartProps): ReactElement 
     </Box>
   );
 }
+
+// PanelContent recreates the queryResults array and its wrappers on dashboard
+// hover/focus updates. Compare the underlying references in query order so those
+// updates do not invalidate data preparation or scan the samples and exemplars.
+export const TimeSeriesChartPanel = memo(
+  TimeSeriesChartPanelComponent,
+  (previous, next): boolean =>
+    previous.spec === next.spec &&
+    previous.definition === next.definition &&
+    previous.contentDimensions?.width === next.contentDimensions?.width &&
+    previous.contentDimensions?.height === next.contentDimensions?.height &&
+    previous.queryResults.length === next.queryResults.length &&
+    previous.queryResults.every(
+      (query, index) =>
+        query.data === next.queryResults[index]?.data && query.definition === next.queryResults[index]?.definition,
+    ),
+);

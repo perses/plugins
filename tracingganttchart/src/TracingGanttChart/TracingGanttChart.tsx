@@ -11,18 +11,24 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { ReactElement, useMemo, useRef, useState } from 'react';
-import { Box, Stack, useTheme } from '@mui/material';
-import { otlptracev1 } from '@perses-dev/core';
-import { CustomLinks, TracingGanttChartOptions } from '../gantt-chart-model';
-import { MiniGanttChart } from './MiniGanttChart/MiniGanttChart';
+import { Box, Stack } from '@mui/material';
+import type * as otlptracev1 from '@perses-dev/spec/dist/dashboard/query-type/otlp/trace/v1/trace';
+import type { ReactElement } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
+
+import type { CustomLinks, TracingGanttChartOptions } from '../gantt-chart-model';
 import { DetailPane } from './DetailPane/DetailPane';
-import { Viewport } from './utils';
+import type { FocusedSpanEvent } from './DetailPane/SpanEvents';
 import { GanttTable } from './GanttTable/GanttTable';
 import { GanttTableProvider } from './GanttTable/GanttTableProvider';
 import { ResizableDivider } from './GanttTable/ResizableDivider';
-import { getTraceModel, Span } from './trace';
-import { TraceDetails } from './TraceDetails';
+import { MiniGanttChart } from './MiniGanttChart/MiniGanttChart';
+import { useSpanSearch } from './Search';
+import { getSpanActionItem } from './span-actions';
+import type { Span } from './trace';
+import { getTraceModel } from './trace';
+import { TraceHeaderBar } from './TraceHeaderBar';
+import type { Viewport } from './utils';
 
 export interface TracingGanttChartProps {
   options: TracingGanttChartOptions;
@@ -39,20 +45,42 @@ export interface TracingGanttChartProps {
 export function TracingGanttChart(props: TracingGanttChartProps): ReactElement {
   const { options, customLinks, trace: otlpTrace } = props;
 
-  const theme = useTheme();
   const trace = useMemo(() => {
     try {
       return getTraceModel(otlpTrace);
     } catch (e) {
-      throw new Error(`Error: unable to parse trace: ${e}`);
+      throw new Error(`Error: unable to parse trace: ${e}`, { cause: e });
     }
   }, [otlpTrace]);
   const [viewport, setViewport] = useState<Viewport>({
     startTimeUnixMs: trace.startTimeUnixMs,
     endTimeUnixMs: trace.endTimeUnixMs,
   });
-  const [selectedSpan, setSelectedSpan] = useState<Span | undefined>(() =>
-    options.selectedSpanId ? trace.spanById.get(options.selectedSpanId) : undefined
+  // the span ID is stored instead of the span, as a refreshed trace model contains new span objects
+  const [selectedSpanId, setSelectedSpanId] = useState<string | undefined>(options.selectedSpanId);
+  const selectedSpan = selectedSpanId ? trace.spanById.get(selectedSpanId) : undefined;
+  const [focusedEvent, setFocusedEvent] = useState<FocusedSpanEvent | undefined>(undefined);
+  const handleSpanClick = useCallback((span: Span) => {
+    setSelectedSpanId(span.spanId);
+    setFocusedEvent(undefined);
+  }, []);
+  const handleEventClick = useCallback((span: Span, eventIndex: number) => {
+    setSelectedSpanId(span.spanId);
+    setFocusedEvent({ spanId: span.spanId, eventIndex });
+  }, []);
+  const handleCloseDetailPane = useCallback(() => {
+    setSelectedSpanId(undefined);
+    setFocusedEvent(undefined);
+  }, []);
+  const handleClearFocusedEvent = useCallback(() => setFocusedEvent(undefined), []);
+  const search = useSpanSearch(trace);
+
+  const itemActions =
+    options.actions?.enabled && options.actions.displayWithItem ? options.actions.actionsList : undefined;
+  const hasItemActions = (itemActions?.length ?? 0) > 0;
+  const selectedSpanActionItem = useMemo(
+    () => (selectedSpan && hasItemActions ? getSpanActionItem(trace, selectedSpan) : undefined),
+    [trace, selectedSpan, hasItemActions],
   );
 
   const ganttChart = useRef<HTMLDivElement>(null);
@@ -64,7 +92,7 @@ export function TracingGanttChart(props: TracingGanttChartProps): ReactElement {
   return (
     <Stack ref={ganttChart} direction="row" sx={{ height: '100%', minHeight: '240px', gap }}>
       <Stack sx={{ flexGrow: 1, gap }}>
-        <TraceDetails trace={trace} />
+        <TraceHeaderBar trace={trace} search={search} />
         <MiniGanttChart options={options} trace={trace} viewport={viewport} setViewport={setViewport} />
         <GanttTableProvider>
           <GanttTable
@@ -73,19 +101,32 @@ export function TracingGanttChart(props: TracingGanttChartProps): ReactElement {
             trace={trace}
             viewport={viewport}
             selectedSpan={selectedSpan}
-            onSpanClick={setSelectedSpan}
+            onSpanClick={handleSpanClick}
+            onEventClick={handleEventClick}
+            matchingSpanIds={search.matchingSpanIds}
+            focusedSpanId={search.matchingSpanIds[search.focusedMatchIndex]}
           />
         </GanttTableProvider>
       </Stack>
       {selectedSpan && (
         <>
-          <ResizableDivider parentRef={ganttChart} spacing={parseInt(theme.spacing(gap))} onMove={setTableWidth} />
-          <Box style={{ width: `${(1 - tableWidth) * 100}%` }} sx={{ overflow: 'auto' }}>
+          <ResizableDivider parentRef={ganttChart} onMove={setTableWidth} />
+          <Box
+            style={{
+              width: `${(1 - tableWidth) * 100}%`,
+              minWidth: `${(1 - tableWidth) * 100}%`,
+            }}
+            sx={{ overflow: 'auto' }}
+          >
             <DetailPane
               customLinks={customLinks}
               trace={trace}
               span={selectedSpan}
-              onCloseBtnClick={() => setSelectedSpan(undefined)}
+              actions={itemActions}
+              actionItem={selectedSpanActionItem}
+              focusedEvent={focusedEvent}
+              onClearFocusedEvent={handleClearFocusedEvent}
+              onCloseBtnClick={handleCloseDetailPane}
             />
           </Box>
         </>

@@ -11,8 +11,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { DatasourceSelector } from '@perses-dev/core';
-import { DatasourceSelectValue, isVariableDatasource } from '@perses-dev/plugin-system';
+import type { DatasourceSelectValue } from '@perses-dev/plugin-system';
+import { isVariableDatasource } from '@perses-dev/plugin-system';
+import type { DatasourceSelector } from '@perses-dev/spec';
 
 export const TEMPO_DATASOURCE_KIND = 'TempoDatasource' as const;
 
@@ -39,7 +40,7 @@ export function isDefaultTempoSelector(datasourceSelectValue: DatasourceSelectVa
  * Type guard to make sure a datasourceSelectValue is a Tempo one.
  */
 export function isTempoDatasourceSelector(
-  datasourceSelectValue: DatasourceSelectValue
+  datasourceSelectValue: DatasourceSelectValue,
 ): datasourceSelectValue is TempoDatasourceSelector {
   return isVariableDatasource(datasourceSelectValue) || datasourceSelectValue.kind === TEMPO_DATASOURCE_KIND;
 }

@@ -11,20 +11,19 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import {
-  DatasourceSelect,
-  DatasourceSelectProps,
-  isVariableDatasource,
-  OptionsEditorProps,
-} from '@perses-dev/plugin-system';
-import { ReactElement, useCallback } from 'react';
-import { produce } from 'immer';
 import { Stack } from '@mui/material';
-import { DATASOURCE_KIND, DEFAULT_DATASOURCE } from '../constants';
+import { createModEnterHandler } from '@perses-dev/dashboards';
+import type { DatasourceSelectProps, OptionsEditorProps } from '@perses-dev/plugin-system';
+import { DatasourceSelect, isVariableDatasource } from '@perses-dev/plugin-system';
+import { produce } from 'immer';
+import type { ReactElement } from 'react';
+import { useCallback } from 'react';
+
 import { ClickQLEditor } from '../../components';
 import { queryExample } from '../../components/constants';
+import { DATASOURCE_KIND, DEFAULT_DATASOURCE } from '../constants';
 import { useQueryState } from '../query-editor-model';
-import { ClickHouseLogQuerySpec } from './click-house-log-query-types';
+import type { ClickHouseLogQuerySpec } from './click-house-log-query-types';
 
 type ClickHouseQueryEditorProps = OptionsEditorProps<ClickHouseLogQuerySpec>;
 
@@ -39,7 +38,7 @@ export function ClickHouseLogQueryEditor(props: ClickHouseQueryEditorProps): Rea
       onChange(
         produce(value, (draft) => {
           draft.datasource = newDatasourceSelection;
-        })
+        }),
       );
       return;
     }
@@ -47,11 +46,11 @@ export function ClickHouseLogQueryEditor(props: ClickHouseQueryEditorProps): Rea
   };
 
   // Immediate query execution on Enter or blur
-  const handleQueryExecute = (query: string) => {
+  const handleQueryExecute = (query: string): void => {
     onChange(
       produce(value, (draft) => {
         draft.query = query;
-      })
+      }),
     );
   };
 
@@ -59,7 +58,7 @@ export function ClickHouseLogQueryEditor(props: ClickHouseQueryEditorProps): Rea
     (e: string) => {
       handleQueryChange(e);
     },
-    [handleQueryChange]
+    [handleQueryChange],
   );
 
   const examplesStyle: React.CSSProperties = {
@@ -86,12 +85,7 @@ export function ClickHouseLogQueryEditor(props: ClickHouseQueryEditorProps): Rea
         value={query}
         onChange={handleClickHouseQueryChange}
         onBlur={handleQueryBlur}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
-            event.preventDefault();
-            handleQueryExecute(query);
-          }
-        }}
+        onKeyDown={createModEnterHandler(() => handleQueryExecute(query))}
         placeholder="Enter ClickHouse SQL query"
       />
 

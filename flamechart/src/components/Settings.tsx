@@ -11,13 +11,15 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { ReactElement, useState, useMemo } from 'react';
-import RefreshIcon from 'mdi-material-ui/Refresh';
-import PaletteIcon from 'mdi-material-ui/Palette';
 import { Stack, Button, useTheme, MenuItem, Menu, Fade } from '@mui/material';
 import { ToolbarIconButton, InfoTooltip } from '@perses-dev/components';
+import PaletteIcon from 'mdi-material-ui/Palette';
+import RefreshIcon from 'mdi-material-ui/Refresh';
+import type { ReactElement } from 'react';
+import { useState, useMemo } from 'react';
+
+import type { FlameChartOptions } from '../flame-chart-model';
 import { TOOLTIP_TEXT } from '../utils/ui-text';
-import { FlameChartOptions } from '../flame-chart-model';
 
 export interface SettingsProps {
   value: FlameChartOptions;
@@ -39,27 +41,23 @@ export function Settings(props: SettingsProps): ReactElement {
     minWidth: 'auto',
   };
 
-  const handleChangeColorShemeClick = (event: React.MouseEvent<HTMLElement>) => {
+  const handleChangeColorShemeClick = (event: React.MouseEvent<HTMLElement>): void => {
     setAnchorEl(event.currentTarget);
   };
 
-  const handleByPackageNameClick = () => {
+  const handleByPackageNameClick = (): void => {
     onChangePalette('package-name');
     handleClose();
   };
 
-  const handleByValueClick = () => {
+  const handleByValueClick = (): void => {
     onChangePalette('value');
     handleClose();
   };
 
-  const handleClose = () => {
+  const handleClose = (): void => {
     setAnchorEl(null);
   };
-
-  const isTableSelected = () => selectedView === 'table';
-  const isFlameGraphSelected = () => selectedView === 'flame-graph';
-  const isBothSelected = () => selectedView === 'both';
 
   // Update selected view based on the value of showTable and showFlameGraph
   const selectedView: 'table' | 'flame-graph' | 'both' | 'none' = useMemo(() => {
@@ -73,6 +71,10 @@ export function Settings(props: SettingsProps): ReactElement {
       return 'flame-graph';
     }
   }, [value.showTable, value.showFlameGraph]);
+
+  const isTableSelected = (): boolean => selectedView === 'table';
+  const isFlameGraphSelected = (): boolean => selectedView === 'flame-graph';
+  const isBothSelected = (): boolean => selectedView === 'both';
 
   return (
     <Stack spacing="10px" direction="row" justifyContent="center" alignItems="center">

@@ -12,8 +12,10 @@
 // limitations under the License.
 
 import { HTTPSettingsEditor } from '@perses-dev/plugin-system';
-import React, { ReactElement } from 'react';
-import { TempoDatasourceSpec } from './tempo-datasource-types';
+import type { ReactElement } from 'react';
+import React from 'react';
+
+import type { TempoDatasourceSpec } from './tempo-datasource-types';
 
 export interface TempoDatasourceEditorProps {
   value: TempoDatasourceSpec;
@@ -39,7 +41,7 @@ export function TempoDatasourceEditor(props: TempoDatasourceEditorProps): ReactE
             method: 'GET',
           },
           {
-            endpointPattern: '/api/traces',
+            endpointPattern: '/api/v2/traces',
             method: 'GET',
           },
           {

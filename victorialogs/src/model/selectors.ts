@@ -11,8 +11,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { DatasourceSelector } from '@perses-dev/core';
-import { DatasourceSelectValue, isVariableDatasource } from '@perses-dev/plugin-system';
+import type { DatasourceSelectValue } from '@perses-dev/plugin-system';
+import { isVariableDatasource } from '@perses-dev/plugin-system';
+import type { DatasourceSelector } from '@perses-dev/spec';
 
 export const VICTORIALOGS_DATASOURCE_KIND = 'VictoriaLogsDatasource' as const;
 
@@ -23,13 +24,13 @@ export interface VictoriaLogsDatasourceSelector extends DatasourceSelector {
 export const DEFAULT_VICTORIALOGS: VictoriaLogsDatasourceSelector = { kind: VICTORIALOGS_DATASOURCE_KIND };
 
 export function isDefaultVictoriaLogsSelector(
-  datasourceSelectValue: DatasourceSelectValue<VictoriaLogsDatasourceSelector>
+  datasourceSelectValue: DatasourceSelectValue<VictoriaLogsDatasourceSelector>,
 ): boolean {
   return !isVariableDatasource(datasourceSelectValue) && datasourceSelectValue.name === undefined;
 }
 
 export function isVictoriaLogsDatasourceSelector(
-  datasourceSelectValue: DatasourceSelectValue<DatasourceSelector>
+  datasourceSelectValue: DatasourceSelectValue<DatasourceSelector>,
 ): datasourceSelectValue is VictoriaLogsDatasourceSelector {
   return isVariableDatasource(datasourceSelectValue) || datasourceSelectValue.kind === VICTORIALOGS_DATASOURCE_KIND;
 }

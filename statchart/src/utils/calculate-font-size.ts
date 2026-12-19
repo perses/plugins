@@ -11,7 +11,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { FontSizeOption, useChartsTheme } from '@perses-dev/components';
+import type { FontSizeOption } from '@perses-dev/components';
+import { useChartsTheme } from '@perses-dev/components';
 
 interface CalculateFontSize {
   text: string;
@@ -36,6 +37,15 @@ function getGlobalCanvasContext(): CanvasRenderingContext2D {
 }
 
 /**
+ * Measure the pixel width of text at a given font weight and size.
+ */
+export function measureTextWidth(text: string, fontWeight: number, fontSize: number, fontFamily: string): number {
+  const ctx = getGlobalCanvasContext();
+  ctx.font = `${fontWeight} ${fontSize}px ${fontFamily}`;
+  return ctx.measureText(text).width;
+}
+
+/**
  * Find the optimal font size given available space
  */
 export function useOptimalFontSize({
@@ -56,7 +66,7 @@ export function useOptimalFontSize({
   }
 
   const textStyle = echartsTheme.textStyle;
-  const fontSize = Number(textStyle?.fontSize) ?? 12;
+  const fontSize = Number(textStyle?.fontSize ?? 12);
   const fontFamily = textStyle?.fontFamily ?? 'Lato';
 
   // set the font on the canvas context

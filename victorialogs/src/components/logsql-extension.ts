@@ -13,7 +13,8 @@
 
 import { LRLanguage } from '@codemirror/language';
 import { parser } from '@grafana/lezer-logql';
-import { Extension } from '@uiw/react-codemirror';
+import type { Extension } from '@uiw/react-codemirror';
+
 import { logsqlHighlight } from './logsql-highlight';
 
 function logsqlLanguage(): LRLanguage {
@@ -28,7 +29,7 @@ function logsqlLanguage(): LRLanguage {
   });
 }
 
-export function LogsQLExtension(): Array<LRLanguage | Extension> {
+export function createLogsQLExtension(): Array<LRLanguage | Extension> {
   const language = logsqlLanguage();
   return [language];
 }

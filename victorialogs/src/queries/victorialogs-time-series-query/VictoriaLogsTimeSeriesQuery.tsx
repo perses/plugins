@@ -11,10 +11,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { TimeSeriesQueryPlugin, parseVariables } from '@perses-dev/plugin-system';
+import type { TimeSeriesQueryPlugin } from '@perses-dev/plugin-system';
+import { parseVariables } from '@perses-dev/plugin-system';
+
 import { getVictoriaLogsTimeSeriesData } from './query';
+import type { VictoriaLogsTimeSeriesQuerySpec } from './types';
 import { VictoriaLogsQueryEditor } from './VictoriaLogsTimeSeriesQueryEditor';
-import { VictoriaLogsTimeSeriesQuerySpec } from './types';
 
 export const VictoriaLogsTimeSeriesQuery: TimeSeriesQueryPlugin<VictoriaLogsTimeSeriesQuerySpec> = {
   getTimeSeriesData: getVictoriaLogsTimeSeriesData,
@@ -22,7 +24,7 @@ export const VictoriaLogsTimeSeriesQuery: TimeSeriesQueryPlugin<VictoriaLogsTime
   createInitialOptions: () => ({ query: '' }),
   dependsOn: (spec) => {
     const queryVariables = parseVariables(spec.query);
-    const allVariables = [...new Set([...queryVariables])];
+    const allVariables = [...new Set(queryVariables)];
     return {
       variables: allVariables,
     };

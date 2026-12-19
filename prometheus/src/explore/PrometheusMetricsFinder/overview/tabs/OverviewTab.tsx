@@ -11,8 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { DatasourceSelector } from '@perses-dev/core';
-import { ReactElement, useMemo, useState } from 'react';
+import type { SelectChangeEvent, StackProps } from '@mui/material';
 import {
   Autocomplete,
   Button,
@@ -22,23 +21,25 @@ import {
   IconButton,
   MenuItem,
   Select,
-  SelectChangeEvent,
   Skeleton,
   Stack,
-  StackProps,
   TextField,
   Typography,
   useMediaQuery,
   useTheme,
 } from '@mui/material';
-import PlusIcon from 'mdi-material-ui/Plus';
+import { ErrorAlert } from '@perses-dev/components';
+import type { DatasourceSelector } from '@perses-dev/spec';
 import CheckIcon from 'mdi-material-ui/Check';
 import CloseIcon from 'mdi-material-ui/Close';
-import { ErrorAlert } from '@perses-dev/components';
-import { LabelFilter, LabelValueCounter, Operator } from '../../types';
-import { ListboxComponent } from '../../filter/FilterInputs';
-import { useMetricMetadata, useSeriesStates } from '../../utils';
+import PlusIcon from 'mdi-material-ui/Plus';
+import type { ReactElement } from 'react';
+import { useMemo, useState } from 'react';
+
 import { MetricChip } from '../../display/MetricChip';
+import { ListboxComponent } from '../../filter/FilterInputs';
+import type { LabelFilter, LabelValueCounter, Operator } from '../../types';
+import { useMetricMetadata, useSeriesStates } from '../../utils';
 
 export interface LabelValuesRowProps extends StackProps {
   label: string;
@@ -197,7 +198,7 @@ export function LabelValuesTable({
   ...props
 }: LabelValuesTableProps): ReactElement {
   const labels: string[] = useMemo(() => {
-    return [...labelValueCounters.keys()].sort();
+    return [...labelValueCounters.keys()].toSorted();
   }, [labelValueCounters]);
 
   if (isLoading) {
@@ -234,6 +235,7 @@ export interface OverviewTabProps extends StackProps {
   metricName: string;
   datasource: DatasourceSelector;
   filters: LabelFilter[];
+  isMetadataEnabled?: boolean;
   onFilterAdd: (filter: LabelFilter) => void;
 }
 
@@ -241,11 +243,18 @@ export function OverviewTab({
   metricName,
   datasource,
   filters,
+  isMetadataEnabled = true,
   onFilterAdd,
   ...props
 }: OverviewTabProps): ReactElement {
-  const { metadata, isLoading: isMetadataLoading, error: metadataError } = useMetricMetadata(metricName, datasource);
-  const { series, labelValueCounters, isLoading, error } = useSeriesStates(metricName, filters, datasource);
+  const {
+    metadata,
+    isPending: isMetadataPending,
+    error: metadataError,
+  } = useMetricMetadata(metricName, datasource, isMetadataEnabled);
+  // A disabled query stays pending, so only show skeletons while metadata is actually requested.
+  const isMetadataLoading = isMetadataEnabled && isMetadataPending;
+  const { series, labelValueCounters, isPending, error } = useSeriesStates(metricName, filters, datasource);
 
   return (
     <Stack gap={2} {...props}>
@@ -264,41 +273,36 @@ export function OverviewTab({
           )}
         </Stack>
         <Stack gap={1} justifyContent="center">
-          {isMetadataLoading ? (
-            <Skeleton variant="rounded" width={75} />
-          ) : metadataError ? (
+          {isMetadataLoading && <Skeleton variant="rounded" width={75} />}
+          {!isMetadataLoading && metadataError && (
             <Chip label="failed to fetch" color="error" sx={{ fontStyle: 'italic' }} />
-          ) : (
-            <MetricChip label={metadata?.type ?? 'unknown'} />
           )}
+          {!isMetadataLoading && !metadataError && <MetricChip label={metadata?.type ?? 'unknown'} />}
           <Typography>
-            Result:{' '}
-            {isLoading ? (
-              <Skeleton variant="text" width={20} sx={{ display: 'inline-block' }} />
-            ) : error ? (
-              <strong>failed to fetch series</strong>
-            ) : (
-              <strong>{series?.length ?? 'unknown'} series</strong>
-            )}
+            Result: {isPending && <Skeleton variant="text" width={20} sx={{ display: 'inline-block' }} />}
+            {!isPending && error && <strong>failed to fetch series</strong>}
+            {!isPending && !error && <strong>{series?.length ?? 'unknown'} series</strong>}
           </Typography>
         </Stack>
       </Stack>
 
-      {error ? (
+      {error && (
         <ErrorAlert
           error={{
             name: `Failed to fetch series ${error?.status && `(${error.status})`}`,
             message: error?.message ?? 'Failed to fetch series',
           }}
         />
-      ) : series?.length === 0 ? (
+      )}
+      {!error && series?.length === 0 && (
         <Stack {...props}>
           <Typography sx={{ color: (theme) => theme.palette.warning.main }}>
             No series found with current filters.
           </Typography>
         </Stack>
-      ) : (
-        <LabelValuesTable labelValueCounters={labelValueCounters} onFilterAdd={onFilterAdd} isLoading={isLoading} />
+      )}
+      {!error && series?.length !== 0 && (
+        <LabelValuesTable labelValueCounters={labelValueCounters} onFilterAdd={onFilterAdd} isLoading={isPending} />
       )}
     </Stack>
   );

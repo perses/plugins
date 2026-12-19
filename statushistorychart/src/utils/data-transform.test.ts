@@ -11,9 +11,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { TimeSeriesData } from '@perses-dev/core';
-import { PanelData } from '@perses-dev/plugin-system';
+import type { PanelData } from '@perses-dev/plugin-system';
+import type { TimeSeriesData } from '@perses-dev/spec';
 import { renderHook } from '@testing-library/react';
+
 import { useStatusHistoryDataModel } from './data-transform';
 
 describe('useStatusHistoryDataModel', () => {
@@ -50,8 +51,10 @@ describe('useStatusHistoryDataModel', () => {
             },
           ],
         },
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        definition: { query: 'some-query' } as any,
+        definition: {
+          kind: 'TimeSeriesQuery',
+          spec: { plugin: { kind: 'PrometheusTimeSeriesQuery', spec: { query: 'some-query' } } },
+        },
       },
     ];
     const colors = ['#ff0000', '#00ff00'];

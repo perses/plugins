@@ -1,13 +1,13 @@
 module: "github.com/perses/plugins/staticlistvariable@v0"
-language: {
-	version: "v0.15.1"
-}
-source: {
-	kind: "git"
-}
+language: version: "v0.18.0"
+source: kind:      "git"
 deps: {
 	"github.com/perses/perses/cue@v0": {
-		v:       "v0.53.0-rc.0"
+		v:       "v0.55.0-rc.1"
+		default: true
+	}
+	"github.com/perses/spec/cue@v0": {
+		v:       "v0.4.0-beta.2"
 		default: true
 	}
 }

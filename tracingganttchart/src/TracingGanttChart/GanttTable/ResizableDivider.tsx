@@ -11,24 +11,27 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { MouseEvent as ReactMouseEvent, ReactElement, useEffect, useState } from 'react';
 import { Box, styled } from '@mui/material';
 import { useEvent } from '@perses-dev/plugin-system';
+import type { MouseEvent as ReactMouseEvent, ReactElement } from 'react';
+import { useEffect, useState } from 'react';
 
 interface ResizableDividerProps {
-  parentRef: React.RefObject<Element>;
-  spacing?: number;
+  parentRef: React.RefObject<Element | null>;
   onMove: (left: number) => void;
 }
 
 export function ResizableDivider(props: ResizableDividerProps): ReactElement {
-  const { parentRef, spacing = 0, onMove } = props;
+  const { parentRef, onMove } = props;
   const [isResizing, setResizing] = useState(false);
+  const [spacing, setSpacing] = useState(0);
 
   const handleMouseDown = (e: ReactMouseEvent): void => {
     // disable any default actions (text selection, etc.)
     e.preventDefault();
 
+    // read the flex gap once per drag instead of on every mousemove
+    setSpacing(parentRef.current ? parseFloat(getComputedStyle(parentRef.current).columnGap) || 0 : 0);
     setResizing(true);
   };
 
@@ -36,8 +39,12 @@ export function ResizableDivider(props: ResizableDividerProps): ReactElement {
   const handleMouseMove = useEvent((e: MouseEvent) => {
     if (!parentRef.current) return;
 
-    const offsetX = e.clientX - parentRef.current.getBoundingClientRect().left + spacing;
-    const leftPercent = offsetX / parentRef.current.getBoundingClientRect().width;
+    const parentRect = parentRef.current.getBoundingClientRect();
+
+    // The parent can be a flex row, for example: [leftPercent] [gap] [divider] [gap] [1-leftPercent].
+    // Without considering spacing, leftPercent would be wrong because it ignores the flex gap between the divider and the element.
+    const offsetX = e.clientX - parentRect.left + spacing;
+    const leftPercent = offsetX / parentRect.width;
 
     if (0.05 <= leftPercent && leftPercent <= 0.95) {
       onMove(leftPercent);
@@ -81,6 +88,7 @@ export function ResizableDivider(props: ResizableDividerProps): ReactElement {
 const ResizableDividerBox = styled(Box)(({ theme }) => ({
   position: 'relative',
   width: '1px',
+  minWidth: '1px',
   height: '100%',
   backgroundColor: theme.palette.divider,
   cursor: 'col-resize',

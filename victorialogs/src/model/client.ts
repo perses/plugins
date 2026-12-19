@@ -11,7 +11,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import {
+import type { FetchFn } from '@perses-dev/client';
+
+import type {
   VictoriaLogsStreamQueryRangeResponse,
   VictoriaLogsStatsQueryRangeResponse,
   VictoriaLogsFieldNamesResponse,
@@ -47,6 +49,7 @@ export interface VictoriaLogsFieldValuesParams extends VictoriaLogsBaseParams {
 export interface VictoriaLogsApiOptions {
   datasourceUrl: string;
   headers?: VictoriaLogsRequestHeaders;
+  fetch?: FetchFn;
 }
 
 export interface VictoriaLogsClient {
@@ -55,19 +58,19 @@ export interface VictoriaLogsClient {
   };
   streamQueryRange: (
     params: VictoriaLogsStreamQueryRangeParams,
-    headers?: VictoriaLogsRequestHeaders
+    headers?: VictoriaLogsRequestHeaders,
   ) => Promise<VictoriaLogsStreamQueryRangeResponse>;
   statsQueryRange: (
     params: VictoriaLogsStatsQueryRangeParams,
-    headers?: VictoriaLogsRequestHeaders
+    headers?: VictoriaLogsRequestHeaders,
   ) => Promise<VictoriaLogsStatsQueryRangeResponse>;
   fieldNames: (
     params: VictoriaLogsFieldNamesParams,
-    headers?: VictoriaLogsRequestHeaders
+    headers?: VictoriaLogsRequestHeaders,
   ) => Promise<VictoriaLogsFieldNamesResponse>;
   fieldValues: (
     params: VictoriaLogsFieldValuesParams,
-    headers?: VictoriaLogsRequestHeaders
+    headers?: VictoriaLogsRequestHeaders,
   ) => Promise<VictoriaLogsFieldValuesResponse>;
 }
 
@@ -91,7 +94,7 @@ function buildUrl(path: string, datasourceUrl: string): URL {
 
 export async function streamQueryRange(
   params: VictoriaLogsStreamQueryRangeParams,
-  options: VictoriaLogsApiOptions
+  options: VictoriaLogsApiOptions,
 ): Promise<VictoriaLogsStreamQueryRangeResponse> {
   const url = buildUrl('/select/logsql/query', options.datasourceUrl);
   const postData: Record<string, string> = {
@@ -103,7 +106,8 @@ export async function streamQueryRange(
   if (params?.offset) postData['offset'] = params.offset.toString();
 
   const data = new URLSearchParams(postData).toString();
-  const response = await fetch(url.toString(), {
+  const doFetch = options.fetch ?? fetch;
+  const response = await doFetch(url.toString(), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/x-www-form-urlencoded',
@@ -142,7 +146,7 @@ export async function streamQueryRange(
 
 export async function statsQueryRange(
   params: VictoriaLogsStatsQueryRangeParams,
-  options: VictoriaLogsApiOptions
+  options: VictoriaLogsApiOptions,
 ): Promise<VictoriaLogsStatsQueryRangeResponse> {
   const url = buildUrl('/select/logsql/stats_query_range', options.datasourceUrl);
   const postData: Record<string, string> = {
@@ -153,7 +157,8 @@ export async function statsQueryRange(
   if (params?.step) postData['step'] = params.step.toString();
 
   const data = new URLSearchParams(postData).toString();
-  const response = await fetch(url.toString(), {
+  const doFetch = options.fetch ?? fetch;
+  const response = await doFetch(url.toString(), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/x-www-form-urlencoded',
@@ -167,7 +172,7 @@ export async function statsQueryRange(
 
 export async function fieldNames(
   params: VictoriaLogsFieldNamesParams,
-  options: VictoriaLogsApiOptions
+  options: VictoriaLogsApiOptions,
 ): Promise<VictoriaLogsFieldNamesResponse> {
   const url = buildUrl('/select/logsql/field_names', options.datasourceUrl);
   const postData: Record<string, string> = {
@@ -177,7 +182,8 @@ export async function fieldNames(
   if (params.end) postData['end'] = params.end;
 
   const data = new URLSearchParams(postData).toString();
-  const response = await fetch(url.toString(), {
+  const doFetch = options.fetch ?? fetch;
+  const response = await doFetch(url.toString(), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/x-www-form-urlencoded',
@@ -191,7 +197,7 @@ export async function fieldNames(
 
 export async function fieldValues(
   params: VictoriaLogsFieldValuesParams,
-  options: VictoriaLogsApiOptions
+  options: VictoriaLogsApiOptions,
 ): Promise<VictoriaLogsFieldValuesResponse> {
   const url = buildUrl(`/select/logsql/field_values`, options.datasourceUrl);
   const postData: Record<string, string> = {
@@ -202,7 +208,8 @@ export async function fieldValues(
   if (params.end) postData['end'] = params.end;
 
   const data = new URLSearchParams(postData).toString();
-  const response = await fetch(url.toString(), {
+  const doFetch = options.fetch ?? fetch;
+  const response = await doFetch(url.toString(), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/x-www-form-urlencoded',

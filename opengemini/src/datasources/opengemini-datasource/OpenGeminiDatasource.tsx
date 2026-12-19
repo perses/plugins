@@ -11,7 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { fetch } from '@perses-dev/core';
+import { fetch } from '@perses-dev/client';
 import { DatasourcePlugin } from '@perses-dev/plugin-system';
 import {
   OpenGeminiDatasourceSpec,

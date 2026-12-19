@@ -12,13 +12,16 @@
 // limitations under the License.
 
 import { ChartsProvider, testChartsTheme } from '@perses-dev/components';
-import { screen } from '@testing-library/dom';
-import { render, RenderResult } from '@testing-library/react';
-import { otlptracev1 } from '@perses-dev/core';
+import type * as otlptracev1 from '@perses-dev/spec/dist/dashboard/query-type/otlp/trace/v1/trace';
+import { fireEvent, screen } from '@testing-library/dom';
+import type { RenderResult } from '@testing-library/react';
+import { render } from '@testing-library/react';
+
 import * as exampleTrace from '../../test/traces/example_otlp.json';
 import { getTraceModel } from '../trace';
 import { GanttTableProvider } from './GanttTableProvider';
-import { SpanDuration, SpanDurationProps } from './SpanDuration';
+import type { SpanDurationProps } from './SpanDuration';
+import { SpanDuration } from './SpanDuration';
 
 describe('SpanDuration', () => {
   const trace = getTraceModel(exampleTrace as otlptracev1.TracesData);
@@ -28,7 +31,7 @@ describe('SpanDuration', () => {
         <GanttTableProvider>
           <SpanDuration {...props} />
         </GanttTableProvider>
-      </ChartsProvider>
+      </ChartsProvider>,
     );
   };
 
@@ -43,7 +46,7 @@ describe('SpanDuration', () => {
     });
     expect(screen.getByText('150ms')).toBeInTheDocument();
     expect(parseInt(screen.getByText('150ms').style.left)).toEqual(44); // 44%, on the right side of the span bar
-    expect(screen.getByTestId('span-duration-bar').style.backgroundColor).toEqual('rgba(83, 83, 83, 0.9)');
+    expect(screen.getByTestId('span-duration-bar').style.backgroundColor).toEqual('rgba(172, 170, 83, 0.9)');
   });
 
   it('render span bar duration on left side', () => {
@@ -70,5 +73,53 @@ describe('SpanDuration', () => {
     });
     expect(screen.getByText('150ms')).toBeInTheDocument();
     expect(screen.getByTestId('span-duration-bar').style.backgroundColor).toEqual('rgb(0, 114, 178)'); // #0072B2 from Perses color palette (theme-gen.ts)
+  });
+
+  it('render event markers at the time of the event', () => {
+    const span = trace.rootSpans[0]!.childSpans[0]!;
+    const onEventClick = vi.fn();
+    renderComponent({
+      options: {},
+      span,
+      viewport: {
+        startTimeUnixMs: trace.startTimeUnixMs,
+        endTimeUnixMs: trace.endTimeUnixMs,
+      },
+      onEventClick,
+    });
+    const marker = screen.getByRole('button', { name: 'Event event1_name' });
+    expect(parseFloat(marker.style.left)).toBeCloseTo(15); // event at 150ms of a 1s trace
+
+    fireEvent.click(marker);
+    expect(onEventClick).toHaveBeenCalledWith(span, 0);
+  });
+
+  it('does not include event markers outside the viewport in the tab order', () => {
+    const span = trace.rootSpans[0]!.childSpans[0]!;
+    renderComponent({
+      options: {},
+      span,
+      viewport: {
+        startTimeUnixMs: trace.startTimeUnixMs + 200,
+        endTimeUnixMs: trace.startTimeUnixMs + 400,
+      },
+      onEventClick: vi.fn(),
+    });
+
+    expect(screen.getByRole('button', { name: 'Event event1_name' })).toHaveAttribute('tabindex', '-1');
+  });
+
+  it('renders non-interactive event markers without an event click handler', () => {
+    renderComponent({
+      options: {},
+      span: trace.rootSpans[0]!.childSpans[0]!,
+      viewport: {
+        startTimeUnixMs: trace.startTimeUnixMs,
+        endTimeUnixMs: trace.endTimeUnixMs,
+      },
+    });
+
+    expect(screen.queryByRole('button', { name: 'Event event1_name' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('event1_name')).not.toHaveAttribute('tabindex');
   });
 });

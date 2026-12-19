@@ -11,14 +11,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { pluginReact } from '@rsbuild/plugin-react';
 import { createConfigForPlugin } from '../rsbuild.shared';
 
 export default createConfigForPlugin({
   name: 'VictoriaLogs',
   rsbuildConfig: {
     server: { port: 3121 },
-    plugins: [pluginReact()],
   },
   moduleFederation: {
     exposes: {
@@ -29,8 +27,9 @@ export default createConfigForPlugin({
       './VictoriaLogsFieldValuesVariable': './src/variables/victorialogs-field-values',
     },
     shared: {
-      react: { requiredVersion: '18.2.0', singleton: true },
-      'react-dom': { requiredVersion: '18.2.0', singleton: true },
+      react: { requiredVersion: '^18.3.0 || ^19.0.0', singleton: true },
+      'react/jsx-runtime': { requiredVersion: '^18.3.0 || ^19.0.0', singleton: true },
+      'react-dom': { requiredVersion: '^18.3.0 || ^19.0.0', singleton: true },
       echarts: { singleton: true },
       'date-fns': { singleton: true },
       'date-fns-tz': { singleton: true },

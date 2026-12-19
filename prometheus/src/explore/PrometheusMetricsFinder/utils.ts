@@ -11,11 +11,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { DatasourceSelector, StatusError } from '@perses-dev/core';
-import { useDatasourceClient, useTimeRange } from '@perses-dev/plugin-system';
-import { useQuery, UseQueryResult } from '@tanstack/react-query';
+import type { StatusError } from '@perses-dev/client';
+import { useDatasourceClient, useTimeRange, useVariableValues, useDatasourceStore } from '@perses-dev/plugin-system';
+import type { DatasourceSelector } from '@perses-dev/spec';
+import type { UseQueryResult } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
-import {
+
+import type {
   LabelNamesRequestParameters,
   LabelValuesRequestParameters,
   LabelValuesResponse,
@@ -27,30 +30,36 @@ import {
   SeriesRequestParameters,
   SeriesResponse,
 } from '../../model';
-import { computeFilterExpr, LabelFilter, LabelValueCounter } from './types';
+import { getInterpolatedRequestOptions } from '../../plugins/interpolation';
+import type { LabelFilter, LabelValueCounter } from './types';
+import { computeFilterExpr } from './types';
 
 // Retrieve metric metadata from the Prometheus API
 export function useMetricMetadata(
   metricName: string,
   datasource: DatasourceSelector,
-  enabled?: boolean
+  enabled = true,
 ): {
-  isLoading: false | true;
+  isPending: boolean;
   metadata: MetricMetadata | undefined;
   error: StatusError | null;
 } {
   const { data: client } = useDatasourceClient<PrometheusClient>(datasource);
+  const datasourceStore = useDatasourceStore();
+  const variableState = useVariableValues();
 
   // histograms and summaries timeseries desc are not always added to prefixed timeseries
   const name = metricName.replace(/(_count|_sum|_bucket)$/, '');
 
-  const { data, isLoading, error } = useQuery<MetricMetadataResponse, StatusError>({
+  const { data, isPending, error } = useQuery<MetricMetadataResponse, StatusError>({
     enabled: !!client && enabled,
     queryKey: ['metricMetadata', name], // Not indexed on datasource, assuming a metric metadata should be similar across datasources
     queryFn: async () => {
       const params: MetricMetadataRequestParameters = { metric: name };
 
-      return await client!.metricMetadata(params);
+      const interpolatedOptions = await getInterpolatedRequestOptions(datasourceStore, datasource, variableState);
+
+      return await client!.metricMetadata(params, interpolatedOptions);
     },
   });
 
@@ -64,17 +73,19 @@ export function useMetricMetadata(
     return undefined;
   }, [data, name]);
 
-  return { metadata, isLoading, error };
+  return { metadata, isPending, error };
 }
 
 export function useLabels(
   filters: LabelFilter[],
-  datasource: DatasourceSelector
+  datasource: DatasourceSelector,
 ): UseQueryResult<LabelValuesResponse, StatusError> {
   const {
     absoluteTimeRange: { start, end },
   } = useTimeRange();
   const { data: client } = useDatasourceClient<PrometheusClient>(datasource);
+  const datasourceStore = useDatasourceStore();
+  const variableState = useVariableValues();
 
   return useQuery<LabelValuesResponse, StatusError>({
     enabled: !!client,
@@ -88,7 +99,9 @@ export function useLabels(
         params['match[]'] = [`{${computeFilterExpr(filters)}}`];
       }
 
-      return await client!.labelNames(params);
+      const interpolatedOptions = await getInterpolatedRequestOptions(datasourceStore, datasource, variableState);
+
+      return await client!.labelNames(params, interpolatedOptions);
     },
   });
 }
@@ -97,12 +110,14 @@ export function useLabels(
 export function useLabelValues(
   labelName: string,
   filters: LabelFilter[],
-  datasource: DatasourceSelector
+  datasource: DatasourceSelector,
 ): UseQueryResult<LabelValuesResponse, StatusError> {
   const {
     absoluteTimeRange: { start, end },
   } = useTimeRange();
   const { data: client } = useDatasourceClient<PrometheusClient>(datasource);
+  const datasourceStore = useDatasourceStore();
+  const variableState = useVariableValues();
 
   return useQuery<LabelValuesResponse, StatusError>({
     enabled: !!client,
@@ -117,7 +132,9 @@ export function useLabelValues(
         params['match[]'] = [`{${computeFilterExpr(filters)}}`];
       }
 
-      return await client!.labelValues(params);
+      const interpolatedOptions = await getInterpolatedRequestOptions(datasourceStore, datasource, variableState);
+
+      return await client!.labelValues(params, interpolatedOptions);
     },
   });
 }
@@ -127,11 +144,11 @@ export function useLabelValues(
 export function useSeriesStates(
   metricName: string,
   filters: LabelFilter[],
-  datasource: DatasourceSelector
+  datasource: DatasourceSelector,
 ): {
   series: Metric[] | undefined;
   labelValueCounters: Map<string, Array<{ labelValue: string; counter: number }>>;
-  isLoading: boolean;
+  isPending: boolean;
   isError: boolean;
   error: StatusError | null;
 } {
@@ -139,10 +156,12 @@ export function useSeriesStates(
     absoluteTimeRange: { start, end },
   } = useTimeRange();
   const { data: client } = useDatasourceClient<PrometheusClient>(datasource);
+  const datasourceStore = useDatasourceStore();
+  const variableState = useVariableValues();
 
   const {
     data: seriesData,
-    isLoading,
+    isPending,
     isError,
     error,
   } = useQuery<SeriesResponse, StatusError>({
@@ -155,7 +174,9 @@ export function useSeriesStates(
         end: end.valueOf() / 1000,
       };
 
-      return await client!.series(params);
+      const interpolatedOptions = await getInterpolatedRequestOptions(datasourceStore, datasource, variableState);
+
+      return await client!.series(params, interpolatedOptions);
     },
   });
 
@@ -185,5 +206,5 @@ export function useSeriesStates(
     return result;
   }, [seriesData]);
 
-  return { series: seriesData?.data, labelValueCounters, isLoading, isError, error };
+  return { series: seriesData?.data, labelValueCounters, isPending, isError, error };
 }

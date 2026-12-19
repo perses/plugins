@@ -11,24 +11,27 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import { InputLabel, Stack, ToggleButton, ToggleButtonGroup } from '@mui/material';
+import { OptionsEditorControl } from '@perses-dev/components';
+import { createModEnterHandler } from '@perses-dev/dashboards';
+import type { DatasourceSelectProps, OptionsEditorProps } from '@perses-dev/plugin-system';
 import {
   DatasourceSelect,
-  DatasourceSelectProps,
   isVariableDatasource,
-  OptionsEditorProps,
   useDatasourceSelectValueToSelector,
   useDatasourceClient,
   useTimeRange,
 } from '@perses-dev/plugin-system';
-import { InputLabel, Stack, ToggleButton, ToggleButtonGroup } from '@mui/material';
-import { ReactElement, useCallback, useMemo } from 'react';
 import { produce } from 'immer';
-import { OptionsEditorControl } from '@perses-dev/components';
+import type { ReactElement } from 'react';
+import { useCallback, useMemo } from 'react';
+
 import { LogQLEditor } from '../../components';
-import { isDefaultLokiSelector, LOKI_DATASOURCE_KIND, LokiDatasourceSelector, LokiClient } from '../../model';
+import type { LokiDatasourceSelector, LokiClient } from '../../model';
+import { isDefaultLokiSelector, LOKI_DATASOURCE_KIND } from '../../model';
 import { DATASOURCE_KIND, DEFAULT_DATASOURCE } from '../constants';
 import { useQueryState } from '../query-editor-model';
-import { LokiLogQuerySpec } from './loki-log-query-types';
+import type { LokiLogQuerySpec } from './loki-log-query-types';
 
 type LokiQueryEditorProps = OptionsEditorProps<LokiLogQuerySpec>;
 
@@ -38,7 +41,7 @@ export function LokiLogQueryEditor(props: LokiQueryEditorProps): ReactElement {
   const datasourceSelectValue = datasource ?? DEFAULT_DATASOURCE;
   const selectedDatasource = useDatasourceSelectValueToSelector(
     datasourceSelectValue,
-    LOKI_DATASOURCE_KIND
+    LOKI_DATASOURCE_KIND,
   ) as LokiDatasourceSelector;
   const { query, handleQueryChange, handleQueryBlur } = useQueryState(props);
 
@@ -62,7 +65,7 @@ export function LokiLogQueryEditor(props: LokiQueryEditorProps): ReactElement {
           // If they're using the default, just omit the datasource prop (i.e. set to undefined)
           const nextDatasource = isDefaultLokiSelector(newDatasourceSelection) ? undefined : newDatasourceSelection;
           draft.datasource = nextDatasource;
-        })
+        }),
       );
       return;
     }
@@ -70,19 +73,19 @@ export function LokiLogQueryEditor(props: LokiQueryEditorProps): ReactElement {
     throw new Error('Got unexpected non LokiQuery datasource selection');
   };
 
-  const handleLogsDirection = (_: React.MouseEvent, v: 'backward' | 'forward') =>
+  const handleLogsDirection = (_: React.MouseEvent, v: 'backward' | 'forward'): void =>
     onChange(
       produce(value, (draft: LokiLogQuerySpec) => {
         draft.direction = v;
-      })
+      }),
     );
 
   // Immediate query execution on Enter or blur
-  const handleQueryExecute = (query: string) => {
+  const handleQueryExecute = (query: string): void => {
     onChange(
       produce(value, (draft) => {
         draft.query = query;
-      })
+      }),
     );
   };
 
@@ -90,7 +93,7 @@ export function LokiLogQueryEditor(props: LokiQueryEditorProps): ReactElement {
     (e: string) => {
       handleQueryChange(e);
     },
-    [handleQueryChange]
+    [handleQueryChange],
   );
 
   return (
@@ -128,12 +131,7 @@ export function LokiLogQueryEditor(props: LokiQueryEditorProps): ReactElement {
           value={query}
           onChange={handleLogsQueryChange}
           onBlur={handleQueryBlur}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
-              event.preventDefault();
-              handleQueryExecute(query);
-            }
-          }}
+          onKeyDown={createModEnterHandler(() => handleQueryExecute(query))}
           placeholder='Enter LogQL query (e.g. {job="mysql"} |= "error")'
           completionConfig={completionConfig}
           // height="120px"

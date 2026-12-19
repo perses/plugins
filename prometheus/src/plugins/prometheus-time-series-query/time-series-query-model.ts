@@ -11,10 +11,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { DurationString } from '@perses-dev/core';
-import { DatasourceSelectValue } from '@perses-dev/plugin-system';
-import { PrometheusDatasourceSelector } from '../../model';
+import type { DatasourceSelectValue } from '@perses-dev/plugin-system';
+import type { DurationString } from '@perses-dev/spec';
 
+import type { PrometheusDatasourceSelector } from '../../model';
 /**
  * The spec/options for the PrometheusTimeSeriesQuery plugin.
  */
@@ -23,5 +23,14 @@ export interface PrometheusTimeSeriesQuerySpec {
   seriesNameFormat?: string;
   minStep?: DurationString;
   resolution?: number;
+  instant?: boolean;
+  /**
+   * Per-query toggle for the exemplars feature. Exemplars must be enabled on the
+   * selected datasource (`exemplars.enable`); this toggle cannot turn them on for
+   * a datasource that has them disabled. `undefined` (Auto) follows the datasource
+   * setting, `true` (On) fetches them when the datasource allows it, and `false`
+   * (Off) skips fetching for this query. Exemplars are only fetched for range queries.
+   */
+  enableExemplars?: boolean;
   datasource?: DatasourceSelectValue<PrometheusDatasourceSelector>;
 }

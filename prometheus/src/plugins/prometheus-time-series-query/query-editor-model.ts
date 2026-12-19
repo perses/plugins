@@ -11,11 +11,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { useState } from 'react';
+import type { OptionsEditorProps } from '@perses-dev/plugin-system';
+import type { DurationString } from '@perses-dev/spec';
 import { produce } from 'immer';
-import { OptionsEditorProps } from '@perses-dev/plugin-system';
-import { DurationString } from '@perses-dev/core';
-import { PrometheusTimeSeriesQuerySpec } from './time-series-query-model';
+import { useState } from 'react';
+
+import type { PrometheusTimeSeriesQuerySpec } from './time-series-query-model';
 
 export type PrometheusTimeSeriesQueryEditorProps = OptionsEditorProps<PrometheusTimeSeriesQuerySpec>;
 
@@ -55,7 +56,7 @@ export function useQueryState(props: PrometheusTimeSeriesQueryEditorProps): {
     onChange(
       produce(value, (draft) => {
         draft.query = query;
-      })
+      }),
     );
   };
 
@@ -91,7 +92,7 @@ export function useFormatState(props: PrometheusTimeSeriesQueryEditorProps): {
     onChange(
       produce(value, (draft) => {
         draft.seriesNameFormat = format;
-      })
+      }),
     );
   };
 
@@ -127,9 +128,54 @@ export function useMinStepState(props: PrometheusTimeSeriesQueryEditorProps): {
     onChange(
       produce(value, (draft) => {
         draft.minStep = minStep;
-      })
+      }),
     );
   };
 
   return { minStep, handleMinStepChange, handleMinStepBlur };
+}
+
+/**
+ * Hook to manage `instant` state. Since a checkbox/switch commits immediately, changes are propagated to the spec on
+ * toggle rather than on blur.
+ */
+export function useInstantState(props: PrometheusTimeSeriesQueryEditorProps): {
+  instant: boolean | undefined;
+  handleInstantChange: (instant: boolean | undefined) => void;
+} {
+  const { onChange, value } = props;
+
+  const instant = value.instant;
+
+  const handleInstantChange = (next: boolean | undefined): void => {
+    onChange(
+      produce(value, (draft) => {
+        draft.instant = next;
+      }),
+    );
+  };
+
+  return { instant, handleInstantChange };
+}
+
+/**
+ * Hook to manage `enableExemplars` state. The toggle commits immediately, like `instant`.
+ */
+export function useEnableExemplarsState(props: PrometheusTimeSeriesQueryEditorProps): {
+  enableExemplars: boolean | undefined;
+  handleEnableExemplarsChange: (enableExemplars: boolean | undefined) => void;
+} {
+  const { onChange, value } = props;
+
+  const enableExemplars = value.enableExemplars;
+
+  const handleEnableExemplarsChange = (next: boolean | undefined): void => {
+    onChange(
+      produce(value, (draft) => {
+        draft.enableExemplars = next;
+      }),
+    );
+  };
+
+  return { enableExemplars, handleEnableExemplarsChange };
 }

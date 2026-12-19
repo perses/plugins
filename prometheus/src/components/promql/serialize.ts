@@ -13,32 +13,37 @@
 
 // Forked from https://github.com/prometheus/prometheus/blob/65f610353919b1c7b42d3776c3a95b68046a6bba/web/ui/mantine-ui/src/promql/serialize.ts
 
-import { formatDuration, msToPrometheusDuration } from '@perses-dev/core';
-import ASTNode, {
-  VectorSelector,
-  matchType,
-  vectorMatchCardinality,
-  nodeType,
-  StartOrEnd,
-  MatrixSelector,
-} from './ast';
+import { convertTimeToDuration, formatDuration } from '@perses-dev/spec';
+
+import type { VectorSelector, StartOrEnd, MatrixSelector } from './ast';
+import type ASTNode from './ast';
+import { matchType, vectorMatchCardinality, nodeType } from './ast';
 import { aggregatorsWithParam, maybeParenthesizeBinopChild, escapeString } from './utils';
 
-const serializeAtAndOffset = (timestamp: number | null, startOrEnd: StartOrEnd, offset: number): string =>
-  `${timestamp !== null ? ` @ ${(timestamp / 1000).toFixed(3)}` : startOrEnd !== null ? ` @ ${startOrEnd}()` : ''}${
-    offset === 0
-      ? ''
-      : offset > 0
-        ? ` offset ${formatDuration(msToPrometheusDuration(offset))}`
-        : ` offset -${formatDuration(msToPrometheusDuration(-offset))}`
-  }`;
+const serializeAtAndOffset = (timestamp: number | null, startOrEnd: StartOrEnd, offset: number): string => {
+  let at = '';
+  if (timestamp !== null) {
+    at = ` @ ${(timestamp / 1000).toFixed(3)}`;
+  } else if (startOrEnd !== null) {
+    at = ` @ ${startOrEnd}()`;
+  }
+
+  let formattedOffset = '';
+  if (offset > 0) {
+    formattedOffset = ` offset ${formatDuration(convertTimeToDuration(offset))}`;
+  } else if (offset < 0) {
+    formattedOffset = ` offset -${formatDuration(convertTimeToDuration(-offset))}`;
+  }
+
+  return `${at}${formattedOffset}`;
+};
 
 const serializeSelector = (node: VectorSelector | MatrixSelector): string => {
   const matchers = node.matchers
     .filter((m) => !(m.name === '__name__' && m.type === matchType.equal && m.value === node.name))
     .map((m) => `${m.name}${m.type}"${escapeString(m.value)}"`);
 
-  const range = node.type === nodeType.matrixSelector ? `[${formatDuration(msToPrometheusDuration(node.range))}]` : '';
+  const range = node.type === nodeType.matrixSelector ? `[${formatDuration(convertTimeToDuration(node.range))}]` : '';
   const atAndOffset = serializeAtAndOffset(node.timestamp, node.startOrEnd, node.offset);
 
   return `${node.name}${matchers.length > 0 ? `{${matchers.join(',')}}` : ''}${range}${atAndOffset}`;
@@ -53,29 +58,31 @@ const serializeNode = (node: ASTNode, indent = 0, pretty = false, initialIndent 
   const initialInd = initialIndent ? ind : '';
 
   switch (node.type) {
-    case nodeType.aggregation:
-      return `${initialInd}${node.op}${
-        node.without
-          ? ` without(${node.grouping.join(', ')}) `
-          : node.grouping.length > 0
-            ? ` by(${node.grouping.join(', ')}) `
-            : ''
-      }(${childListSeparator}${
+    case nodeType.aggregation: {
+      let grouping = '';
+      if (node.without) {
+        grouping = ` without(${node.grouping.join(', ')}) `;
+      } else if (node.grouping.length > 0) {
+        grouping = ` by(${node.grouping.join(', ')}) `;
+      }
+
+      return `${initialInd}${node.op}${grouping}(${childListSeparator}${
         aggregatorsWithParam.includes(node.op) && node.param !== null
           ? `${serializeNode(node.param, childIndent, pretty)},${childSeparator}`
           : ''
       }${serializeNode(node.expr, childIndent, pretty)}${childListSeparator}${ind})`;
+    }
 
     case nodeType.subquery:
-      return `${initialInd}${serializeNode(node.expr, indent, pretty)}[${formatDuration(msToPrometheusDuration(node.range))}:${
-        node.step !== 0 ? formatDuration(msToPrometheusDuration(node.step)) : ''
+      return `${initialInd}${serializeNode(node.expr, indent, pretty)}[${formatDuration(convertTimeToDuration(node.range))}:${
+        node.step !== 0 ? formatDuration(convertTimeToDuration(node.step)) : ''
       }]${serializeAtAndOffset(node.timestamp, node.startOrEnd, node.offset)}`;
 
     case nodeType.parenExpr:
       return `${initialInd}(${childListSeparator}${serializeNode(
         node.expr,
         childIndent,
-        pretty
+        pretty,
       )}${childListSeparator}${ind})`;
 
     case nodeType.call: {
@@ -105,14 +112,17 @@ const serializeNode = (node: ASTNode, indent = 0, pretty = false, initialIndent 
       let matching = '';
       let grouping = '';
       const vm = node.matching;
-      if (vm !== null && (vm.labels.length > 0 || vm.on)) {
+      const groupModifier =
+        vm !== null && (vm.card === vectorMatchCardinality.manyToOne || vm.card === vectorMatchCardinality.oneToMany);
+      // group_left / group_right must follow on() or ignoring(), even when the label list is empty.
+      if (vm !== null && (vm.labels.length > 0 || vm.on || groupModifier)) {
         if (vm.on) {
           matching = ` on(${vm.labels.join(', ')})`;
         } else {
           matching = ` ignoring(${vm.labels.join(', ')})`;
         }
 
-        if (vm.card === vectorMatchCardinality.manyToOne || vm.card === vectorMatchCardinality.oneToMany) {
+        if (groupModifier) {
           grouping = ` group_${vm.card === vectorMatchCardinality.manyToOne ? 'left' : 'right'}(${vm.include.join(',')})`;
         }
       }
@@ -122,7 +132,7 @@ const serializeNode = (node: ASTNode, indent = 0, pretty = false, initialIndent 
       }${node.bool ? ' bool' : ''}${matching}${grouping}${childSeparator}${serializeNode(
         maybeParenthesizeBinopChild(node.op, node.rhs),
         childIndent,
-        pretty
+        pretty,
       )}`;
     }
 

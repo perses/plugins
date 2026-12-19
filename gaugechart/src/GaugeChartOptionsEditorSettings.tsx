@@ -12,31 +12,27 @@
 // limitations under the License.
 
 import { Switch, TextField } from '@mui/material';
+import type { FormatControlsProps, ThresholdOptions } from '@perses-dev/components';
 import {
   FormatControls,
-  FormatControlsProps,
   OptionsEditorColumn,
   OptionsEditorControl,
   OptionsEditorGrid,
   OptionsEditorGroup,
   ThresholdsEditor,
 } from '@perses-dev/components';
-import { ThresholdOptions } from '@perses-dev/core';
-import { CalculationSelector, CalculationSelectorProps } from '@perses-dev/plugin-system';
+import type { CalculationSelectorProps } from '@perses-dev/plugin-system';
+import { CalculationSelector } from '@perses-dev/plugin-system';
 import { produce } from 'immer';
 import merge from 'lodash/merge';
-import { ReactElement } from 'react';
-import {
-  DEFAULT_FORMAT,
-  DEFAULT_MAX_PERCENT,
-  DEFAULT_MAX_PERCENT_DECIMAL,
-  GaugeChartOptions,
-  GaugeChartOptionsEditorProps,
-} from './gauge-chart-model';
+import type { ReactElement } from 'react';
+
+import type { GaugeChartOptions, GaugeChartOptionsEditorProps } from './gauge-chart-model';
+import { DEFAULT_FORMAT, DEFAULT_MAX_PERCENT, DEFAULT_MAX_PERCENT_DECIMAL } from './gauge-chart-model';
 
 export function GaugeChartOptionsEditorSettings(props: GaugeChartOptionsEditorProps): ReactElement {
   const { onChange, value } = props;
-  /* If legend setting doesn't exist (because it is optional), the legend should show by default 
+  /* If legend setting doesn't exist (because it is optional), the legend should show by default
      This is for the records before the legend option was added
   */
   const showLegend = value?.legend?.show ?? true;
@@ -45,7 +41,7 @@ export function GaugeChartOptionsEditorSettings(props: GaugeChartOptionsEditorPr
     onChange(
       produce(value, (draft: GaugeChartOptions) => {
         draft.calculation = newCalculation;
-      })
+      }),
     );
   };
 
@@ -53,7 +49,7 @@ export function GaugeChartOptionsEditorSettings(props: GaugeChartOptionsEditorPr
     onChange(
       produce(value, (draft: GaugeChartOptions) => {
         draft.format = newFormat;
-      })
+      }),
     );
   };
 
@@ -72,7 +68,7 @@ export function GaugeChartOptionsEditorSettings(props: GaugeChartOptionsEditorPr
     onChange(
       produce(value, (draft: GaugeChartOptions) => {
         draft.thresholds = thresholds;
-      })
+      }),
     );
   };
 
@@ -94,7 +90,7 @@ export function GaugeChartOptionsEditorSettings(props: GaugeChartOptionsEditorPr
                   onChange(
                     produce(value, (draft: GaugeChartOptions) => {
                       draft.max = newValue;
-                    })
+                    }),
                   );
                 }}
                 placeholder={maxPlaceholder}
@@ -113,7 +109,7 @@ export function GaugeChartOptionsEditorSettings(props: GaugeChartOptionsEditorPr
                 onChange(
                   produce(value, (draft: GaugeChartOptions) => {
                     draft.legend = { ...draft.legend, show: !showLegend };
-                  })
+                  }),
                 );
               }}
               checked={showLegend}

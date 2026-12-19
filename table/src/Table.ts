@@ -11,30 +11,41 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { PanelPlugin } from '@perses-dev/plugin-system';
-import { createInitialTableOptions, TableOptions } from './models';
+import type { PanelPlugin } from '@perses-dev/plugin-system';
+
+import type { TableProps } from './components';
 import {
   getTablePanelQueryOptions,
-  TablePanel,
-  TableProps,
-  TableColumnsEditor,
-  TableSettingsEditor,
   TableCellsEditor,
+  TableColumnsEditor,
+  TablePanel,
+  TableSettingsEditor,
   TableTransformsEditor,
 } from './components';
+import { TableItemSelectionActionsEditor } from './components/TableItemSelectionActionsEditor';
+import type { TableOptions } from './models';
+import { createInitialTableOptions } from './models';
+import { TableExportAction } from './TableExportAction';
 
 /**
  * The core TimeSeriesTable panel plugin for Perses.
  */
 export const Table: PanelPlugin<TableOptions, TableProps> = {
   PanelComponent: TablePanel,
-  supportedQueryTypes: ['TimeSeriesQuery'],
+  supportedQueryTypes: ['TimeSeriesQuery', 'JsonQuery'],
   queryOptions: getTablePanelQueryOptions,
   panelOptionsEditorComponents: [
     { label: 'General Settings', content: TableSettingsEditor },
     { label: 'Column Settings', content: TableColumnsEditor },
     { label: 'Cell Settings', content: TableCellsEditor },
     { label: 'Transforms', content: TableTransformsEditor },
+    { label: 'Item Actions', content: TableItemSelectionActionsEditor },
   ],
   createInitialOptions: createInitialTableOptions,
+  actions: [
+    {
+      component: TableExportAction,
+      location: 'header',
+    },
+  ],
 };

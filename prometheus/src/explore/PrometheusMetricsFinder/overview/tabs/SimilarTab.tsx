@@ -11,11 +11,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { DatasourceSelector } from '@perses-dev/core';
-import { CircularProgress, Stack, StackProps } from '@mui/material';
-import { ReactElement, useMemo } from 'react';
+import type { StackProps } from '@mui/material';
+import { CircularProgress, Stack } from '@mui/material';
+import type { DatasourceSelector } from '@perses-dev/spec';
+import type { ReactElement } from 'react';
+import { useMemo } from 'react';
+
 import { MetricList } from '../../display/list/MetricList';
-import { LabelFilter } from '../../types';
+import type { LabelFilter } from '../../types';
 import { useLabelValues } from '../../utils';
 
 export interface SimilarTabProps extends StackProps {
@@ -35,9 +38,9 @@ export function SimilarTab({
   const filtersWithoutName: LabelFilter[] = useMemo(() => {
     return filters.filter((filter) => filter.label !== '__name__');
   }, [filters]);
-  const { data, isLoading } = useLabelValues('__name__', filtersWithoutName, datasource);
+  const { data, isPending } = useLabelValues('__name__', filtersWithoutName, datasource);
 
-  if (isLoading) {
+  if (isPending) {
     return (
       <Stack width="100%" sx={{ alignItems: 'center', justifyContent: 'center' }}>
         <CircularProgress />

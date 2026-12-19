@@ -11,10 +11,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { ProfileMetaData, StackTrace } from '@perses-dev/core';
-import { FlameChartSample as Sample, TableChartSample } from './data-model';
-import { getSpanColor } from './palette-gen';
+import type { ProfileMetaData, StackTrace } from '@perses-dev/spec';
+
+import type { FlameChartSample as Sample, TableChartSample } from './data-model';
 import { formatItemValue } from './format';
+import { getSpanColor } from './palette-gen';
 
 /**
  * Filter the global stacktrace by a function ID to focus on that function and display its corresponding flame chart
@@ -48,9 +49,11 @@ export function filterStackTraceById(trace: StackTrace, id: number | undefined):
   return recur(trace, id) ?? trace;
 }
 
-// build the name of the corresponding flamechart item
-function formatName(item: StackTrace, rootVal: number, unit: string | undefined): string {
-  return (item.total / rootVal) * 100 < 1 ? '' : item.name + ` (${formatItemValue(unit, item.total)})`;
+const IMPORT_PATH = /^(?:[\w.-]+\/)*(?=[\w.-]+\/v\d+\.)|^(?:[\w.-]+\/)+/;
+
+// build the label of a flamechart item, without the import path (github.com/org/pkg/foo.Bar -> foo.Bar)
+function formatName(item: StackTrace, unit: string | undefined): string {
+  return item.name.replace(IMPORT_PATH, '') + ` (${formatItemValue(unit, item.total)})`;
 }
 
 /**
@@ -84,7 +87,7 @@ export function buildSamples(
   metadata: ProfileMetaData | undefined,
   traces: StackTrace,
   searchValue: string,
-  id?: number
+  id?: number,
 ): Sample[] {
   const data: Sample[] = [];
   const filteredJson = filterStackTraceById(traces, id);
@@ -99,7 +102,7 @@ export function buildSamples(
         item.level,
         item.start,
         item.end,
-        formatName(item, currentVal ? currentVal : rootVal, metadata?.units),
+        formatName(item, metadata?.units),
         (item.total / rootVal) * 100,
         (item.self / rootVal) * 100,
         item.name,

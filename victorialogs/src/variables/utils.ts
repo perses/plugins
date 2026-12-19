@@ -11,10 +11,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { VariableOption, useDatasourceClient, useTimeRange } from '@perses-dev/plugin-system';
-import { AbsoluteTimeRange, DatasourceSelector, StatusError } from '@perses-dev/core';
-import { useQuery, UseQueryResult } from '@tanstack/react-query';
-import {
+import type { StatusError } from '@perses-dev/client';
+import type { VariableOption } from '@perses-dev/plugin-system';
+import { useDatasourceClient, useTimeRange } from '@perses-dev/plugin-system';
+import type { AbsoluteTimeRange, DatasourceSelector } from '@perses-dev/spec';
+import type { UseQueryResult } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
+
+import type {
   VictoriaLogsClient,
   VictoriaLogsFieldItem,
   VictoriaLogsFieldNamesResponse,
@@ -39,7 +43,7 @@ export function getVictoriaLogsTimeRange(timeRange: AbsoluteTimeRange): { start:
 
 export function useFieldNames(
   query: string,
-  datasource: DatasourceSelector
+  datasource: DatasourceSelector,
 ): UseQueryResult<VictoriaLogsFieldNamesResponse, StatusError> {
   const {
     absoluteTimeRange: { start, end },
@@ -63,7 +67,7 @@ export function useFieldNames(
 export function useFieldValues(
   field: string,
   query: string,
-  datasource: DatasourceSelector
+  datasource: DatasourceSelector,
 ): UseQueryResult<VictoriaLogsFieldValuesResponse, StatusError> {
   const {
     absoluteTimeRange: { start, end },

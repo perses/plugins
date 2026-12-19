@@ -11,9 +11,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { ReactElement, SyntheticEvent } from 'react';
 import { Stack, TextField, Autocomplete } from '@mui/material';
-import { PyroscopeDatasourceSelector } from '../model';
+import type { ReactElement, SyntheticEvent } from 'react';
+
+import type { PyroscopeDatasourceSelector } from '../model';
 import { useServices } from '../utils/use-query';
 
 export interface ServiceProps {
@@ -22,10 +23,8 @@ export interface ServiceProps {
   onChange?(value: string): void;
 }
 
-export function Service(props: ServiceProps): ReactElement {
-  const { datasource, value, onChange } = props;
-
-  const { data: servicesOptions, isLoading: isServicesOptionsLoading } = useServices(datasource);
+export function Service({ datasource, value, onChange }: ServiceProps): ReactElement {
+  const { data: servicesOptions, isPending: isServicesOptionsLoading } = useServices(datasource);
 
   function handleServiceChange(_event: SyntheticEvent, newValue: string | null): void {
     if (newValue !== null) {

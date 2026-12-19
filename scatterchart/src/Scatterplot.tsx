@@ -11,9 +11,15 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { ReactElement, useMemo } from 'react';
-import { EChart, OnEventsType, useChartsTheme } from '@perses-dev/components';
-import { use, EChartsCoreOption } from 'echarts/core';
+import type { OnEventsType } from '@perses-dev/components';
+import { EChart, formatValue, useChartsTheme, useTimeZone } from '@perses-dev/components';
+import {
+  replaceVariablesInString,
+  useAllVariableValues,
+  useRouterContext,
+  useTimeRange,
+} from '@perses-dev/plugin-system';
+import type { EChartsOption, ScatterSeriesOption, TooltipComponentFormatterCallbackParams } from 'echarts';
 import { ScatterChart as EChartsScatterChart } from 'echarts/charts';
 import {
   DatasetComponent,
@@ -23,18 +29,16 @@ import {
   TitleComponent,
   TooltipComponent,
 } from 'echarts/components';
+import type { EChartsCoreOption } from 'echarts/core';
+import { use as registerECharts } from 'echarts/core';
 import { CanvasRenderer } from 'echarts/renderers';
-import { EChartsOption, ScatterSeriesOption } from 'echarts';
-import { formatValue } from '@perses-dev/core';
-import {
-  replaceVariablesInString,
-  useAllVariableValues,
-  useRouterContext,
-  useTimeRange,
-} from '@perses-dev/plugin-system';
-import { EChartTraceValue } from './ScatterChartPanel';
+import type { ReactElement } from 'react';
+import { useCallback, useMemo } from 'react';
 
-use([
+import type { EChartTraceValue } from './ScatterChartPanel';
+import { createTimezoneAwareAxisFormatter } from './utils/timezone-formatter';
+
+registerECharts([
   DatasetComponent,
   DataZoomComponent,
   LegendComponent,
@@ -45,6 +49,16 @@ use([
   CanvasRenderer,
 ]);
 
+const DATE_FORMAT_OPTIONS: Intl.DateTimeFormatOptions = {
+  year: 'numeric',
+  month: 'long',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: 'numeric',
+  second: 'numeric',
+  fractionalSecondDigits: 3,
+};
+
 export interface ScatterplotProps {
   width: number;
   height: number;
@@ -52,17 +66,21 @@ export interface ScatterplotProps {
   link?: string;
 }
 
-const DATE_FORMATTER = new Intl.DateTimeFormat(undefined, {
-  dateStyle: 'long',
-  timeStyle: 'medium',
-}).format;
-
 export function Scatterplot(props: ScatterplotProps): ReactElement {
   const { width, height, options, link: linkTemplate } = props;
   const chartsTheme = useChartsTheme();
   const { absoluteTimeRange } = useTimeRange();
+  const { timeZone, dateFormatOptionsWithUserTimeZone } = useTimeZone();
+
+  const dateFormatter = useMemo(() => {
+    const dateFormatOptions = dateFormatOptionsWithUserTimeZone(DATE_FORMAT_OPTIONS);
+    return new Intl.DateTimeFormat(undefined, dateFormatOptions).format;
+  }, [dateFormatOptionsWithUserTimeZone]);
   const variableValues = useAllVariableValues();
   const { navigate } = useRouterContext();
+
+  const rangeMs = absoluteTimeRange.end.valueOf() - absoluteTimeRange.start.valueOf();
+  const getAxisFormatter = useCallback(() => createTimezoneAwareAxisFormatter(rangeMs, timeZone), [rangeMs, timeZone]);
 
   // Apache EChart Options Docs: https://echarts.apache.org/en/option.html
   const eChartOptions: EChartsCoreOption = {
@@ -79,6 +97,10 @@ export function Scatterplot(props: ScatterplotProps): ReactElement {
       type: 'time',
       min: absoluteTimeRange.start,
       max: absoluteTimeRange.end,
+      axisLabel: {
+        hideOverlap: true,
+        formatter: getAxisFormatter(),
+      },
     },
     yAxis: {
       scale: true,
@@ -97,14 +119,14 @@ export function Scatterplot(props: ScatterplotProps): ReactElement {
       axisPointer: {
         type: 'cross',
       },
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      formatter: function (params: any) {
-        // TODO: import type from ECharts instead of using any
-        const data = params[0].data as EChartTraceValue;
+      formatter: function (params: TooltipComponentFormatterCallbackParams): string {
+        const item = Array.isArray(params) ? params[0] : params;
+        if (!item) return '';
+        const data = item.data as EChartTraceValue;
         return [
           `<b>Service name</b>: ${data.rootServiceName}<br/>`,
           `<b>Span name</b>: ${data.rootTraceName}<br/>`,
-          `<b>Time</b>: ${DATE_FORMATTER(data.startTime)}<br/>`,
+          `<b>Time</b>: ${dateFormatter(data.startTime)}<br/>`,
           `<b>Duration</b>: ${formatValue(data.durationMs, { unit: 'milliseconds' })}<br/>`,
           `<b>Span count</b>: ${data.spanCount} (${data.errorCount} errors)<br/>`,
         ].join('');

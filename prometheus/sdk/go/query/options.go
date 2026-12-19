@@ -16,8 +16,8 @@ package query
 import (
 	"time"
 
-	"github.com/perses/perses/pkg/model/api/v1/common"
 	promDatasource "github.com/perses/plugins/prometheus/sdk/go/datasource"
+	"github.com/perses/spec/go/common"
 )
 
 func Expr(expr string) Option {
@@ -29,7 +29,11 @@ func Expr(expr string) Option {
 
 func Datasource(datasourceName string) Option {
 	return func(builder *Builder) error {
-		builder.Datasource = promDatasource.Selector(datasourceName)
+		sel, err := promDatasource.Selector(datasourceName)
+		if err != nil {
+			return err
+		}
+		builder.Datasource = sel
 		return nil
 	}
 }
@@ -51,6 +55,25 @@ func MinStep(step time.Duration) Option {
 func Resolution(resolution int) Option {
 	return func(builder *Builder) error {
 		builder.Resolution = resolution
+		return nil
+	}
+}
+
+func Instant(instant bool) Option {
+	return func(builder *Builder) error {
+		builder.Instant = &instant
+		return nil
+	}
+}
+
+// EnableExemplars sets the per-query exemplars toggle. Exemplars must still be
+// enabled on the Prometheus datasource (`exemplars.enable`): `true` cannot turn
+// them on for a datasource that has them disabled. When this option is omitted,
+// the query follows the datasource setting; `false` skips fetching exemplars for
+// this query. Exemplars are only fetched for range queries.
+func EnableExemplars(enableExemplars bool) Option {
+	return func(builder *Builder) error {
+		builder.EnableExemplars = &enableExemplars
 		return nil
 	}
 }

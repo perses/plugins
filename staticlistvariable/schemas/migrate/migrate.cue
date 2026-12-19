@@ -20,12 +20,12 @@ import (
 #grafanaVar: {
 	type: "custom" | "interval"
 	options?: [...{
-		text: string
+		text:  string
 		value: string
 	}]
-    if options == _|_ {
-      query: string
-    }
+	if options == _|_ {
+		query: string
+	}
 	...
 }
 
@@ -33,7 +33,7 @@ kind: "StaticListVariable"
 spec: {
 	if #grafanaVar.options != _|_ {
 		values: [for option in #grafanaVar.options {
-			[// switch
+			[ // switch
 				if option.text != option.value {
 					label: strings.TrimSpace(option.text)
 					value: strings.TrimSpace(option.value)

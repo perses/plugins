@@ -11,11 +11,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { OptionsEditorProps } from '@perses-dev/plugin-system';
-import { ValueMapping } from '@perses-dev/core';
+import type { ValueMapping } from '@perses-dev/components';
 import { ValueMappingsEditor } from '@perses-dev/components';
-import { FC } from 'react';
-import { StatusHistoryChartOptions } from './status-history-model';
+import type { OptionsEditorProps } from '@perses-dev/plugin-system';
+import type { FC } from 'react';
+
+import type { StatusHistoryChartOptions } from './status-history-model';
 
 export type StatusHistoryValueMappingEditorProps = OptionsEditorProps<StatusHistoryChartOptions>;
 

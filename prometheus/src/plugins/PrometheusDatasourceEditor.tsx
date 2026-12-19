@@ -11,13 +11,19 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { DurationString } from '@perses-dev/core';
+import { Box, FormControlLabel, IconButton, Switch, TextField, Typography } from '@mui/material';
+import type { QueryParamValues } from '@perses-dev/components';
+import type { DatasourceEditorProps } from '@perses-dev/plugin-system';
 import { HTTPSettingsEditor } from '@perses-dev/plugin-system';
-import { Box, TextField, Typography, IconButton } from '@mui/material';
-import PlusIcon from 'mdi-material-ui/Plus';
+import type { DurationString } from '@perses-dev/spec';
 import MinusIcon from 'mdi-material-ui/Minus';
-import React, { ReactElement, useState, useRef } from 'react';
-import { DEFAULT_SCRAPE_INTERVAL, PrometheusDatasourceSpec } from './types';
+import PlusIcon from 'mdi-material-ui/Plus';
+import type { ReactElement } from 'react';
+import { useRef, useState } from 'react';
+
+import { ExemplarLinksEditor } from './ExemplarLinksEditor';
+import type { PrometheusDatasourceSpec } from './types';
+import { DEFAULT_SCRAPE_INTERVAL } from './types';
 
 interface QueryParamEntry {
   // Unique identifier for the entry, added to avoid using array index as key
@@ -26,26 +32,22 @@ interface QueryParamEntry {
   value: string;
 }
 
-export interface PrometheusDatasourceEditorProps {
-  value: PrometheusDatasourceSpec;
-  onChange: (next: PrometheusDatasourceSpec) => void;
-  isReadonly?: boolean;
-}
+export type PrometheusDatasourceEditorProps = DatasourceEditorProps<PrometheusDatasourceSpec>;
 
 export function PrometheusDatasourceEditor(props: PrometheusDatasourceEditorProps): ReactElement {
-  const { value, onChange, isReadonly } = props;
+  const { value, onChange, isReadonly, testConnection } = props;
 
   // Counter for generating unique IDs
-  const nextIdRef = useRef(0);
+  const nextIdRef = useRef(Object.keys(value.queryParams ?? {}).length);
 
   // Use local state to maintain an array of entries during editing, instead of
   // manipulating a map directly which causes weird UX.
   const [entries, setEntries] = useState<QueryParamEntry[]>(() => {
-    const queryParams = value.queryParams ?? {};
-    return Object.entries(queryParams).map(([key, value]) => ({
-      id: String(nextIdRef.current++),
+    const queryParams: QueryParamValues = value.queryParams ?? {};
+    return Object.entries(queryParams).map(([key, val], index) => ({
+      id: String(index),
       key,
-      value,
+      value: Array.isArray(val) ? val.join(',') : val,
     }));
   });
 
@@ -63,12 +65,15 @@ export function PrometheusDatasourceEditor(props: PrometheusDatasourceEditorProp
   });
   const hasDuplicates = duplicateKeys.size > 0;
 
-  // Convert entries array to object and trigger onChange
-  const syncToParent = (newEntries: QueryParamEntry[]) => {
-    const newParams: Record<string, string> = {};
+  // Convert entries array to object and trigger onChange.
+  // Values containing commas are stored as arrays to preserve the round-trip
+  // with the load-time join(',') in useState above.
+  const syncToParent = (newEntries: QueryParamEntry[]): void => {
+    const newParams: Record<string, string | string[]> = {};
     newEntries.forEach(({ key, value }) => {
       if (key !== '') {
-        newParams[key] = value;
+        const parts = value.split(',');
+        newParams[key] = parts.length > 1 ? parts : value;
       }
     });
 
@@ -78,7 +83,7 @@ export function PrometheusDatasourceEditor(props: PrometheusDatasourceEditorProp
     });
   };
 
-  const handleQueryParamChange = (id: string, field: 'key' | 'value', newValue: string) => {
+  const handleQueryParamChange = (id: string, field: 'key' | 'value', newValue: string): void => {
     const newEntries = entries.map((entry) => {
       if (entry.id !== id) return entry;
       return field === 'key' ? { ...entry, key: newValue } : { ...entry, value: newValue };
@@ -87,13 +92,13 @@ export function PrometheusDatasourceEditor(props: PrometheusDatasourceEditorProp
     syncToParent(newEntries);
   };
 
-  const addQueryParam = () => {
+  const addQueryParam = (): void => {
     const newEntries = [...entries, { id: String(nextIdRef.current++), key: '', value: '' }];
     setEntries(newEntries);
     syncToParent(newEntries);
   };
 
-  const removeQueryParam = (id: string) => {
+  const removeQueryParam = (id: string): void => {
     const newEntries = entries.filter((entry) => entry.id !== id);
     setEntries(newEntries);
     syncToParent(newEntries);
@@ -130,6 +135,10 @@ export function PrometheusDatasourceEditor(props: PrometheusDatasourceEditorProp
             method: 'POST',
           },
           {
+            endpointPattern: '/api/v1/query_exemplars',
+            method: 'GET',
+          },
+          {
             endpointPattern: '/api/v1/label/([a-zA-Z0-9_-]+)/values',
             method: 'GET',
           },
@@ -142,6 +151,9 @@ export function PrometheusDatasourceEditor(props: PrometheusDatasourceEditorProp
       },
     },
   };
+
+  const exemplarsEnabled = value.exemplars?.enable === true;
+  const hasExemplarLinks = (value.exemplars?.links?.length ?? 0) > 0;
 
   return (
     <>
@@ -161,12 +173,58 @@ export function PrometheusDatasourceEditor(props: PrometheusDatasourceEditorProp
         onChange={(e) => onChange({ ...value, scrapeInterval: e.target.value as DurationString })}
         helperText="Set it to match the typical scrape interval used in your Prometheus instance."
       />
+      <Typography variant="h5" mt={2} mb={1}>
+        Exemplars
+      </Typography>
+      <FormControlLabel
+        control={
+          <Switch
+            checked={value.exemplars?.enable ?? false}
+            disabled={isReadonly}
+            onChange={(e) => {
+              // The section is removed from the spec when toggled off, unless it has links: they are
+              // kept so they are not lost when exemplars are enabled again.
+              const hasLinks = (value.exemplars?.links?.length ?? 0) > 0;
+              onChange({
+                ...value,
+                exemplars: e.target.checked || hasLinks ? { ...value.exemplars, enable: e.target.checked } : undefined,
+              });
+            }}
+          />
+        }
+        label="Enable exemplars"
+      />
+      {/* The links stay visible while exemplars are disabled: they are kept in the spec, so they must
+          remain editable, or an invalid link would fail the validation on save without being shown. */}
+      {(exemplarsEnabled || hasExemplarLinks) && (
+        <>
+          {!exemplarsEnabled && (
+            <Typography variant="body2" color="textSecondary" mt={1}>
+              Exemplars are disabled: these links are kept but not used.
+            </Typography>
+          )}
+          <ExemplarLinksEditor
+            value={value.exemplars?.links}
+            isReadonly={isReadonly}
+            onChange={(links) => {
+              const { links: _previous, ...exemplars } = value.exemplars ?? { enable: true };
+              if (links) {
+                onChange({ ...value, exemplars: { ...exemplars, links } });
+              } else {
+                // Like when exemplars are toggled off: the section is removed once it has no link left.
+                onChange({ ...value, exemplars: exemplarsEnabled ? exemplars : undefined });
+              }
+            }}
+          />
+        </>
+      )}
       <HTTPSettingsEditor
         value={value}
         onChange={onChange}
         isReadonly={isReadonly}
         initialSpecDirect={initialSpecDirect}
         initialSpecProxy={initialSpecProxy}
+        testConnection={testConnection}
       />
       <Typography variant="h5" mt={2} mb={1}>
         Query Parameters

@@ -11,9 +11,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { VariablePlugin, VariableOption, OptionsEditorProps } from '@perses-dev/plugin-system';
 import { Autocomplete, TextField } from '@mui/material';
-import { ReactElement } from 'react';
+import type { VariablePlugin, VariableOption, OptionsEditorProps } from '@perses-dev/plugin-system';
+import type { ReactElement } from 'react';
 
 type StaticListOption = string | VariableOption;
 

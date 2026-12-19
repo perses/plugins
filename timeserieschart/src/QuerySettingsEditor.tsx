@@ -19,27 +19,29 @@ import {
   MenuItem,
   Slider,
   Stack,
+  Switch,
   TextField,
   ToggleButton,
   ToggleButtonGroup,
   Typography,
   useTheme,
 } from '@mui/material';
-import { OptionsColorPicker } from '@perses-dev/components';
-import React, { ReactElement, useEffect, useMemo, useRef, useState } from 'react';
+import type { FormatOptions } from '@perses-dev/components';
+import { FormatControls, OptionsColorPicker } from '@perses-dev/components';
+import { generateQueryNames, useDataQueriesContext } from '@perses-dev/plugin-system';
+import { produce } from 'immer';
+import CloseIcon from 'mdi-material-ui/Close';
 import DeleteIcon from 'mdi-material-ui/DeleteOutline';
 import AddIcon from 'mdi-material-ui/Plus';
-import CloseIcon from 'mdi-material-ui/Close';
-import { produce } from 'immer';
-import { useQueryCountContext } from '@perses-dev/plugin-system';
-import {
+import type { ReactElement } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
+
+import type {
+  QuerySettingsOptions,
   TimeSeriesChartOptions,
   TimeSeriesChartOptionsEditorProps,
-  QuerySettingsOptions,
-  DEFAULT_AREA_OPACITY,
-  OPACITY_CONFIG,
-  LINE_STYLE_CONFIG,
 } from './time-series-chart-model';
+import { DEFAULT_AREA_OPACITY, LINE_STYLE_CONFIG, OPACITY_CONFIG } from './time-series-chart-model';
 
 const DEFAULT_COLOR_VALUE = '#555';
 const NO_INDEX_AVAILABLE = -1; // invalid array index value used to represent the fact that no query index is available
@@ -48,21 +50,20 @@ export function QuerySettingsEditor(props: TimeSeriesChartOptionsEditorProps): R
   const { onChange, value } = props;
   const querySettingsList = value.querySettings;
 
-  const handleQuerySettingsChange = (newQuerySettings: QuerySettingsOptions[]) => {
+  const handleQuerySettingsChange = (newQuerySettings: QuerySettingsOptions[]): void => {
     onChange(
       produce(value, (draft: TimeSeriesChartOptions) => {
         draft.querySettings = newQuerySettings;
-      })
+      }),
     );
   };
   // Every time a new query settings input is added, we want to focus the recently added input
-  const recentlyAddedInputRef = useRef<HTMLInputElement | null>(null);
   const focusRef = useRef(false);
-  useEffect(() => {
-    if (!recentlyAddedInputRef.current || !focusRef.current) return;
-    recentlyAddedInputRef.current?.focus();
+  const recentlyAddedInputRef = useCallback((input: HTMLInputElement | null): void => {
+    if (!input || !focusRef.current) return;
+    input.focus();
     focusRef.current = false;
-  }, [querySettingsList?.length]);
+  }, []);
 
   const handleQueryIndexChange = (e: React.ChangeEvent<HTMLInputElement>, i: number): void => {
     if (querySettingsList !== undefined) {
@@ -72,7 +73,7 @@ export function QuerySettingsEditor(props: TimeSeriesChartOptionsEditorProps): R
           if (querySettings) {
             querySettings.queryIndex = parseInt(e.target.value);
           }
-        })
+        }),
       );
     }
   };
@@ -93,7 +94,7 @@ export function QuerySettingsEditor(props: TimeSeriesChartOptionsEditorProps): R
               }
             }
           }
-        })
+        }),
       );
     }
   };
@@ -108,7 +109,7 @@ export function QuerySettingsEditor(props: TimeSeriesChartOptionsEditorProps): R
               querySettings.colorValue = colorValue;
             }
           }
-        })
+        }),
       );
     }
   };
@@ -123,7 +124,7 @@ export function QuerySettingsEditor(props: TimeSeriesChartOptionsEditorProps): R
               querySettings.lineStyle = lineStyle as QuerySettingsOptions['lineStyle'];
             }
           }
-        })
+        }),
       );
     }
   };
@@ -139,7 +140,7 @@ export function QuerySettingsEditor(props: TimeSeriesChartOptionsEditorProps): R
               querySettings.areaOpacity = newValue;
             }
           }
-        })
+        }),
       );
     }
   };
@@ -153,7 +154,7 @@ export function QuerySettingsEditor(props: TimeSeriesChartOptionsEditorProps): R
           if (qs) {
             updater(qs);
           }
-        })
+        }),
       );
     }
   };
@@ -169,7 +170,7 @@ export function QuerySettingsEditor(props: TimeSeriesChartOptionsEditorProps): R
 
   const addColor = (i: number): void => {
     updateQuerySettings(i, (qs) => {
-      qs.colorMode = 'fixed-single';
+      qs.colorMode = 'fixed';
       qs.colorValue = DEFAULT_COLOR_VALUE;
     });
   };
@@ -205,7 +206,57 @@ export function QuerySettingsEditor(props: TimeSeriesChartOptionsEditorProps): R
     });
   };
 
-  const queryCount = useQueryCountContext();
+  const addFormat = (i: number): void => {
+    updateQuerySettings(i, (qs) => {
+      qs.format = { unit: 'decimal', shortValues: true };
+    });
+  };
+
+  const removeFormat = (i: number): void => {
+    updateQuerySettings(i, (qs) => {
+      qs.format = undefined;
+    });
+  };
+
+  const addStack = (i: number): void => {
+    updateQuerySettings(i, (qs) => {
+      qs.stack = false;
+    });
+  };
+
+  const removeStack = (i: number): void => {
+    updateQuerySettings(i, (qs) => {
+      qs.stack = undefined;
+    });
+  };
+
+  const handleStackChange = (i: number, checked: boolean): void => {
+    updateQuerySettings(i, (qs) => {
+      qs.stack = checked;
+    });
+  };
+
+  const handleFormatChange = (i: number, format?: FormatOptions): void => {
+    updateQuerySettings(i, (qs) => {
+      qs.format = format;
+    });
+  };
+
+  const addNegativeY = (i: number): void => {
+    updateQuerySettings(i, (qs) => {
+      qs.negativeY = true;
+    });
+  };
+
+  const removeNegativeY = (i: number): void => {
+    updateQuerySettings(i, (qs) => {
+      qs.negativeY = undefined;
+    });
+  };
+
+  const { queryDefinitions } = useDataQueriesContext();
+  const queryCount = queryDefinitions.length;
+  const queryNames = useMemo(() => generateQueryNames(queryDefinitions), [queryDefinitions]);
 
   // Compute the list of query indexes for which query settings are not already defined.
   // This is to avoid already-booked indexes to still be selectable in the dropdown(s)
@@ -231,7 +282,7 @@ export function QuerySettingsEditor(props: TimeSeriesChartOptionsEditorProps): R
       handleQuerySettingsChange(
         produce(querySettingsList, (draft) => {
           draft.push(defaultQuerySettings);
-        })
+        }),
       );
     }
   };
@@ -243,13 +294,13 @@ export function QuerySettingsEditor(props: TimeSeriesChartOptionsEditorProps): R
           No query defined
         </Typography>
       ) : (
-        querySettingsList?.length &&
-        querySettingsList.map((querySettings, i) => (
+        querySettingsList?.map((querySettings, i) => (
           <QuerySettingsInput
             inputRef={i === querySettingsList.length - 1 ? recentlyAddedInputRef : undefined}
             key={i}
             querySettings={querySettings}
             availableQueryIndexes={availableQueryIndexes}
+            queryNames={queryNames}
             onQueryIndexChange={(e) => {
               handleQueryIndexChange(e, i);
             }}
@@ -266,6 +317,14 @@ export function QuerySettingsEditor(props: TimeSeriesChartOptionsEditorProps): R
             onRemoveLineStyle={() => removeLineStyle(i)}
             onAddAreaOpacity={() => addAreaOpacity(i)}
             onRemoveAreaOpacity={() => removeAreaOpacity(i)}
+            onAddFormat={() => addFormat(i)}
+            onRemoveFormat={() => removeFormat(i)}
+            onFormatChange={(format) => handleFormatChange(i, format)}
+            onAddNegativeY={() => addNegativeY(i)}
+            onRemoveNegativeY={() => removeNegativeY(i)}
+            onAddStack={() => addStack(i)}
+            onRemoveStack={() => removeStack(i)}
+            onStackChange={(checked) => handleStackChange(i, checked)}
           />
         ))
       )}
@@ -281,13 +340,14 @@ export function QuerySettingsEditor(props: TimeSeriesChartOptionsEditorProps): R
 interface QuerySettingsInputProps {
   querySettings: QuerySettingsOptions;
   availableQueryIndexes: number[];
+  queryNames: string[];
   onQueryIndexChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onColorModeChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onColorValueChange: (colorValue: string) => void;
   onLineStyleChange: (lineStyle: string) => void;
   onAreaOpacityChange: (event: Event, value: number | number[]) => void;
   onDelete: () => void;
-  inputRef?: React.RefObject<HTMLInputElement | null>;
+  inputRef?: React.Ref<HTMLInputElement>;
   // Optional control handlers
   onAddColor: () => void;
   onRemoveColor: () => void;
@@ -295,11 +355,20 @@ interface QuerySettingsInputProps {
   onRemoveLineStyle: () => void;
   onAddAreaOpacity: () => void;
   onRemoveAreaOpacity: () => void;
+  onAddFormat: () => void;
+  onRemoveFormat: () => void;
+  onFormatChange: (format?: FormatOptions) => void;
+  onAddNegativeY: () => void;
+  onRemoveNegativeY: () => void;
+  onAddStack: () => void;
+  onRemoveStack: () => void;
+  onStackChange: (checked: boolean) => void;
 }
 
 function QuerySettingsInput({
-  querySettings: { queryIndex, colorMode, colorValue, lineStyle, areaOpacity },
+  querySettings: { queryIndex, colorMode, colorValue, lineStyle, areaOpacity, format, negativeY, stack },
   availableQueryIndexes,
+  queryNames,
   onQueryIndexChange,
   onColorModeChange,
   onColorValueChange,
@@ -307,15 +376,23 @@ function QuerySettingsInput({
   onAreaOpacityChange,
   onDelete,
   inputRef,
-  onAddColor: onAddColor,
-  onRemoveColor: onRemoveColor,
+  onAddColor,
+  onRemoveColor,
   onAddLineStyle,
   onRemoveLineStyle,
   onAddAreaOpacity,
   onRemoveAreaOpacity,
+  onAddFormat,
+  onRemoveFormat,
+  onFormatChange,
+  onAddNegativeY,
+  onRemoveNegativeY,
+  onAddStack,
+  onRemoveStack,
+  onStackChange,
 }: QuerySettingsInputProps): ReactElement {
   // current query index should also be selectable
-  const selectableQueryIndexes = availableQueryIndexes.concat(queryIndex).sort((a, b) => a - b);
+  const selectableQueryIndexes = availableQueryIndexes.concat(queryIndex).toSorted((a, b) => a - b);
 
   // State for dropdown menu
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
@@ -326,10 +403,26 @@ function QuerySettingsInput({
     if (!colorMode) options.push({ key: 'color', label: 'Color', action: onAddColor });
     if (!lineStyle) options.push({ key: 'lineStyle', label: 'Line Style', action: onAddLineStyle });
     if (areaOpacity === undefined) options.push({ key: 'opacity', label: 'Opacity', action: onAddAreaOpacity });
+    if (format === undefined) options.push({ key: 'format', label: 'Format', action: onAddFormat });
+    if (!negativeY) options.push({ key: 'negativeY', label: 'Negative Y', action: onAddNegativeY });
+    if (stack === undefined) options.push({ key: 'stack', label: 'Stack', action: onAddStack });
     return options;
-  }, [colorMode, lineStyle, areaOpacity, onAddColor, onAddLineStyle, onAddAreaOpacity]);
+  }, [
+    colorMode,
+    lineStyle,
+    areaOpacity,
+    format,
+    negativeY,
+    stack,
+    onAddColor,
+    onAddLineStyle,
+    onAddAreaOpacity,
+    onAddFormat,
+    onAddNegativeY,
+    onAddStack,
+  ]);
 
-  const handleAddMenuClick = (event: React.MouseEvent<HTMLElement>) => {
+  const handleAddMenuClick = (event: React.MouseEvent<HTMLElement>): void => {
     if (availableOptions.length === 1 && availableOptions[0]) {
       // If only one option left, add it directly
       availableOptions[0].action();
@@ -339,18 +432,28 @@ function QuerySettingsInput({
     }
   };
 
-  const handleMenuClose = () => {
+  const handleMenuClose = (): void => {
     setAnchorEl(null);
   };
 
-  const handleMenuItemClick = (action: () => void) => {
+  const handleMenuItemClick = (action: () => void): void => {
     action();
     handleMenuClose();
   };
 
   return (
-    <Stack spacing={2} sx={{ borderBottom: '1px solid', borderColor: 'divider', borderRadius: 1, p: 2 }}>
-      <Stack direction="row" alignItems="center" spacing={1} sx={{ flexWrap: 'wrap', gap: 1 }}>
+    <Stack
+      sx={{
+        borderBottom: '1px solid',
+        borderColor: 'divider',
+        borderRadius: 1,
+        p: 2,
+        display: 'flex',
+        flexWrap: 'nowrap',
+        flexDirection: 'row',
+      }}
+    >
+      <Stack direction="row" alignItems="center" sx={{ flexWrap: 'wrap', gap: 2, flexGrow: 1 }}>
         {/* Query Index Selection */}
         <TextField
           select
@@ -362,7 +465,7 @@ function QuerySettingsInput({
         >
           {selectableQueryIndexes.map((qi) => (
             <MenuItem key={`query-${qi}`} value={qi}>
-              #{qi + 1}
+              {queryNames[qi] ?? `#${qi + 1}`}
             </MenuItem>
           ))}
         </TextField>
@@ -371,11 +474,11 @@ function QuerySettingsInput({
         {colorMode && (
           <SettingsSection label="Color" onRemove={onRemoveColor}>
             <TextField select value={colorMode} onChange={onColorModeChange} size="small" sx={{ flexGrow: 1 }}>
-              <MenuItem value="fixed-single">Fixed (single)</MenuItem>
               <MenuItem value="fixed">Fixed</MenuItem>
+              <MenuItem value="fixed-single">Fixed (single series)</MenuItem>
             </TextField>
             <OptionsColorPicker
-              label={`Query n°${queryIndex + 1}`}
+              label={queryNames[queryIndex] ?? `Query n°${queryIndex + 1}`}
               color={colorValue || DEFAULT_COLOR_VALUE}
               onColorChange={onColorValueChange}
             />
@@ -425,6 +528,36 @@ function QuerySettingsInput({
           </SettingsSection>
         )}
 
+        {/* Format section */}
+        {format !== undefined && (
+          <SettingsSection label="Format" onRemove={onRemoveFormat}>
+            <Box sx={{ minWidth: '180px', display: 'flex', gap: 1, flexDirection: 'column' }}>
+              <FormatControls value={format} onChange={onFormatChange} />
+            </Box>
+          </SettingsSection>
+        )}
+
+        {/* Negative Y section (presence-only flag) */}
+        {negativeY && (
+          <SettingsSection label="Negative Y" onRemove={onRemoveNegativeY}>
+            <Typography variant="body2" color="text.secondary" sx={{ flexGrow: 1, py: 0.5 }}>
+              Series rendered below the X axis
+            </Typography>
+          </SettingsSection>
+        )}
+
+        {/* Stack section */}
+        {stack !== undefined && (
+          <SettingsSection label="Stack" onRemove={onRemoveStack}>
+            <Switch
+              checked={stack}
+              onChange={(e) => onStackChange(e.target.checked)}
+              slotProps={{ input: { 'aria-label': 'stack override' } }}
+            />
+            <Box sx={{ flexGrow: 1 }} />
+          </SettingsSection>
+        )}
+
         {/* Add Options Button - only show if there are available options */}
         {availableOptions.length > 0 && (
           <>
@@ -455,15 +588,16 @@ function QuerySettingsInput({
             </Menu>
           </>
         )}
-
-        {/* Spacer to push delete button to the right */}
-        <Box sx={{ flexGrow: 1 }} />
-
-        {/* Delete Button for this query settings */}
-        <IconButton aria-label={`delete settings for query n°${queryIndex + 1}`} onClick={onDelete}>
+      </Stack>
+      {/* Delete Button for this query settings */}
+      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <IconButton
+          aria-label={`delete settings for ${queryNames[queryIndex] ?? `query n°${queryIndex + 1}`}`}
+          onClick={onDelete}
+        >
           <DeleteIcon />
         </IconButton>
-      </Stack>
+      </Box>
     </Stack>
   );
 }

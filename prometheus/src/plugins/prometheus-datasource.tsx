@@ -11,28 +11,52 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { BuiltinVariableDefinition } from '@perses-dev/core';
-import { DatasourcePlugin } from '@perses-dev/plugin-system';
+import type { FetchFn, fetchJson, RequestHeaders } from '@perses-dev/client';
+import type { QueryParamValues } from '@perses-dev/components';
+import type { DatasourcePlugin } from '@perses-dev/plugin-system';
+import type { BuiltinVariableDefinition } from '@perses-dev/spec';
+
+import type { ClientRequestOptions, PrometheusClient, QueryOptions } from '../model';
 import {
   healthCheck,
   instantQuery,
-  rangeQuery,
   labelNames,
   labelValues,
-  PrometheusClient,
+  mergeQueryParams,
   metricMetadata,
-  series,
   parseQuery,
+  queryExemplars,
+  rangeQuery,
+  series,
 } from '../model';
-import { PrometheusDatasourceSpec } from './types';
 import { PrometheusDatasourceEditor } from './PrometheusDatasourceEditor';
+import type { PrometheusDatasourceSpec } from './types';
+
+function wrapClientMethod<P, R>(
+  fn: (params: P, opts: QueryOptions) => Promise<R>,
+  datasourceUrl: string,
+  specHeaders?: RequestHeaders,
+  specQueryParams?: QueryParamValues,
+  customFetch?: FetchFn,
+  customFetchJson?: typeof fetchJson,
+): (params: P, options?: ClientRequestOptions) => Promise<R> {
+  return (params: P, options?: ClientRequestOptions) =>
+    fn(params, {
+      datasourceUrl,
+      headers: options?.headers ?? specHeaders,
+      signal: options?.signal,
+      queryParams: mergeQueryParams(specQueryParams, options?.queryParams),
+      fetch: customFetch,
+      fetchJson: customFetchJson,
+    });
+}
 
 /**
  * Creates a PrometheusClient for a specific datasource spec.
  */
 const createClient: DatasourcePlugin<PrometheusDatasourceSpec, PrometheusClient>['createClient'] = (spec, options) => {
   const { directUrl, proxy, queryParams } = spec;
-  const { proxyUrl } = options;
+  const { proxyUrl, fetch, fetchJson } = options;
 
   // Use the direct URL if specified, but fallback to the proxyUrl by default if not specified
   const datasourceUrl = directUrl ?? proxyUrl;
@@ -47,21 +71,15 @@ const createClient: DatasourcePlugin<PrometheusDatasourceSpec, PrometheusClient>
     options: {
       datasourceUrl,
     },
-    healthCheck: healthCheck({ datasourceUrl, headers: specHeaders, queryParams }),
-    instantQuery: (params, headers, abortSignal) =>
-      instantQuery(params, { datasourceUrl, headers: headers ?? specHeaders, abortSignal, queryParams }),
-    rangeQuery: (params, headers, abortSignal) =>
-      rangeQuery(params, { datasourceUrl, headers: headers ?? specHeaders, abortSignal, queryParams }),
-    labelNames: (params, headers, abortSignal) =>
-      labelNames(params, { datasourceUrl, headers: headers ?? specHeaders, abortSignal, queryParams }),
-    labelValues: (params, headers, abortSignal) =>
-      labelValues(params, { datasourceUrl, headers: headers ?? specHeaders, abortSignal, queryParams }),
-    metricMetadata: (params, headers, abortSignal) =>
-      metricMetadata(params, { datasourceUrl, headers: headers ?? specHeaders, abortSignal, queryParams }),
-    series: (params, headers, abortSignal) =>
-      series(params, { datasourceUrl, headers: headers ?? specHeaders, abortSignal, queryParams }),
-    parseQuery: (params, headers, abortSignal) =>
-      parseQuery(params, { datasourceUrl, headers: headers ?? specHeaders, abortSignal, queryParams }),
+    healthCheck: healthCheck({ datasourceUrl, headers: specHeaders, queryParams, fetch }),
+    instantQuery: wrapClientMethod(instantQuery, datasourceUrl, specHeaders, queryParams, fetch, fetchJson),
+    rangeQuery: wrapClientMethod(rangeQuery, datasourceUrl, specHeaders, queryParams, fetch, fetchJson),
+    queryExemplars: wrapClientMethod(queryExemplars, datasourceUrl, specHeaders, queryParams, fetch, fetchJson),
+    labelNames: wrapClientMethod(labelNames, datasourceUrl, specHeaders, queryParams, fetch, fetchJson),
+    labelValues: wrapClientMethod(labelValues, datasourceUrl, specHeaders, queryParams, fetch, fetchJson),
+    metricMetadata: wrapClientMethod(metricMetadata, datasourceUrl, specHeaders, queryParams, fetch, fetchJson),
+    series: wrapClientMethod(series, datasourceUrl, specHeaders, queryParams, fetch, fetchJson),
+    parseQuery: wrapClientMethod(parseQuery, datasourceUrl, specHeaders, queryParams, fetch, fetchJson),
   };
 };
 
@@ -116,4 +134,5 @@ export const PrometheusDatasource: DatasourcePlugin<PrometheusDatasourceSpec, Pr
   getBuiltinVariableDefinitions,
   OptionsEditorComponent: PrometheusDatasourceEditor,
   createInitialOptions: () => ({ directUrl: '' }),
+  healthCheckPath: '/api/v1/status/buildinfo',
 };

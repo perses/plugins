@@ -11,14 +11,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { pluginReact } from '@rsbuild/plugin-react';
 import { createConfigForPlugin } from '../rsbuild.shared';
 
 export default createConfigForPlugin({
   name: 'Prometheus',
   rsbuildConfig: {
     server: { port: 3009 },
-    plugins: [pluginReact()],
   },
   moduleFederation: {
     exposes: {
@@ -28,10 +26,12 @@ export default createConfigForPlugin({
       './PrometheusLabelNamesVariable': './src/plugins/PrometheusLabelNamesVariable.tsx',
       './PrometheusPromQLVariable': './src/plugins/PrometheusPromQLVariable.tsx',
       './PrometheusExplorer': './src/explore/PrometheusExplorer.tsx',
+      './PrometheusPromQLAnnotation': './src/annotations/PrometheusPromQLAnnotation.tsx',
     },
     shared: {
-      react: { requiredVersion: '18.2.0', singleton: true },
-      'react-dom': { requiredVersion: '18.2.0', singleton: true },
+      react: { requiredVersion: '^18.3.0 || ^19.0.0', singleton: true },
+      'react/jsx-runtime': { requiredVersion: '^18.3.0 || ^19.0.0', singleton: true },
+      'react-dom': { requiredVersion: '^18.3.0 || ^19.0.0', singleton: true },
       echarts: { singleton: true },
       'date-fns': { singleton: true },
       'date-fns-tz': { singleton: true },

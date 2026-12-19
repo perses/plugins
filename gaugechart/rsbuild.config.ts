@@ -11,22 +11,21 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { pluginReact } from '@rsbuild/plugin-react';
 import { createConfigForPlugin } from '../rsbuild.shared';
 
 export default createConfigForPlugin({
   name: 'GaugeChart',
   rsbuildConfig: {
     server: { port: 3006 },
-    plugins: [pluginReact()],
   },
   moduleFederation: {
     exposes: {
       './GaugeChart': './src/GaugeChart.ts',
     },
     shared: {
-      react: { requiredVersion: '18.2.0', singleton: true },
-      'react-dom': { requiredVersion: '18.2.0', singleton: true },
+      react: { requiredVersion: '^18.3.0 || ^19.0.0', singleton: true },
+      'react/jsx-runtime': { requiredVersion: '^18.3.0 || ^19.0.0', singleton: true },
+      'react-dom': { requiredVersion: '^18.3.0 || ^19.0.0', singleton: true },
       echarts: { singleton: true },
       'date-fns': { singleton: true },
       'date-fns-tz': { singleton: true },
@@ -36,7 +35,7 @@ export default createConfigForPlugin({
       '@emotion/react': { requiredVersion: '^11.11.3', singleton: true },
       '@emotion/styled': { singleton: true },
       '@hookform/resolvers': { singleton: true },
-      'use-resize-observer': { requiredVersion: '9.1.0', singleton: true },
+      'use-resize-observer': { requiredVersion: '^10.0.0', singleton: true },
       'mdi-material-ui': { requiredVersion: '7.4.0', singleton: true },
       immer: { singleton: true },
     },

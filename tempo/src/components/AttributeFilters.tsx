@@ -11,15 +11,18 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { ReactElement, SyntheticEvent, useCallback, useEffect, useState } from 'react';
-import { Autocomplete, Checkbox, Stack, TextField, TextFieldProps } from '@mui/material';
+import type { TextFieldProps } from '@mui/material';
+import { Autocomplete, Checkbox, Stack, TextField } from '@mui/material';
 import { useTimeRange } from '@perses-dev/plugin-system';
+import type { UseQueryResult } from '@tanstack/react-query';
 import { useQuery } from '@tanstack/react-query';
-import { TempoClient } from '../model';
-import { getUnixTimeRange } from '../plugins/tempo-trace-query/get-trace-data';
-import { filterToTraceQL } from './filter/filter_to_traceql';
-import { traceQLToFilter } from './filter/traceql_to_filter';
-import { DurationField, Filter, splitByUnquotedWhitespace } from './filter/filter';
+import type { ReactElement, SyntheticEvent } from 'react';
+import { useCallback, useState } from 'react';
+
+import type { TempoClient } from '../model';
+import { getUnixTimeRange } from '../plugins';
+import type { DurationField, Filter } from './filter';
+import { filterToTraceQL, traceQLToFilter, splitByUnquotedWhitespace } from './filter';
 
 const statusOptions = ['unset', 'ok', 'error'];
 
@@ -33,7 +36,7 @@ export function AttributeFilters(props: AttributeFiltersProps): ReactElement {
   const { client, query, setQuery } = props;
 
   const filter = traceQLToFilter(query);
-  const setFilter = (filter: Filter) => {
+  const setFilter = (filter: Filter): void => {
     setQuery(filterToTraceQL(filter));
   };
 
@@ -45,48 +48,60 @@ export function AttributeFilters(props: AttributeFiltersProps): ReactElement {
     'resource.service.name',
     filterToTraceQL({ ...filter, serviceName: [] }),
     start,
-    end
+    end,
   );
   const { data: spanNameOptions } = useTagValues(
     client,
     'name',
     filterToTraceQL({ ...filter, spanName: [] }),
     start,
-    end
+    end,
   );
 
   return (
-    <>
-      <StringAttributeFilter
-        label="Service Name"
-        options={serviceNameOptions ?? []}
-        value={filter.serviceName}
-        setValue={(x) => setFilter({ ...filter, serviceName: x })}
-      />
-      <StringAttributeFilter
-        label="Span Name"
-        options={spanNameOptions ?? []}
-        value={filter.spanName}
-        setValue={(x) => setFilter({ ...filter, spanName: x })}
-      />
-      <StringAttributeFilter
-        label="Status"
-        width={210}
-        options={statusOptions ?? []}
-        value={filter.status}
-        setValue={(x) => setFilter({ ...filter, status: x })}
-      />
-      <DurationAttributeFilter
-        label="Trace Duration"
-        value={filter.traceDuration}
-        setValue={(value) => setFilter({ ...filter, traceDuration: value })}
-      />
-      <CustomAttributesFilter
-        label="Custom Attributes"
-        value={filter.customMatchers}
-        setValue={(value) => setFilter({ ...filter, customMatchers: value })}
-      />
-    </>
+    <Stack direction="column" flex={1} gap={1}>
+      <Stack
+        direction="row"
+        flex={1}
+        gap={1}
+        sx={{
+          '& > *:nth-of-type(1)': { flex: 2 }, // Service Name
+          '& > *:nth-of-type(2)': { flex: 2 }, // Span Name
+          '& > *:nth-of-type(3)': { flex: 1 }, // Status
+        }}
+      >
+        <StringAttributeFilter
+          label="Service Name"
+          options={serviceNameOptions ?? []}
+          value={filter.serviceName}
+          setValue={(x) => setFilter({ ...filter, serviceName: x })}
+        />
+        <StringAttributeFilter
+          label="Span Name"
+          options={spanNameOptions ?? []}
+          value={filter.spanName}
+          setValue={(x) => setFilter({ ...filter, spanName: x })}
+        />
+        <StringAttributeFilter
+          label="Status"
+          options={statusOptions ?? []}
+          value={filter.status}
+          setValue={(x) => setFilter({ ...filter, status: x })}
+        />
+      </Stack>
+      <Stack direction="row" flex={1} gap={1}>
+        <DurationAttributeFilter
+          label="Trace Duration"
+          value={filter.traceDuration}
+          setValue={(value) => setFilter({ ...filter, traceDuration: value })}
+        />
+        <CustomAttributesFilter
+          label="Custom Attributes"
+          value={filter.customMatchers}
+          setValue={(value) => setFilter({ ...filter, customMatchers: value })}
+        />
+      </Stack>
+    </Stack>
   );
 }
 
@@ -98,7 +113,7 @@ interface StringAttributeFilterProps {
   setValue: (value: string[]) => void;
 }
 
-function StringAttributeFilter(props: StringAttributeFilterProps) {
+function StringAttributeFilter(props: StringAttributeFilterProps): ReactElement {
   const { label, width, options, value, setValue } = props;
 
   return (
@@ -135,7 +150,7 @@ interface DurationAttributeFilterProps {
   setValue: (value: DurationField) => void;
 }
 
-function DurationAttributeFilter(props: DurationAttributeFilterProps) {
+function DurationAttributeFilter(props: DurationAttributeFilterProps): ReactElement {
   const { label, value, setValue } = props;
   const { min, max } = value;
 
@@ -155,7 +170,7 @@ interface DurationTextInputProps {
   setValue: (value: string) => void;
 }
 
-function DurationTextInput(props: DurationTextInputProps) {
+function DurationTextInput(props: DurationTextInputProps): ReactElement {
   const { label, value, setValue } = props;
 
   return (
@@ -177,7 +192,7 @@ interface CustomAttributesFilterProps {
   setValue: (value: string[]) => void;
 }
 
-function CustomAttributesFilter(props: CustomAttributesFilterProps) {
+function CustomAttributesFilter(props: CustomAttributesFilterProps): ReactElement {
   const { label, value, setValue } = props;
 
   return (
@@ -200,14 +215,16 @@ interface LazyTextInputProps extends Omit<TextFieldProps, 'variant'> {
 }
 
 /** A <TextField> which calls props.setValue when the input field is blurred and the validation passes. */
-function LazyTextInput(props: LazyTextInputProps) {
+function LazyTextInput(props: LazyTextInputProps): ReactElement {
   const { validationRegex, validationFailedMessage, value, setValue, ...otherProps } = props;
   const [draftValue, setDraftValue] = useState(value);
-  const isValidInput = draftValue == '' || validationRegex == undefined || validationRegex.test(draftValue);
+  const isValidInput = draftValue === '' || validationRegex === undefined || validationRegex.test(draftValue);
 
-  useEffect(() => {
+  const [previousValue, setPreviousValue] = useState(value);
+  if (value !== previousValue) {
+    setPreviousValue(value);
     setDraftValue(value);
-  }, [value, setDraftValue]);
+  }
 
   const handleChange = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
     setDraftValue(event.target.value);
@@ -231,14 +248,20 @@ function LazyTextInput(props: LazyTextInputProps) {
   );
 }
 
-function useTagValues(client: TempoClient | undefined, tag: string, query: string, start?: number, end?: number) {
+function useTagValues(
+  client: TempoClient | undefined,
+  tag: string,
+  query: string,
+  start?: number,
+  end?: number,
+): UseQueryResult<string[] | undefined> {
   return useQuery({
     queryKey: ['useTagValues', client, tag, query, start, end],
     enabled: !!client,
     queryFn: async function () {
       if (!client) return;
       const values = await client.searchTagValues({ tag, q: query, start, end });
-      return values.tagValues.map((tagValue) => tagValue.value ?? '').sort();
+      return values.tagValues.map((tagValue) => tagValue.value ?? '').toSorted();
     },
     staleTime: 60 * 1000, // cache tag value response for 1m
   });

@@ -11,11 +11,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import type { LogQueryPlugin } from '@perses-dev/plugin-system';
 import { parseVariables } from '@perses-dev/plugin-system';
-import { getClickHouseLogData } from './get-click-house-log-data';
+
+import type { ClickHouseLogQuerySpec } from './click-house-log-query-types';
 import { ClickHouseLogQueryEditor } from './ClickHouseLogQueryEditor';
-import { ClickHouseLogQuerySpec } from './click-house-log-query-types';
-import { LogQueryPlugin } from './log-query-plugin-interface';
+import { getClickHouseLogData } from './get-click-house-log-data';
 
 export const ClickHouseLogQuery: LogQueryPlugin<ClickHouseLogQuerySpec> = {
   getLogData: getClickHouseLogData,
@@ -23,9 +24,11 @@ export const ClickHouseLogQuery: LogQueryPlugin<ClickHouseLogQuerySpec> = {
   createInitialOptions: () => ({ query: '' }),
   dependsOn: (spec) => {
     const queryVariables = parseVariables(spec.query);
-    const allVariables = [...new Set([...queryVariables])];
+    const allVariables = [...new Set(queryVariables)];
     return {
       variables: allVariables,
     };
   },
+  // TODO: Implement proper SQL parsing for volume queries
+  createVolumeQuery: () => null,
 };

@@ -59,8 +59,20 @@ const (
 	CategoricalMode PaletteMode = "categorical"
 )
 
+type CategoricalPaletteName string
+
+const (
+	Category10Palette CategoricalPaletteName = "category10"
+	Tableau10Palette  CategoricalPaletteName = "tableau10"
+	Set1Palette       CategoricalPaletteName = "set1"
+	Set2Palette       CategoricalPaletteName = "set2"
+	Set3Palette       CategoricalPaletteName = "set3"
+	Dark2Palette      CategoricalPaletteName = "dark2"
+)
+
 type Palette struct {
-	Mode PaletteMode `json:"mode" yaml:"mode"`
+	Mode                   PaletteMode            `json:"mode" yaml:"mode"`
+	Name                   CategoricalPaletteName `json:"name,omitempty" yaml:"name,omitempty"`
 }
 
 type VisualDisplay string
@@ -96,12 +108,13 @@ type Visual struct {
 }
 
 type YAxis struct {
-	Show    bool           `json:"show,omitempty" yaml:"show,omitempty"`
-	Label   string         `json:"label,omitempty" yaml:"label,omitempty"`
-	Format  *common.Format `json:"format,omitempty" yaml:"format,omitempty"`
-	Min     float64        `json:"min,omitempty" yaml:"min,omitempty"`
-	Max     float64        `json:"max,omitempty" yaml:"max,omitempty"`
-	LogBase uint           `json:"logBase,omitempty" yaml:"logBase,omitempty"`
+	Show             bool           `json:"show,omitempty" yaml:"show,omitempty"`
+	Label            string         `json:"label,omitempty" yaml:"label,omitempty"`
+	Format           *common.Format `json:"format,omitempty" yaml:"format,omitempty"`
+	Min              float64        `json:"min,omitempty" yaml:"min,omitempty"`
+	Max              float64        `json:"max,omitempty" yaml:"max,omitempty"`
+	LogBase          uint           `json:"logBase,omitempty" yaml:"logBase,omitempty"`
+	AxisCenteredZero bool           `json:"axisCenteredZero,omitempty" yaml:"axisCenteredZero,omitempty"`
 }
 
 type PluginSpec struct {
@@ -121,9 +134,17 @@ const (
 )
 
 type QuerySettingsItem struct {
-	QueryIndex uint      `json:"queryIndex" yaml:"queryIndex"`
-	ColorMode  ColorMode `json:"colorMode" yaml:"colorMode"`
-	ColorValue string    `json:"colorValue" yaml:"colorValue"`
+	QueryIndex  uint           `json:"queryIndex" yaml:"queryIndex"`
+	ColorMode   ColorMode      `json:"colorMode,omitempty" yaml:"colorMode,omitempty"`
+	ColorValue  string         `json:"colorValue,omitempty" yaml:"colorValue,omitempty"`
+	LineStyle   string         `json:"lineStyle,omitempty" yaml:"lineStyle,omitempty"`
+	AreaOpacity float64        `json:"areaOpacity,omitempty" yaml:"areaOpacity,omitempty"`
+	Format      *common.Format `json:"format,omitempty" yaml:"format,omitempty"`
+	// NegativeY, when true, renders the query's series below the X axis (values
+	// are negated for display only; legend calculations and CSV export keep the
+	// original values).
+	NegativeY bool  `json:"negativeY,omitempty" yaml:"negativeY,omitempty"`
+	Stack     *bool `json:"stack,omitempty" yaml:"stack,omitempty"`
 }
 
 type Option func(plugin *Builder) error

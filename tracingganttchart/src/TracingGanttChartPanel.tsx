@@ -11,12 +11,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { PanelProps } from '@perses-dev/plugin-system';
-import { NoDataOverlay, TextOverlay, useChartsTheme } from '@perses-dev/components';
 import { Box } from '@mui/material';
-import { ReactElement } from 'react';
-import { TraceData } from '@perses-dev/core';
-import { CustomLinks, TracingGanttChartOptions } from './gantt-chart-model';
+import { NoDataOverlay, TextOverlay, useChartsTheme } from '@perses-dev/components';
+import type { PanelProps } from '@perses-dev/plugin-system';
+import type { TraceData } from '@perses-dev/spec';
+import type { ReactElement } from 'react';
+
+import type { CustomLinks, TracingGanttChartOptions } from './gantt-chart-model';
+import { getTraceId } from './TracingGanttChart/trace';
 import { TracingGanttChart } from './TracingGanttChart/TracingGanttChart';
 
 export type TracingGanttChartPanelProps = PanelProps<TracingGanttChartOptions, TraceData>;
@@ -54,7 +56,7 @@ export function TracingGanttChartPanel(props: TracingGanttChartPanelProps): Reac
 
   return (
     <Box sx={{ height: '100%', padding: `${contentPadding}px` }}>
-      <TracingGanttChart options={spec} customLinks={customLinks} trace={trace} />
+      <TracingGanttChart key={getTraceId(trace)} options={spec} customLinks={customLinks} trace={trace} />
     </Box>
   );
 }

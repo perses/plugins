@@ -11,8 +11,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { LabelFilter } from '../utils/types';
-import { PyroscopeDatasourceSelector } from './pyroscope-selectors';
+import type { LabelFilter } from '../utils/types';
+import type { PyroscopeDatasourceSelector } from './pyroscope-selectors';
 /**
  * The spec/options for the PyroscopeProfileQuery plugin.
  */
@@ -22,4 +22,14 @@ export interface PyroscopeProfileQuerySpec {
   profileType: string;
   filters?: LabelFilter[];
   service?: string;
+}
+
+/**
+ * A Pyroscope profile query needs at least a service and a profile type to be executable.
+ * When either is missing, the query is considered incomplete and should not be run.
+ */
+export function isProfileQueryComplete(
+  spec: Partial<Pick<PyroscopeProfileQuerySpec, 'service' | 'profileType'>>,
+): boolean {
+  return !!spec.service && !!spec.profileType;
 }

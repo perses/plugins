@@ -11,9 +11,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { fetch, fetchJson, RequestHeaders } from '@perses-dev/core';
-import { DatasourceClient } from '@perses-dev/plugin-system';
-import {
+import { fetch, fetchJson } from '@perses-dev/client';
+import type { RequestHeaders } from '@perses-dev/client';
+import type { QueryParamValues } from '@perses-dev/components';
+import type { DatasourceClient } from '@perses-dev/plugin-system';
+
+import type {
   InstantQueryRequestParameters,
   InstantQueryResponse,
   LabelNamesRequestParameters,
@@ -24,6 +27,8 @@ import {
   MetricMetadataResponse,
   ParseQueryRequestParameters,
   ParseQueryResponse,
+  QueryExemplarsRequestParameters,
+  QueryExemplarsResponse,
   RangeQueryRequestParameters,
   RangeQueryResponse,
   SeriesRequestParameters,
@@ -36,46 +41,39 @@ interface PrometheusClientOptions {
   headers?: RequestHeaders;
 }
 
+export interface ClientRequestOptions {
+  headers?: RequestHeaders;
+  signal?: AbortSignal;
+  queryParams?: QueryParamValues;
+  fetch?: typeof fetch;
+  fetchJson?: typeof fetchJson;
+}
+
 export interface PrometheusClient extends DatasourceClient {
   options: PrometheusClientOptions;
-  instantQuery(
-    params: InstantQueryRequestParameters,
-    headers?: RequestHeaders,
-    signal?: AbortSignal
-  ): Promise<InstantQueryResponse>;
-  rangeQuery(
-    params: RangeQueryRequestParameters,
-    headers?: RequestHeaders,
-    signal?: AbortSignal
-  ): Promise<RangeQueryResponse>;
-  labelNames(
-    params: LabelNamesRequestParameters,
-    headers?: RequestHeaders,
-    signal?: AbortSignal
-  ): Promise<LabelNamesResponse>;
-  labelValues(
-    params: LabelValuesRequestParameters,
-    headers?: RequestHeaders,
-    signal?: AbortSignal
-  ): Promise<LabelValuesResponse>;
+  instantQuery(params: InstantQueryRequestParameters, options?: ClientRequestOptions): Promise<InstantQueryResponse>;
+  rangeQuery(params: RangeQueryRequestParameters, options?: ClientRequestOptions): Promise<RangeQueryResponse>;
+  queryExemplars(
+    params: QueryExemplarsRequestParameters,
+    options?: ClientRequestOptions,
+  ): Promise<QueryExemplarsResponse>;
+  labelNames(params: LabelNamesRequestParameters, options?: ClientRequestOptions): Promise<LabelNamesResponse>;
+  labelValues(params: LabelValuesRequestParameters, options?: ClientRequestOptions): Promise<LabelValuesResponse>;
   metricMetadata(
     params: MetricMetadataRequestParameters,
-    headers?: RequestHeaders,
-    signal?: AbortSignal
+    options?: ClientRequestOptions,
   ): Promise<MetricMetadataResponse>;
-  series(params: SeriesRequestParameters, headers?: RequestHeaders, signal?: AbortSignal): Promise<SeriesResponse>;
-  parseQuery(
-    params: ParseQueryRequestParameters,
-    headers?: RequestHeaders,
-    signal?: AbortSignal
-  ): Promise<ParseQueryResponse>;
+  series(params: SeriesRequestParameters, options?: ClientRequestOptions): Promise<SeriesResponse>;
+  parseQuery(params: ParseQueryRequestParameters, options?: ClientRequestOptions): Promise<ParseQueryResponse>;
 }
 
 export interface QueryOptions {
   datasourceUrl: string;
   headers?: RequestHeaders;
-  abortSignal?: AbortSignal;
-  queryParams?: Record<string, string>;
+  signal?: AbortSignal;
+  queryParams?: QueryParamValues;
+  fetch?: typeof fetch;
+  fetchJson?: typeof fetchJson;
 }
 
 /**
@@ -83,17 +81,31 @@ export interface QueryOptions {
  * Optionally merges with existing URLSearchParams.
  * Returns empty string if no parameters, otherwise returns query string with leading '?'.
  */
-function buildQueryString(queryParams?: Record<string, string>, initialParams?: URLSearchParams): string {
+function buildQueryString(queryParams?: QueryParamValues, initialParams?: URLSearchParams): string {
   const urlParams = initialParams || new URLSearchParams();
 
   if (queryParams) {
     Object.entries(queryParams).forEach(([key, value]) => {
-      urlParams.set(key, value);
+      if (initialParams?.has(key)) return;
+
+      if (Array.isArray(value)) {
+        value.forEach((v) => urlParams.append(key, v));
+      } else {
+        urlParams.set(key, value);
+      }
     });
   }
 
   const queryString = urlParams.toString();
   return queryString !== '' ? `?${queryString}` : '';
+}
+
+export function mergeQueryParams(
+  defaults?: QueryParamValues,
+  overrides?: QueryParamValues,
+): QueryParamValues | undefined {
+  if (!defaults && !overrides) return undefined;
+  return { ...defaults, ...overrides };
 }
 
 /**
@@ -104,7 +116,8 @@ export function healthCheck(queryOptions: QueryOptions) {
     const url = `${queryOptions.datasourceUrl}/-/healthy${buildQueryString(queryOptions.queryParams)}`;
 
     try {
-      const resp = await fetch(url, { headers: queryOptions.headers, signal: queryOptions.abortSignal });
+      const doFetch = queryOptions.fetch ?? fetch;
+      const resp = await doFetch(url, { headers: queryOptions.headers, signal: queryOptions.signal });
       return resp.status === 200;
     } catch {
       return false;
@@ -117,7 +130,7 @@ export function healthCheck(queryOptions: QueryOptions) {
  */
 export function instantQuery(
   params: InstantQueryRequestParameters,
-  queryOptions: QueryOptions
+  queryOptions: QueryOptions,
 ): Promise<InstantQueryResponse> {
   return fetchWithPost<InstantQueryRequestParameters, InstantQueryResponse>('/api/v1/query', params, queryOptions);
 }
@@ -127,9 +140,23 @@ export function instantQuery(
  */
 export function rangeQuery(
   params: RangeQueryRequestParameters,
-  queryOptions: QueryOptions
+  queryOptions: QueryOptions,
 ): Promise<RangeQueryResponse> {
   return fetchWithPost<RangeQueryRequestParameters, RangeQueryResponse>('/api/v1/query_range', params, queryOptions);
+}
+
+/**
+ * Calls the `/api/v1/query_exemplars` endpoint to get exemplar data for a query.
+ */
+export function queryExemplars(
+  params: QueryExemplarsRequestParameters,
+  queryOptions: QueryOptions,
+): Promise<QueryExemplarsResponse> {
+  return fetchWithGet<QueryExemplarsRequestParameters, QueryExemplarsResponse>(
+    '/api/v1/query_exemplars',
+    params,
+    queryOptions,
+  );
 }
 
 /**
@@ -137,7 +164,7 @@ export function rangeQuery(
  */
 export function labelNames(
   params: LabelNamesRequestParameters,
-  queryOptions: QueryOptions
+  queryOptions: QueryOptions,
 ): Promise<LabelNamesResponse> {
   return fetchWithPost<LabelNamesRequestParameters, LabelNamesResponse>('/api/v1/labels', params, queryOptions);
 }
@@ -147,7 +174,7 @@ export function labelNames(
  */
 export function labelValues(
   params: LabelValuesRequestParameters,
-  queryOptions: QueryOptions
+  queryOptions: QueryOptions,
 ): Promise<LabelValuesResponse> {
   const { labelName, ...searchParams } = params;
 
@@ -168,7 +195,7 @@ export function labelValues(
  */
 export function metricMetadata(
   params: MetricMetadataRequestParameters,
-  queryOptions: QueryOptions
+  queryOptions: QueryOptions,
 ): Promise<MetricMetadataResponse> {
   const apiURI = `/api/v1/metadata`;
   return fetchWithGet<MetricMetadataRequestParameters, MetricMetadataResponse>(apiURI, params, queryOptions);
@@ -187,7 +214,7 @@ export function series(params: SeriesRequestParameters, queryOptions: QueryOptio
  */
 export function parseQuery(
   params: ParseQueryRequestParameters,
-  queryOptions: QueryOptions
+  queryOptions: QueryOptions,
 ): Promise<ParseQueryResponse> {
   const apiURI = `/api/v1/parse_query`;
   return fetchWithPost<ParseQueryRequestParameters, ParseQueryResponse>(apiURI, params, queryOptions);
@@ -196,19 +223,21 @@ export function parseQuery(
 function fetchWithGet<T extends RequestParams<T>, TResponse>(
   apiURI: string,
   params: T,
-  queryOptions: QueryOptions
+  queryOptions: QueryOptions,
 ): Promise<TResponse> {
-  const { datasourceUrl, headers, queryParams } = queryOptions;
+  const { datasourceUrl, headers, queryParams, signal, fetchJson: customFetchJson } = queryOptions;
   const url = `${datasourceUrl}${apiURI}${buildQueryString(queryParams, createSearchParams(params))}`;
-  return fetchJson<TResponse>(url, { method: 'GET', headers });
+
+  const doFetchJson = customFetchJson ?? fetchJson;
+  return doFetchJson<TResponse>(url, { method: 'GET', headers, signal });
 }
 
 function fetchWithPost<T extends RequestParams<T>, TResponse>(
   apiURI: string,
   params: T,
-  queryOptions: QueryOptions
+  queryOptions: QueryOptions,
 ): Promise<TResponse> {
-  const { datasourceUrl, headers, abortSignal: signal, queryParams } = queryOptions;
+  const { datasourceUrl, headers, signal, queryParams, fetchJson: customFetchJson } = queryOptions;
   const url = `${datasourceUrl}${apiURI}${buildQueryString(queryParams)}`;
 
   const init = {
@@ -220,7 +249,9 @@ function fetchWithPost<T extends RequestParams<T>, TResponse>(
     signal,
     body: createSearchParams(params),
   };
-  return fetchResults<TResponse>(url, init);
+
+  const doFetchJson = customFetchJson ?? fetchJson;
+  return doFetchJson<TResponse>(url, init);
 }
 
 // Request parameter values we know how to serialize
@@ -256,13 +287,4 @@ function createSearchParams<T extends RequestParams<T>>(params: T): URLSearchPar
     }
   }
   return searchParams;
-}
-
-/**
- * Fetch JSON and parse warnings for query inspector
- */
-export async function fetchResults<T>(...args: Parameters<typeof global.fetch>): Promise<T> {
-  const response = await fetch(...args);
-  const json: T = await response.json();
-  return { ...json, rawResponse: response };
 }

@@ -11,15 +11,16 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { ReactElement } from 'react';
+import { Button, TextField } from '@mui/material';
 import {
   OptionsEditorGroup,
   OptionsEditorGrid,
   OptionsEditorColumn,
   OptionsEditorControl,
 } from '@perses-dev/components';
-import { Button, TextField } from '@mui/material';
-import { FlameChartOptionsEditorProps } from '../flame-chart-model';
+import type { ReactElement } from 'react';
+
+import type { FlameChartOptionsEditorProps } from '../flame-chart-model';
 import {
   usePaletteState,
   useShowSettingsState,
@@ -53,6 +54,8 @@ export function FlameChartOptionsEditorSettings(props: FlameChartOptionsEditorPr
               <TextField
                 type="number"
                 value={value.traceHeight ?? ''}
+                placeholder="0"
+                helperText="Approximate height in px of each stack level. 0 or empty fits all levels in the panel."
                 slotProps={{ htmlInput: { min: 0, step: 1 } }}
                 onChange={handleTraceHeightChange}
               />

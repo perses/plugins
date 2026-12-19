@@ -14,11 +14,12 @@
 import { ChartsProvider, testChartsTheme } from '@perses-dev/components';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { BarChartOptions } from './bar-chart-model';
+
+import type { BarChartOptions } from './bar-chart-model';
 import { BarChartOptionsEditorSettings } from './BarChartOptionsEditorSettings';
 
 describe('BarChartOptionsEditorSettings', () => {
-  const renderBarChartOptionsEditorSettings = (value?: BarChartOptions, onChange = jest.fn()): void => {
+  const renderBarChartOptionsEditorSettings = (value?: BarChartOptions, onChange = vi.fn()): void => {
     render(
       <ChartsProvider chartsTheme={testChartsTheme}>
         <BarChartOptionsEditorSettings
@@ -34,12 +35,12 @@ describe('BarChartOptionsEditorSettings', () => {
           }
           onChange={onChange}
         />
-      </ChartsProvider>
+      </ChartsProvider>,
     );
   };
 
   it('can modify unit', () => {
-    const onChange = jest.fn();
+    const onChange = vi.fn();
     renderBarChartOptionsEditorSettings(undefined, onChange);
     const unitSelector = screen.getByRole('combobox', { name: 'Unit' });
     userEvent.click(unitSelector);
@@ -52,12 +53,12 @@ describe('BarChartOptionsEditorSettings', () => {
         format: {
           unit: 'years',
         },
-      })
+      }),
     );
   });
 
   it('can modify calculation', () => {
-    const onChange = jest.fn();
+    const onChange = vi.fn();
     renderBarChartOptionsEditorSettings(undefined, onChange);
     const calcSelector = screen.getByRole('combobox', { name: 'Calculation' });
     userEvent.click(calcSelector);
@@ -68,12 +69,12 @@ describe('BarChartOptionsEditorSettings', () => {
     expect(onChange).toHaveBeenCalledWith(
       expect.objectContaining({
         calculation: 'mean',
-      })
+      }),
     );
   });
 
   it('can modify sort order', () => {
-    const onChange = jest.fn();
+    const onChange = vi.fn();
     renderBarChartOptionsEditorSettings(undefined, onChange);
     const sortSelector = screen.getByRole('combobox', { name: 'Sort' });
     userEvent.click(sortSelector);
@@ -84,12 +85,12 @@ describe('BarChartOptionsEditorSettings', () => {
     expect(onChange).toHaveBeenCalledWith(
       expect.objectContaining({
         sort: 'asc',
-      })
+      }),
     );
   });
 
   it('can modify mode', () => {
-    const onChange = jest.fn();
+    const onChange = vi.fn();
     renderBarChartOptionsEditorSettings(undefined, onChange);
     const modeSelector = screen.getByRole('combobox', { name: 'Mode' });
     userEvent.click(modeSelector);
@@ -100,7 +101,7 @@ describe('BarChartOptionsEditorSettings', () => {
     expect(onChange).toHaveBeenCalledWith(
       expect.objectContaining({
         mode: 'percentage',
-      })
+      }),
     );
   });
 
@@ -135,7 +136,7 @@ describe('BarChartOptionsEditorSettings', () => {
   });
 
   it('should reset settings to defaults', () => {
-    const onChange = jest.fn();
+    const onChange = vi.fn();
     renderBarChartOptionsEditorSettings(
       {
         format: {
@@ -145,7 +146,7 @@ describe('BarChartOptionsEditorSettings', () => {
         sort: 'asc',
         mode: 'percentage',
       },
-      onChange
+      onChange,
     );
     const resetButton = screen.getByRole('button', { name: 'Reset To Defaults' });
     userEvent.click(resetButton);
@@ -158,7 +159,42 @@ describe('BarChartOptionsEditorSettings', () => {
         calculation: 'last',
         sort: 'desc',
         mode: 'value',
-      })
+      }),
+    );
+  });
+
+  it('can add a color override', () => {
+    const onChange = vi.fn();
+    renderBarChartOptionsEditorSettings(undefined, onChange);
+    const addButton = screen.getByRole('button', { name: 'Add Color Override' });
+    userEvent.click(addButton);
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        visual: { colorOverrides: [{ regex: '', color: '#555' }] },
+      }),
+    );
+  });
+
+  it('can remove a color override', () => {
+    const onChange = vi.fn();
+    renderBarChartOptionsEditorSettings(
+      {
+        format: {
+          unit: 'decimal',
+        },
+        calculation: 'first',
+        sort: 'desc',
+        mode: 'value',
+        visual: { colorOverrides: [{ regex: 'errors', color: '#ff0000' }] },
+      },
+      onChange,
+    );
+    const deleteButton = screen.getByRole('button', { name: 'delete color override n°1' });
+    userEvent.click(deleteButton);
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        visual: { colorOverrides: [] },
+      }),
     );
   });
 });

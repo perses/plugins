@@ -1,0 +1,38 @@
+// Copyright The Perses Authors
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package migrate
+
+#target: {
+	datasource: {
+		// Required rather than regular: a regular field would give the type "loki" to the Grafana targets without
+		// datasource type when they are unified with #target, instead of letting the condition below skip them.
+		type!: "loki"
+		uid?:  string
+	}
+	expr: string
+	...
+}
+
+if #target.datasource.type != _|_ {
+	kind: "LokiLogQuery"
+	spec: {
+		if #target.datasource.uid != _|_ {
+			datasource: {
+				kind: "LokiDatasource"
+				name: #target.datasource.uid...
+			}
+		}
+		query: #target.expr...
+	}
+}

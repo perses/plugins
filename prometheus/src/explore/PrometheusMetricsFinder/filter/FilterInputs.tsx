@@ -11,16 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import {
-  cloneElement,
-  forwardRef,
-  HTMLAttributes,
-  ReactElement,
-  SyntheticEvent,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import type { SelectChangeEvent } from '@mui/material';
 import {
   Autocomplete,
   CircularProgress,
@@ -28,14 +19,16 @@ import {
   InputAdornment,
   MenuItem,
   Select,
-  SelectChangeEvent,
   Stack,
   TextField,
 } from '@mui/material';
+import type { DatasourceSelector } from '@perses-dev/spec';
 import DeleteIcon from 'mdi-material-ui/Delete';
-import { DatasourceSelector } from '@perses-dev/core';
+import type { HTMLAttributes, ReactElement, ReactNode, SyntheticEvent } from 'react';
+import { cloneElement, forwardRef, useCallback, useMemo, useState } from 'react';
 import { Virtuoso } from 'react-virtuoso';
-import { LabelFilter, Operator } from '../types';
+
+import type { LabelFilter, Operator } from '../types';
 import { useLabels, useLabelValues } from '../utils';
 
 export interface LabelFilterInputProps {
@@ -55,14 +48,14 @@ export function LabelFilterInput({
 }: LabelFilterInputProps): ReactElement {
   const filtersWithoutCurrent = useMemo(
     () => filters.filter((filter) => filter.label !== value.label),
-    [filters, value.label]
+    [filters, value.label],
   );
 
-  const { data: labelOptions, isLoading: isLabelOptionsLoading } = useLabels(filtersWithoutCurrent, datasource);
-  const { data: labelValuesOptions, isLoading: isLabelValuesOptionsLoading } = useLabelValues(
+  const { data: labelOptions, isPending: isLabelOptionsLoading } = useLabels(filtersWithoutCurrent, datasource);
+  const { data: labelValuesOptions, isPending: isLabelValuesOptionsLoading } = useLabelValues(
     value.label,
     filtersWithoutCurrent,
-    datasource
+    datasource,
   );
 
   return (
@@ -81,28 +74,35 @@ export function LabelFilterInput({
 // https://stackoverflow.com/questions/69060738/material-ui-autocomplete-virtualization-w-react-virtuoso
 export const ListboxComponent = forwardRef<HTMLUListElement, HTMLAttributes<HTMLUListElement>>(
   ({ children, ...rest }, ref) => {
-    const data = children as ReactElement[];
-    const localRef = useRef<string>('500px');
+    const data = children as Array<ReactElement<{ children?: ReactNode; index?: number; title?: ReactNode }>>;
+    const [maxHeight, setMaxHeight] = useState('500px');
 
     const [height, setHeight] = useState(0);
+
+    const listRef = useCallback(
+      (reference: HTMLUListElement | null) => {
+        if (reference) {
+          const measuredMaxHeight = getComputedStyle(reference).maxHeight;
+          setMaxHeight((prev) => (measuredMaxHeight && measuredMaxHeight !== prev ? measuredMaxHeight : prev));
+        }
+
+        if (typeof ref === 'function') {
+          ref(reference);
+        } else if (ref) {
+          ref.current = reference;
+        }
+      },
+      [ref],
+    );
 
     return (
       <ul
         style={{ overflow: 'hidden', padding: '0', height: height ? `min(40vh, ${height}px)` : '40vh' }}
-        ref={(reference) => {
-          const maxHeight = reference ? getComputedStyle(reference).maxHeight : null;
-          if (maxHeight && maxHeight !== localRef.current) {
-            localRef.current = maxHeight;
-          }
-
-          if (typeof ref === 'function') {
-            ref(reference);
-          }
-        }}
+        ref={listRef}
         {...rest}
       >
         <Virtuoso
-          style={{ height: localRef.current, padding: '10px 0' }}
+          style={{ height: maxHeight, padding: '10px 0' }}
           data={data}
           totalListHeightChanged={setHeight}
           itemContent={(index, child) => {
@@ -111,7 +111,7 @@ export const ListboxComponent = forwardRef<HTMLUListElement, HTMLAttributes<HTML
         />
       </ul>
     );
-  }
+  },
 );
 ListboxComponent.displayName = 'ListboxComponent';
 

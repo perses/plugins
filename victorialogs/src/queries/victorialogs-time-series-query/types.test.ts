@@ -11,15 +11,15 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// TODO: This should be fixed globally in the test setup
-import { DatasourceSpec } from '@perses-dev/core';
+vi.mock('echarts/core');
 
-jest.mock('echarts/core');
+import type { TimeSeriesQueryContext } from '@perses-dev/plugin-system';
+import type { DatasourceSpec } from '@perses-dev/spec';
+import type { Mock } from 'vitest';
 
-import { TimeSeriesQueryContext } from '@perses-dev/plugin-system';
-import { VictoriaLogsStatsQueryRangeResponse } from '../../model/types';
 import { VictoriaLogsDatasource } from '../../datasources/victorialogs-datasource';
-import { VictoriaLogsDatasourceSpec } from '../../datasources/victorialogs-datasource/types';
+import type { VictoriaLogsDatasourceSpec } from '../../datasources/victorialogs-datasource/types';
+import type { VictoriaLogsStatsQueryRangeResponse } from '../../model/types';
 import { VictoriaLogsTimeSeriesQuery } from './VictoriaLogsTimeSeriesQuery';
 
 const datasource: VictoriaLogsDatasourceSpec = {
@@ -29,7 +29,7 @@ const datasource: VictoriaLogsDatasourceSpec = {
 const victorialogsStubClient = VictoriaLogsDatasource.createClient(datasource, {});
 
 // Mock range query
-victorialogsStubClient.statsQueryRange = jest.fn(async () => {
+victorialogsStubClient.statsQueryRange = vi.fn(async () => {
   return {
     status: 'success',
     data: {
@@ -47,11 +47,11 @@ victorialogsStubClient.statsQueryRange = jest.fn(async () => {
   } as VictoriaLogsStatsQueryRangeResponse;
 });
 
-const getDatasourceClient: jest.Mock = jest.fn(() => {
+const getDatasourceClient: Mock = vi.fn(() => {
   return victorialogsStubClient;
 });
 
-const getDatasource: jest.Mock = jest.fn((): DatasourceSpec<VictoriaLogsDatasourceSpec> => {
+const getDatasource: Mock = vi.fn((): DatasourceSpec<VictoriaLogsDatasourceSpec> => {
   return {
     default: false,
     plugin: {
@@ -66,11 +66,11 @@ const createStubContext = (): TimeSeriesQueryContext => {
     datasourceStore: {
       getDatasource: getDatasource,
       getDatasourceClient: getDatasourceClient,
-      listDatasourceSelectItems: jest.fn(),
-      getLocalDatasources: jest.fn(),
-      setLocalDatasources: jest.fn(),
-      getSavedDatasources: jest.fn(),
-      setSavedDatasources: jest.fn(),
+      listDatasourceSelectItems: vi.fn(),
+      getLocalDatasources: vi.fn(),
+      setLocalDatasources: vi.fn(),
+      getSavedDatasources: vi.fn(),
+      setSavedDatasources: vi.fn(),
     },
     timeRange: {
       end: new Date('01-01-2025'),
@@ -88,7 +88,7 @@ describe('VictoriaLogsTimeSeriesQuery', () => {
       {
         query: 'rate({service="$service", instance="$instance"}[5m])',
       },
-      createStubContext()
+      createStubContext(),
     );
     expect(variables).toEqual(['service', 'instance']);
   });

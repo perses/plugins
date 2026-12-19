@@ -12,24 +12,19 @@
 // limitations under the License.
 
 import { Button } from '@mui/material';
+import type { ThresholdsEditorProps } from '@perses-dev/components';
+import { OptionsEditorGroup, OptionsEditorGrid, OptionsEditorColumn, ThresholdsEditor } from '@perses-dev/components';
+import type { LegendOptionsEditorProps } from '@perses-dev/plugin-system';
+import { LegendOptionsEditor } from '@perses-dev/plugin-system';
 import { produce } from 'immer';
-import {
-  OptionsEditorGroup,
-  OptionsEditorGrid,
-  OptionsEditorColumn,
-  ThresholdsEditor,
-  ThresholdsEditorProps,
-} from '@perses-dev/components';
-import { LegendOptionsEditor, LegendOptionsEditorProps } from '@perses-dev/plugin-system';
-import { ReactElement } from 'react';
-import {
-  TimeSeriesChartOptions,
-  DEFAULT_VISUAL,
-  DEFAULT_Y_AXIS,
-  TimeSeriesChartOptionsEditorProps,
-} from './time-series-chart-model';
-import { VisualOptionsEditor, VisualOptionsEditorProps } from './VisualOptionsEditor';
-import { YAxisOptionsEditor, YAxisOptionsEditorProps } from './YAxisOptionsEditor';
+import type { ReactElement } from 'react';
+
+import type { TimeSeriesChartOptions, TimeSeriesChartOptionsEditorProps } from './time-series-chart-model';
+import { DEFAULT_VISUAL, DEFAULT_Y_AXIS } from './time-series-chart-model';
+import type { VisualOptionsEditorProps } from './VisualOptionsEditor';
+import { VisualOptionsEditor } from './VisualOptionsEditor';
+import type { YAxisOptionsEditorProps } from './YAxisOptionsEditor';
+import { YAxisOptionsEditor } from './YAxisOptionsEditor';
 
 export function TimeSeriesChartGeneralSettings(props: TimeSeriesChartOptionsEditorProps): ReactElement {
   const { onChange, value } = props;
@@ -39,7 +34,7 @@ export function TimeSeriesChartGeneralSettings(props: TimeSeriesChartOptionsEdit
     onChange(
       produce(value, (draft: TimeSeriesChartOptions) => {
         draft.legend = newLegend;
-      })
+      }),
     );
   };
 
@@ -47,7 +42,7 @@ export function TimeSeriesChartGeneralSettings(props: TimeSeriesChartOptionsEdit
     onChange(
       produce(value, (draft: TimeSeriesChartOptions) => {
         draft.visual = newVisual;
-      })
+      }),
     );
   };
 
@@ -55,7 +50,7 @@ export function TimeSeriesChartGeneralSettings(props: TimeSeriesChartOptionsEdit
     onChange(
       produce(value, (draft: TimeSeriesChartOptions) => {
         draft.yAxis = newYAxis;
-      })
+      }),
     );
   };
 
@@ -63,7 +58,7 @@ export function TimeSeriesChartGeneralSettings(props: TimeSeriesChartOptionsEdit
     onChange(
       produce(value, (draft: TimeSeriesChartOptions) => {
         draft.thresholds = thresholds;
-      })
+      }),
     );
   };
 
@@ -90,7 +85,7 @@ export function TimeSeriesChartGeneralSettings(props: TimeSeriesChartOptionsEdit
                   draft.legend = undefined;
                   draft.visual = undefined;
                   draft.thresholds = undefined;
-                })
+                }),
               );
             }}
           >

@@ -11,19 +11,15 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { LegendOptionsEditor, LegendOptionsEditorProps } from '@perses-dev/plugin-system';
-import { produce } from 'immer';
-import {
-  OptionsEditorGroup,
-  OptionsEditorGrid,
-  OptionsEditorColumn,
-  SortSelector,
-  SortOption,
-  SortSelectorProps,
-} from '@perses-dev/components';
 import { Button } from '@mui/material';
-import { ReactElement } from 'react';
-import { StatusHistoryChartOptions, StatusHistroyChartEditorProps } from './status-history-model.js';
+import type { SortOption, SortSelectorProps } from '@perses-dev/components';
+import { OptionsEditorGroup, OptionsEditorGrid, OptionsEditorColumn, SortSelector } from '@perses-dev/components';
+import type { LegendOptionsEditorProps } from '@perses-dev/plugin-system';
+import { LegendOptionsEditor } from '@perses-dev/plugin-system';
+import { produce } from 'immer';
+import type { ReactElement } from 'react';
+
+import type { StatusHistoryChartOptions, StatusHistroyChartEditorProps } from './status-history-model.js';
 
 export function StatusHistoryChartOptionsEditorSettings(props: StatusHistroyChartEditorProps): ReactElement {
   const { onChange, value } = props;
@@ -33,7 +29,7 @@ export function StatusHistoryChartOptionsEditorSettings(props: StatusHistroyChar
     onChange(
       produce(value, (draft: StatusHistoryChartOptions) => {
         draft.legend = newLegend;
-      })
+      }),
     );
   };
 
@@ -41,7 +37,7 @@ export function StatusHistoryChartOptionsEditorSettings(props: StatusHistroyChar
     onChange(
       produce(value, (draft: StatusHistoryChartOptions) => {
         draft.sorting = newSort;
-      })
+      }),
     );
   };
 
@@ -68,7 +64,7 @@ export function StatusHistoryChartOptionsEditorSettings(props: StatusHistroyChar
                 produce(value, (draft: StatusHistoryChartOptions) => {
                   // reset button removes all optional panel options
                   draft.legend = undefined;
-                })
+                }),
               );
             }}
           >

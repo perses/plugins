@@ -11,8 +11,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { Definition, ThresholdOptions, FormatOptions } from '@perses-dev/core';
-import { OptionsEditorProps, LegendSpecOptions } from '@perses-dev/plugin-system';
+import type { FormatOptions, ThresholdOptions } from '@perses-dev/components';
+import type { LegendSpecOptions, OptionsEditorProps } from '@perses-dev/plugin-system';
+import type { Definition } from '@perses-dev/spec';
+import { schemeCategory10, schemeDark2, schemeSet1, schemeSet2, schemeSet3, schemeTableau10 } from 'd3-scale-chromatic';
 
 /**
  * Line style options for time series charts.
@@ -44,6 +46,14 @@ export interface QuerySettingsOptions {
   colorValue?: string;
   lineStyle?: LineStyleType;
   areaOpacity?: number;
+  format?: FormatOptions;
+  /**
+   * If true, the query's series values are negated for display so they render
+   * below the X axis. The original (positive) values are preserved for legend
+   * calculations and CSV export, matching Grafana's `transform: "negative-Y"` behavior.
+   */
+  negativeY?: boolean;
+  stack?: boolean;
 }
 
 export type TimeSeriesChartOptionsEditorProps = OptionsEditorProps<TimeSeriesChartOptions>;
@@ -55,15 +65,53 @@ export interface TimeSeriesChartYAxisOptions {
   min?: number;
   max?: number;
   logBase?: LOG_BASE;
+  // Symmetric bounds around zero, from the larger absolute value on this axis.
+  axisCenteredZero?: boolean;
 }
 
 export interface TooltipSpecOptions {
   enablePinning: boolean;
 }
 
-export interface TimeSeriesChartPaletteOptions {
-  mode: 'auto' | 'categorical';
+export type TimeSeriesChartPaletteMode = 'auto' | 'categorical';
+
+export const CATEGORICAL_PALETTE_SCHEMES = {
+  category10: schemeCategory10,
+  tableau10: schemeTableau10,
+  set1: schemeSet1,
+  set2: schemeSet2,
+  set3: schemeSet3,
+  dark2: schemeDark2,
+} as const;
+
+export type CategoricalPaletteName = keyof typeof CATEGORICAL_PALETTE_SCHEMES;
+
+export const CATEGORICAL_PALETTE_NAMES = Object.keys(CATEGORICAL_PALETTE_SCHEMES) as CategoricalPaletteName[];
+
+export interface CategoricalSchemeMetadata {
+  label: string;
 }
+
+export const CATEGORICAL_SCHEME_METADATA: Record<CategoricalPaletteName, CategoricalSchemeMetadata> = {
+  category10: { label: 'D3 Category 10' },
+  tableau10: { label: 'Tableau 10' },
+  set1: { label: 'ColorBrewer Set 1' },
+  set2: { label: 'ColorBrewer Set 2' },
+  set3: { label: 'ColorBrewer Set 3' },
+  dark2: { label: 'ColorBrewer Dark 2' },
+};
+
+export type TimeSeriesChartPaletteOptions =
+  | { mode: 'auto' }
+  | {
+      mode: 'categorical';
+      // Omitting falls back to the ECharts theme palette.
+      name?: CategoricalPaletteName;
+    };
+
+export const PALETTE_DROPDOWN_TOOLTIP =
+  'Auto derives a unique color from the series name — same name always maps to the same color across panels. ' +
+  'Categorical palettes assign colors from a fixed set by series order.';
 
 export type TimeSeriesChartVisualOptions = {
   display?: 'line' | 'bar';
@@ -82,6 +130,66 @@ export const DEFAULT_FORMAT: FormatOptions = {
   shortValues: true,
 };
 
+export interface MultipleYAxisFormats {
+  /** Unit drawn on the left axis. */
+  leftFormat: FormatOptions;
+  /** Units drawn on the right, in querySettings order. */
+  additionalFormats: FormatOptions[];
+  /** Unit name to Y axis index. Index 0 is the left axis. */
+  formatToYAxisIndex: Map<string, number>;
+}
+
+/**
+ * The left axis keeps the panel unit when at least one query uses it.
+ * A query without querySettings, or without a unit, uses the panel unit.
+ * When every query overrides that unit, the left axis would have no series.
+ * The unit of the lowest query index then moves to the left.
+ */
+export function resolveMultipleYAxisFormats(
+  panelFormat: FormatOptions | undefined,
+  querySettings: QuerySettingsOptions[] | undefined,
+  queryCount: number,
+): MultipleYAxisFormats {
+  const fallback = panelFormat ?? DEFAULT_FORMAT;
+  const settings = querySettings ?? [];
+  const panelUnit = fallback.unit ?? 'decimal';
+  const settingsByQuery = new Map(settings.map((querySetting) => [querySetting.queryIndex, querySetting]));
+
+  let leftUsed = queryCount === 0;
+  for (let queryIndex = 0; queryIndex < queryCount; queryIndex++) {
+    const unit = settingsByQuery.get(queryIndex)?.format?.unit;
+    if (!unit || unit === panelUnit) {
+      leftUsed = true;
+      break;
+    }
+  }
+
+  let leftFormat = fallback;
+  if (!leftUsed) {
+    let firstIndex = Number.POSITIVE_INFINITY;
+    for (const querySetting of settings) {
+      const unit = querySetting.format?.unit;
+      if (unit && unit !== panelUnit && querySetting.queryIndex < firstIndex) {
+        firstIndex = querySetting.queryIndex;
+        leftFormat = querySetting.format ?? leftFormat;
+      }
+    }
+  }
+
+  const leftUnit = leftFormat.unit ?? 'decimal';
+  const additionalFormats: FormatOptions[] = [];
+  const formatToYAxisIndex = new Map<string, number>([[leftUnit, 0]]);
+  for (const querySetting of settings) {
+    const unit = querySetting.format?.unit;
+    if (unit && unit !== leftUnit && !formatToYAxisIndex.has(unit) && querySetting.format) {
+      formatToYAxisIndex.set(unit, 1 + additionalFormats.length);
+      additionalFormats.push(querySetting.format);
+    }
+  }
+
+  return { leftFormat, additionalFormats, formatToYAxisIndex };
+}
+
 export const DEFAULT_Y_AXIS: TimeSeriesChartYAxisOptions = {
   show: true,
   label: '',
@@ -89,6 +197,7 @@ export const DEFAULT_Y_AXIS: TimeSeriesChartYAxisOptions = {
   min: undefined,
   max: undefined,
   logBase: undefined,
+  axisCenteredZero: false,
 };
 
 export const Y_AXIS_CONFIG = {
@@ -98,6 +207,7 @@ export const Y_AXIS_CONFIG = {
   min: { label: 'Min' },
   max: { label: 'Max' },
   logBase: { label: 'Log Base' },
+  axisCenteredZero: { label: 'Center Zero' },
 };
 
 export const DEFAULT_DISPLAY = 'line';
@@ -149,6 +259,9 @@ export const VISUAL_CONFIG = {
   },
   stack: {
     label: 'Stack Series',
+  },
+  colorPalette: {
+    label: 'Color Palette',
   },
   connectNulls: {
     label: 'Connect Nulls',

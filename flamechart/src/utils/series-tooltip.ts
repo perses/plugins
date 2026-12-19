@@ -11,7 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { SeriesSample } from './data-model';
+import type { SeriesSample } from './data-model';
 import { formatItemValue } from './format';
 
 export function getSeriesTooltip(
@@ -19,7 +19,7 @@ export function getSeriesTooltip(
   unit: string,
   name: string,
   color: string,
-  divColor: string
+  divColor: string,
 ): string {
   const date = new Date(data.value[0]);
   const formattedDate = date.toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' });

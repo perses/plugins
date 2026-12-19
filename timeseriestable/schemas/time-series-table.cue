@@ -13,5 +13,13 @@
 
 package model
 
+import (
+	"github.com/perses/shared/cue/common"
+)
+
 kind: "TimeSeriesTable"
-spec: close({})
+spec: close({
+	format?:    common.#format
+	selection?: common.#selection
+	actions?:   common.#actions
+})

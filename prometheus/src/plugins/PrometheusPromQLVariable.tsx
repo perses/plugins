@@ -11,22 +11,23 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import type { VariablePlugin, GetVariableOptionsContext } from '@perses-dev/plugin-system';
 import {
-  VariablePlugin,
-  GetVariableOptionsContext,
   replaceVariables,
   parseVariables,
   datasourceSelectValueToSelector,
   isVariableDatasource,
 } from '@perses-dev/plugin-system';
-import { PrometheusClient, DEFAULT_PROM, PROM_DATASOURCE_KIND } from '../model';
+
+import { DEFAULT_PROM, PROM_DATASOURCE_KIND } from '../model';
+import { resolvePrometheusDatasource } from './interpolation';
 import {
   capturingMatrix,
   capturingVector,
   stringArrayToVariableOptions,
   PrometheusPromQLVariableEditor,
 } from './prometheus-variables';
-import { PrometheusPromQLVariableOptions } from './types';
+import type { PrometheusPromQLVariableOptions } from './types';
 
 export const PrometheusPromQLVariable: VariablePlugin<PrometheusPromQLVariableOptions> = {
   getVariableOptions: async (spec: PrometheusPromQLVariableOptions, ctx: GetVariableOptionsContext) => {
@@ -34,13 +35,18 @@ export const PrometheusPromQLVariable: VariablePlugin<PrometheusPromQLVariableOp
       datasourceSelectValueToSelector(
         spec.datasource ?? DEFAULT_PROM,
         ctx.variables,
-        await ctx.datasourceStore.listDatasourceSelectItems(PROM_DATASOURCE_KIND)
+        await ctx.datasourceStore.listDatasourceSelectItems(PROM_DATASOURCE_KIND),
       ) ?? DEFAULT_PROM;
-    const client: PrometheusClient = await ctx.datasourceStore.getDatasourceClient(datasourceSelector);
+    const { client, requestOptions } = await resolvePrometheusDatasource(
+      ctx.datasourceStore,
+      datasourceSelector,
+      ctx.variables,
+    );
     // TODO we may want to manage a range query as well.
-    const { data: options } = await client.instantQuery({
-      query: replaceVariables(spec.expr, ctx.variables),
-    });
+    const { data: options } = await client.instantQuery(
+      { query: replaceVariables(spec.expr, ctx.variables) },
+      requestOptions,
+    );
     const labelName = replaceVariables(spec.labelName, ctx.variables);
     let values: string[] = [];
     if (options?.resultType === 'matrix') {

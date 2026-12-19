@@ -11,23 +11,26 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import {
+import { Stack, Box, Menu, MenuItem, Divider, useTheme } from '@mui/material';
+import type { MouseEventsParameters } from '@perses-dev/components';
+import { useChartsTheme, EChart } from '@perses-dev/components';
+import type { ProfileData } from '@perses-dev/spec';
+import type {
   CustomSeriesRenderItem,
   CustomSeriesRenderItemAPI,
   CustomSeriesRenderItemParams,
   CustomSeriesRenderItemReturn,
 } from 'echarts';
-import { Stack, Box, Menu, MenuItem, Divider, useTheme } from '@mui/material';
-import { ReactElement, useState, useMemo, MouseEvent } from 'react';
-import { ProfileData } from '@perses-dev/core';
-import { useChartsTheme, EChart, MouseEventsParameters } from '@perses-dev/components';
-import RefreshIcon from 'mdi-material-ui/Refresh';
-import EyeIcon from 'mdi-material-ui/EyeOutline';
+import type { EChartsCoreOption } from 'echarts/core';
 import ContentCopyIcon from 'mdi-material-ui/ContentCopy';
-import { EChartsCoreOption } from 'echarts/core';
+import EyeIcon from 'mdi-material-ui/EyeOutline';
+import RefreshIcon from 'mdi-material-ui/Refresh';
+import type { ReactElement, MouseEvent } from 'react';
+import { useState, useMemo, useCallback } from 'react';
+
+import type { FlameChartSample as Sample } from '../utils/data-model';
 import { buildSamples, findTotalSampleByName } from '../utils/data-transform';
 import { generateTooltip } from '../utils/tooltip';
-import { FlameChartSample as Sample } from '../utils/data-model';
 import { CustomBreadcrumb } from './CustomBreadcrumb';
 
 const ITEM_GAP = 2; // vertical gap between flame chart items
@@ -36,6 +39,56 @@ const Y_MIN_LARGE = 20; // min value of y axis for large containers
 const LARGE_CONTAINER_THRESHOLD = 600;
 const CONTAINER_PADDING = 10;
 const BREADCRUMB_SPACE = 50;
+const HIDE_THRESHOLD = 0.5; // px, narrower items are not rendered
+const LABEL_THRESHOLD = 20; // px, narrower items get no label
+
+const renderItem: CustomSeriesRenderItem = (params: CustomSeriesRenderItemParams, api: CustomSeriesRenderItemAPI) => {
+  const level = api.value(0);
+  const start = api.coord([api.value(1), level]);
+  const end = api.coord([api.value(2), level]);
+  const height = (((api.size && api.size([0, 1])) || [0, 20]) as number[])[1];
+  const width = (end?.[0] ?? 0) - (start?.[0] ?? 0);
+  const text = width >= LABEL_THRESHOLD ? api.value(3) : '';
+
+  return {
+    type: 'rect',
+    transition: ['shape'],
+    shape: {
+      x: start?.[0],
+      y: (start?.[1] ?? 0) - (height ?? 0) / 2,
+      width,
+      height: (height ?? ITEM_GAP) - ITEM_GAP,
+      r: 0,
+    },
+    style: {
+      fill: api.visual('color'),
+    },
+    emphasis: {
+      style: {
+        stroke: '#000',
+      },
+    },
+    textConfig: {
+      position: 'insideLeft',
+    },
+    textContent: {
+      style: {
+        text,
+        fill: '#000',
+        width: width - 4,
+        overflow: 'truncate',
+        ellipsis: '..',
+        truncateMinChar: 1,
+      },
+      emphasis: {
+        style: {
+          stroke: '#000',
+          lineWidth: 0.5,
+        },
+      },
+    },
+  } as CustomSeriesRenderItemReturn;
+};
 
 export interface FlameChartProps {
   width: number;
@@ -57,10 +110,10 @@ export function FlameChart(props: FlameChartProps): ReactElement {
 
   const seriesData = useMemo(
     () => buildSamples(palette, data.metadata, data.profile.stackTrace, searchValue, selectedId),
-    [palette, data.metadata, data.profile.stackTrace, selectedId, searchValue]
+    [palette, data.metadata, data.profile.stackTrace, selectedId, searchValue],
   );
 
-  const handleItemClick = (params: MouseEventsParameters<Sample>): void => {
+  const handleItemClick = useCallback((params: MouseEventsParameters<Sample>): void => {
     const data: Sample = params.data;
     const functionName = data.value[6];
     const functionId = data.name;
@@ -75,7 +128,7 @@ export function FlameChart(props: FlameChartProps): ReactElement {
         mouseY: mouseEvent.event.clientY - 4,
       });
     }
-  };
+  }, []);
 
   const handleFocusBlock = (): void => {
     onSelectedIdChange(selectedItem.id);
@@ -101,53 +154,6 @@ export function FlameChart(props: FlameChartProps): ReactElement {
     if (isCopied) setIsCopied(false);
   };
 
-  const renderItem: CustomSeriesRenderItem = (params: CustomSeriesRenderItemParams, api: CustomSeriesRenderItemAPI) => {
-    const level = api.value(0);
-    const start = api.coord([api.value(1), level]);
-    const end = api.coord([api.value(2), level]);
-    const height = (((api.size && api.size([0, 1])) || [0, 20]) as number[])[1];
-    const width = (end?.[0] ?? 0) - (start?.[0] ?? 0);
-
-    return {
-      type: 'rect',
-      transition: ['shape'],
-      shape: {
-        x: start?.[0],
-        y: (start?.[1] ?? 0) - (height ?? 0) / 2,
-        width,
-        height: (height ?? ITEM_GAP) - ITEM_GAP,
-        r: 0,
-      },
-      style: {
-        fill: api.visual('color'),
-      },
-      emphasis: {
-        style: {
-          stroke: '#000',
-        },
-      },
-      textConfig: {
-        position: 'insideLeft',
-      },
-      textContent: {
-        style: {
-          text: api.value(3),
-          fill: '#000',
-          width: width - 4,
-          overflow: 'truncate',
-          ellipsis: '..',
-          truncateMinChar: 1,
-        },
-        emphasis: {
-          style: {
-            stroke: '#000',
-            lineWidth: 0.5,
-          },
-        },
-      },
-    } as CustomSeriesRenderItemReturn;
-  };
-
   const option: EChartsCoreOption = useMemo(() => {
     if (data.profile.stackTrace === undefined) return chartsTheme.noDataOption;
 
@@ -160,6 +166,10 @@ export function FlameChart(props: FlameChartProps): ReactElement {
 
     // compute flame chart padding top and bottom
     const padding = (height / (yAxisMax - 1) - ITEM_GAP) / 2 + 1;
+
+    // HIDE_THRESHOLD converted from px to sample units
+    const minVisibleValue = (((totalEnd ?? 0) - (totalStart ?? 0)) * HIDE_THRESHOLD) / width;
+    const visibleData = seriesData.filter((s) => s.value[2] - s.value[1] >= minVisibleValue);
 
     const option = {
       tooltip: {
@@ -206,7 +216,7 @@ export function FlameChart(props: FlameChartProps): ReactElement {
             x: [0, 1, 2],
             y: 0,
           },
-          data: seriesData,
+          data: visibleData,
         },
       ],
     };
@@ -231,7 +241,7 @@ export function FlameChart(props: FlameChartProps): ReactElement {
         }}
       />
     ),
-    [chartsTheme.echartsTheme, height, option, width]
+    [chartsTheme.echartsTheme, height, option, width, handleItemClick],
   );
 
   return (

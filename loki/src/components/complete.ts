@@ -11,10 +11,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { Completion, CompletionContext, CompletionResult, insertCompletionText } from '@codemirror/autocomplete';
+import type { Completion, CompletionContext, CompletionResult } from '@codemirror/autocomplete';
+import { insertCompletionText } from '@codemirror/autocomplete';
 import { syntaxTree } from '@codemirror/language';
-import { EditorState } from '@codemirror/state';
-import { SyntaxNode, Tree } from '@lezer/common';
+import type { EditorState } from '@codemirror/state';
 import {
   Selector,
   Matchers,
@@ -27,9 +27,11 @@ import {
   String as StringType,
   Pipe,
 } from '@grafana/lezer-logql';
-import { EditorView } from '@uiw/react-codemirror';
+import type { SyntaxNode, Tree } from '@lezer/common';
+import type { EditorView } from '@uiw/react-codemirror';
+
 import { toUnixSeconds } from '../model';
-import { CompletionConfig } from './logql-extension';
+import type { CompletionConfig } from './logql-extension';
 
 /** CompletionScope specifies the completion kind, e.g. whether to complete label names or values */
 type CompletionScope =
@@ -46,13 +48,13 @@ export interface CompletionInfo {
   to?: number;
 }
 
-const quoteChars = ['"', '`'];
+const quoteChars = new Set(['"', '`']);
 const defaultQuoteChar = '"';
 const ERROR_NODE = 0; // Lezer parser creates error nodes for incomplete/malformed syntax
 
 export async function complete(
   completionCfg: CompletionConfig,
-  { state, pos }: CompletionContext
+  { state, pos }: CompletionContext,
 ): Promise<CompletionResult | null> {
   // First, identify the completion scope
   const completion = identifyCompletion(state, pos, syntaxTree(state));
@@ -234,7 +236,7 @@ function detectLabelCompletion(state: EditorState, pos: number, node: SyntaxNode
         if (labelNode?.type.id === Identifier) {
           const label = state.sliceDoc(labelNode.from, labelNode.to);
           // Skip leading quote if present: { name="HT▯
-          const from = quoteChars.includes(state.sliceDoc(node.from, node.from + 1)) ? node.from + 1 : node.from;
+          const from = quoteChars.has(state.sliceDoc(node.from, node.from + 1)) ? node.from + 1 : node.from;
           return { scope: { kind: 'LabelValue', label }, from };
         }
       }
@@ -330,7 +332,12 @@ function completePipeFunctions(afterPipe: boolean, hasSpace: boolean, afterExcla
 
   // Parser functions and pipe operations: always show
   // Add pipe prefix when not after pipe (e.g., "{} " needs "| json" not " json")
-  const parserPrefix = !afterPipe ? '| ' : hasSpace ? '' : ' ';
+  let parserPrefix = ' ';
+  if (!afterPipe) {
+    parserPrefix = '| ';
+  } else if (hasSpace) {
+    parserPrefix = '';
+  }
 
   // Parsing expressions: Extract structured data
   const parsingExpressions = ['json', 'logfmt', 'pattern', 'regexp', 'unpack', 'unwrap'];
@@ -365,8 +372,8 @@ async function completeLabelName(completionCfg: CompletionConfig): Promise<Compl
   const end = completionCfg.timeRange?.end ? toUnixSeconds(new Date(completionCfg.timeRange.end).getTime()) : undefined;
 
   try {
-    const response = await completionCfg.client.labels(start, end);
-    if (response.status === 'success') {
+    const response = await completionCfg.client.labels({ start, end });
+    if (response.status === 'success' && response.data) {
       return response.data.map((label: string) => ({ label }));
     }
     return [];
@@ -387,8 +394,8 @@ async function completeLabelValue(completionCfg: CompletionConfig, label: string
   const end = completionCfg.timeRange?.end ? toUnixSeconds(new Date(completionCfg.timeRange.end).getTime()) : undefined;
 
   try {
-    const response = await completionCfg.client.labelValues(label, start, end);
-    if (response.status === 'success') {
+    const response = await completionCfg.client.labelValues({ labelName: label, start, end });
+    if (response.status === 'success' && response.data) {
       return response.data.map((value: string) => ({
         label: value ?? '',
         displayLabel: value ?? '(empty string)',
@@ -409,7 +416,7 @@ function createLineFilterCompletion(operator: string, detail: string): Completio
   return {
     label: `${operator} ""`,
     detail,
-    apply: (view, _completion, from, to) => {
+    apply: (view, _completion, from, to): void => {
       const insert = `${operator} ""`;
       view.dispatch({
         changes: { from, to, insert },
@@ -421,7 +428,7 @@ function createLineFilterCompletion(operator: string, detail: string): Completio
   };
 }
 
-function escapeString(input: string, quoteChar: string) {
+function escapeString(input: string, quoteChar: string): string {
   // do not escape raw strings (when using backticks)
   if (quoteChar === '`') {
     return input;
@@ -443,11 +450,11 @@ function escapeString(input: string, quoteChar: string) {
  */
 export function applyQuotedCompletion(view: EditorView, completion: Completion, from: number, to: number): void {
   let quoteChar = defaultQuoteChar;
-  if (quoteChars.includes(view.state.sliceDoc(from - 1, from))) {
+  if (quoteChars.has(view.state.sliceDoc(from - 1, from))) {
     quoteChar = view.state.sliceDoc(from - 1, from);
     from--;
   }
-  if (quoteChars.includes(view.state.sliceDoc(to, to + 1))) {
+  if (quoteChars.has(view.state.sliceDoc(to, to + 1))) {
     quoteChar = view.state.sliceDoc(to, to + 1);
     to++;
   }

@@ -14,21 +14,42 @@
 import { ChartsProvider, testChartsTheme } from '@perses-dev/components';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import React from 'react';
-import { GaugeChartOptions } from './gauge-chart-model';
+import type { ReactElement } from 'react';
+import { useCallback, useState } from 'react';
+
+import type { GaugeChartOptions } from './gauge-chart-model';
 import { GaugeChartOptionsEditorSettings } from './GaugeChartOptionsEditorSettings';
 
+// Keeps the options in state, like a real parent of this controlled editor
+function StatefulGaugeChartOptionsEditorSettings({
+  initialValue,
+  onChange,
+}: {
+  initialValue: GaugeChartOptions;
+  onChange: (value: GaugeChartOptions) => void;
+}): ReactElement {
+  const [value, setValue] = useState(initialValue);
+  const handleChange = useCallback(
+    (next: GaugeChartOptions): void => {
+      setValue(next);
+      onChange(next);
+    },
+    [onChange],
+  );
+  return (
+    <ChartsProvider chartsTheme={testChartsTheme}>
+      <GaugeChartOptionsEditorSettings value={value} onChange={handleChange} />
+    </ChartsProvider>
+  );
+}
+
 describe('GaugeChartOptionsEditorSettings', () => {
-  const renderGaugeChartOptionsEditorSettings = (value: GaugeChartOptions, onChange = jest.fn()): void => {
-    render(
-      <ChartsProvider chartsTheme={testChartsTheme}>
-        <GaugeChartOptionsEditorSettings value={value} onChange={onChange} />
-      </ChartsProvider>
-    );
+  const renderGaugeChartOptionsEditorSettings = (value: GaugeChartOptions, onChange = vi.fn()): void => {
+    render(<StatefulGaugeChartOptionsEditorSettings initialValue={value} onChange={onChange} />);
   };
 
   it('can modify unit', () => {
-    const onChange = jest.fn();
+    const onChange = vi.fn();
     renderGaugeChartOptionsEditorSettings(
       {
         format: {
@@ -36,7 +57,7 @@ describe('GaugeChartOptionsEditorSettings', () => {
         },
         calculation: 'first',
       },
-      onChange
+      onChange,
     );
     const unitSelector = screen.getByRole('combobox', { name: 'Unit' });
     userEvent.click(unitSelector);
@@ -49,12 +70,12 @@ describe('GaugeChartOptionsEditorSettings', () => {
         format: {
           unit: 'years',
         },
-      })
+      }),
     );
   });
 
   it('can modify calculation', () => {
-    const onChange = jest.fn();
+    const onChange = vi.fn();
     renderGaugeChartOptionsEditorSettings(
       {
         format: {
@@ -62,7 +83,7 @@ describe('GaugeChartOptionsEditorSettings', () => {
         },
         calculation: 'first',
       },
-      onChange
+      onChange,
     );
     const calcSelector = screen.getByRole('combobox', { name: 'Calculation' });
     userEvent.click(calcSelector);
@@ -73,13 +94,13 @@ describe('GaugeChartOptionsEditorSettings', () => {
     expect(onChange).toHaveBeenCalledWith(
       expect.objectContaining({
         calculation: 'mean',
-      })
+      }),
     );
   });
 
   it('can modify max', async () => {
     let maxValue: number | undefined = undefined;
-    const onChange = jest.fn((e) => {
+    const onChange = vi.fn((e) => {
       maxValue = e.max;
     });
     renderGaugeChartOptionsEditorSettings(
@@ -90,7 +111,7 @@ describe('GaugeChartOptionsEditorSettings', () => {
         max: 1,
         calculation: 'last-number',
       },
-      onChange
+      onChange,
     );
     const maxInput = await screen.findByRole('spinbutton', { name: /Max/ });
     expect(maxInput).toBeInTheDocument();

@@ -11,26 +11,23 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 import { FormControl, Stack, TextField } from '@mui/material';
-import {
-  DatasourceSelect,
-  DatasourceSelectProps,
-  OptionsEditorProps,
-  isVariableDatasource,
-  useDatasourceSelectValueToSelector,
-} from '@perses-dev/plugin-system';
+import type { DatasourceSelectProps, OptionsEditorProps } from '@perses-dev/plugin-system';
+import { DatasourceSelect, isVariableDatasource, useDatasourceSelectValueToSelector } from '@perses-dev/plugin-system';
 import { produce } from 'immer';
-import { ReactElement, useCallback } from 'react';
+import type { ReactElement } from 'react';
+import { useCallback } from 'react';
+
+import type { VictoriaLogsDatasourceSelector } from '../../model';
 import {
   DEFAULT_VICTORIALOGS,
   isDefaultVictoriaLogsSelector,
   isVictoriaLogsDatasourceSelector,
   VICTORIALOGS_DATASOURCE_KIND,
-  VictoriaLogsDatasourceSelector,
 } from '../../model';
-import { VictoriaLogsFieldNamesVariableOptions } from '../types';
+import type { VictoriaLogsFieldNamesVariableOptions } from '../types';
 
 export function VictoriaLogsFieldNamesVariableEditor(
-  props: OptionsEditorProps<VictoriaLogsFieldNamesVariableOptions>
+  props: OptionsEditorProps<VictoriaLogsFieldNamesVariableOptions>,
 ): ReactElement {
   const {
     onChange,
@@ -41,7 +38,7 @@ export function VictoriaLogsFieldNamesVariableEditor(
   const datasourceSelectValue = datasource ?? DEFAULT_VICTORIALOGS;
   const selectedDatasource = useDatasourceSelectValueToSelector(
     datasourceSelectValue,
-    VICTORIALOGS_DATASOURCE_KIND
+    VICTORIALOGS_DATASOURCE_KIND,
   ) as VictoriaLogsDatasourceSelector;
   const handleDatasourceChange: DatasourceSelectProps['onChange'] = useCallback(
     (next) => {
@@ -49,14 +46,14 @@ export function VictoriaLogsFieldNamesVariableEditor(
         onChange(
           produce(value, (draft) => {
             draft.datasource = !isVariableDatasource(next) && isDefaultVictoriaLogsSelector(next) ? undefined : next;
-          })
+          }),
         );
         return;
       }
 
       throw new Error('Got unexpected non-VictoriaLogs datasource selector');
     },
-    [onChange, value]
+    [onChange, value],
   );
 
   const handleQueryChange = useCallback(
@@ -64,10 +61,10 @@ export function VictoriaLogsFieldNamesVariableEditor(
       onChange(
         produce(value, (draft) => {
           draft.query = event.target.value;
-        })
+        }),
       );
     },
-    [onChange, value]
+    [onChange, value],
   );
 
   return (

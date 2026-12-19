@@ -31,8 +31,13 @@ spec: close({
 	enablePinning?: bool
 }
 
+// Disjunction of closed structs rather than a comprehension (`if mode == "categorical"`): the comprehension
+// cannot be resolved when the plugin schema is merged into the dashboard schema and validated with `cue vet`.
 #palette: {
-	mode: "auto" | "categorical"
+	mode: "auto"
+} | {
+	mode:  "categorical"
+	name?: "category10" | "tableau10" | "set1" | "set2" | "set3" | "dark2"
 }
 
 #visual: {
@@ -57,15 +62,22 @@ spec: close({
 		max: >=min
 	}
 	logBase?: 2 | 10
+	// Symmetric bounds around zero. Ignored for a log scale or when min or max is set.
+	// The rendered half-range is padded, then rounded up one order below its leading digit.
+	axisCenteredZero?: bool
 }
 
 #querySettings: [...{
-	queryIndex:    int & >=0
-	colorMode?:    "fixed" | "fixed-single"       // NB: "palette" could be added later
-	colorValue?:   =~"^#(?:[0-9a-fA-F]{3}){1,2}$" // hexadecimal color code
-	lineStyle?:    #lineStyle
-	areaOpacity?:  #areaOpacity
+	queryIndex:   int & >=0
+	colorMode?:   "fixed" | "fixed-single"       // NB: "palette" could be added later
+	colorValue?:  =~"^#(?:[0-9a-fA-F]{3}){1,2}$" // hexadecimal color code
+	lineStyle?:   #lineStyle
+	areaOpacity?: #areaOpacity
+	format?:      common.#format
+	negativeY?:   bool                           // render the query's series below the X axis
+	stack?:       bool
 }]
 
-#lineStyle:   "solid" | "dashed" | "dotted"
+#lineStyle: "solid" | "dashed" | "dotted"
+
 #areaOpacity: number & >=0 & <=1 // transparency level from 0 (transparent) to 1 (opaque)

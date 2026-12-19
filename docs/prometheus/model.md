@@ -18,7 +18,34 @@ spec:
   proxy: <HTTP Proxy specification> # Optional
 
   scrapeInterval: <duration> # Optional
+
+  # Optional, enables the exemplars support: the Prometheus query plugin
+  # will also query the /api/v1/query_exemplars endpoint.
+  exemplars:
+    enable: <boolean>
+    # Links shown on each exemplar, e.g. to open its trace in a tracing UI.
+    links:
+      - <Exemplar link specification> # Optional
 ```
+
+### Exemplar link specification
+
+```yaml
+# Text of the link. The URL is displayed when not set.
+name: <string> # Optional
+
+# URL template of the link. ${traceId} is replaced with the trace ID of the exemplar.
+# It must be a relative URL or use one of the following schemes: http, https, mailto, tel, sms, slack, msteams, vscode,
+# vscode-insiders, zoommtg. Any other scheme (e.g. javascript:) is rejected.
+# When the URL contains variables, the interpolated URL must follow the same rule, or the link is not displayed.
+url: <string>
+
+# Name of the exemplar label that holds the trace ID, e.g. trace_id.
+# The link is not shown on exemplars that don't have this label.
+traceIDLabel: <string>
+```
+
+See [exemplar links](./README.md#linking-exemplars-to-traces) for more details.
 
 ### HTTP Proxy specification
 
@@ -116,6 +143,8 @@ spec:
   # `datasource` is a datasource selector. If not provided, the default PrometheusDatasource is used.
   # See the documentation about the datasources to understand how it is selected.
   datasource: <Prometheus Datasource selector> # Optional
+  # `matchers` are series selectors that filter the label names (Prometheus `match[]` parameter).
+  # Entries that are empty, contain only whitespace, or become empty after variable interpolation are ignored.
   matchers:
     - <string> # Optional
 ```
@@ -169,6 +198,8 @@ spec:
   # See the documentation about the datasources to understand how it is selected.
   datasource: <Prometheus Datasource selector> # Optional
   labelName: <string>
+  # `matchers` are series selectors that filter the label values (Prometheus `match[]` parameter).
+  # Entries that are empty, contain only whitespace, or become empty after variable interpolation are ignored.
   matchers:
     - <string> # Optional
 ```
@@ -246,6 +277,60 @@ spec:
     spec:
       expr: "group by (job) (up)",
       labelName: "job"
+```
+
+## PrometheusPromQLAnnotation
+
+```yaml
+kind: "PrometheusPromQLAnnotation"
+spec:
+  # `datasource` is a datasource selector. If not provided, the default PrometheusDatasource is used.
+  # See the documentation about the datasources to understand how it is selected.
+  datasource: <Prometheus Datasource selector> # Optional
+
+  # The promql expression, executed as a range query over the time range of the dashboard.
+  # Each series returned is split into annotations: consecutive samples (at most one step apart)
+  # form a region spanning from the first to the last of them, and a gap starts a new annotation.
+  # An isolated sample becomes a point annotation.
+  expr: <string>
+
+  # Title displayed in the annotation tooltip.
+  # Labels of the series can be interpolated with the `{{label_name}}` syntax.
+  title: <string> # Optional
+
+  # Text displayed below the title in the annotation tooltip.
+  # Labels of the series can be interpolated with the `{{label_name}}` syntax.
+  legend: <string> # Optional
+
+  # Label names to display as tags in the annotation tooltip. All the labels are displayed if not provided.
+  tags:
+    - <string> # Optional
+```
+
+- See [Prometheus Datasource selector](#prometheus-datasource-selector)
+
+### Example
+
+A simple Prometheus PromQL annotation defined in a dashboard would look like:
+
+```yaml
+kind: "Dashboard"
+metadata:
+  name: "MyDashboard"
+  project: "perses"
+spec:
+  annotations:
+    - display:
+        name: "Deployments"
+        color: "#EE6C6C"
+      plugin:
+        kind: "PrometheusPromQLAnnotation"
+        spec:
+          expr: "changes(kube_deployment_status_observed_generation{namespace=\"$namespace\"}[5m]) > 0"
+          title: "Deployment of {{deployment}}"
+          tags:
+            - "deployment"
+  # ...
 ```
 
 ## Shared definitions

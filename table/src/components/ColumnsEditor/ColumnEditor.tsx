@@ -11,8 +11,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { Button, ButtonGroup, Stack, StackProps, Switch, TextField } from '@mui/material';
-import { ReactElement, useState } from 'react';
+import type { StackProps } from '@mui/material';
+import { Stack, Switch, TextField, Typography } from '@mui/material';
+import type { FormatOptions } from '@perses-dev/components';
 import {
   AlignSelector,
   FormatControls,
@@ -20,31 +21,84 @@ import {
   OptionsEditorControl,
   OptionsEditorGrid,
   OptionsEditorGroup,
+  SettingsAutocomplete,
   SortSelectorButtons,
 } from '@perses-dev/components';
-import { FormatOptions } from '@perses-dev/core';
 import { PluginKindSelect } from '@perses-dev/plugin-system';
+import type { ReactElement } from 'react';
+import { useState } from 'react';
 
-import { ColumnSettings } from '../../models';
+import type { ColumnSettings } from '../../models';
 import { ConditionalPanel } from '../ConditionalPanel';
 import { DataLinkEditor } from './DataLinkEditorDialog';
+import { EmbeddedPanelOptionsEditor } from './EmbeddedPanelOptionsEditor';
+import { TagsSettingsEditor } from './TagsSettingsEditor';
 
 const DEFAULT_FORMAT: FormatOptions = {
   unit: 'decimal',
   shortValues: true,
 };
 
+type CellDisplayMode = 'text' | 'tags' | 'visualization';
+
+function getCellDisplayMode(column: ColumnSettings): CellDisplayMode {
+  if (column.plugin) return 'visualization';
+  if (column.tags) return 'tags';
+  return 'text';
+}
+
+const CELL_DISPLAY_OPTIONS: Array<{ id: CellDisplayMode; label: string; description: string }> = [
+  { id: 'text', label: 'Text', description: 'Show the formatted value as plain text' },
+  { id: 'tags', label: 'Tags', description: 'Split the value by a delimiter and show each part as a colored tag' },
+  { id: 'visualization', label: 'Visualization', description: 'Render a panel, such as a gauge, inside the cell' },
+];
+
 type OmittedMuiProps = 'children' | 'value' | 'onChange';
 
 export interface ColumnEditorProps extends Omit<StackProps, OmittedMuiProps> {
   column: ColumnSettings;
   onChange: (column: ColumnSettings) => void;
+  defaultEnableSorting?: boolean;
 }
 
-export function ColumnEditor({ column, onChange, ...others }: ColumnEditorProps): ReactElement {
+export function ColumnEditor({
+  column,
+  onChange,
+  defaultEnableSorting = false,
+  ...others
+}: ColumnEditorProps): ReactElement {
   const [width, setWidth] = useState<number>(
-    column.width === undefined || column.width === 'auto' ? 100 : column.width
+    column.width === undefined || column.width === 'auto' ? 100 : column.width,
   );
+
+  const enableSorting = column.enableSorting ?? defaultEnableSorting;
+
+  function handleEnableSortingChange(checked: boolean): void {
+    if (checked === defaultEnableSorting) {
+      const { enableSorting: _ignored, ...rest } = column;
+      onChange(rest);
+      return;
+    }
+    onChange({ ...column, enableSorting: checked });
+  }
+
+  const displayMode = getCellDisplayMode(column);
+
+  function handleDisplayModeChange(mode: CellDisplayMode): void {
+    if (mode === displayMode) return;
+    const { plugin: _plugin, tags: _tags, ...rest } = column;
+    switch (mode) {
+      case 'text':
+        onChange(rest);
+        break;
+      case 'tags':
+        onChange({ ...rest, tags: column.tags ?? {} });
+        break;
+      case 'visualization':
+        onChange({ ...rest, plugin: { kind: 'GaugeChart', spec: {} } });
+        break;
+    }
+  }
 
   return (
     <Stack {...others}>
@@ -94,14 +148,14 @@ export function ColumnEditor({ column, onChange, ...others }: ColumnEditorProps)
             />
             <OptionsEditorControl
               label="Enable sorting"
-              control={
-                <Switch
-                  checked={column.enableSorting ?? false}
-                  onChange={(e) => onChange({ ...column, enableSorting: e.target.checked })}
-                />
-              }
+              control={<Switch checked={enableSorting} onChange={(e) => handleEnableSortingChange(e.target.checked)} />}
             />
-            {column.enableSorting && (
+            {column.enableSorting === undefined && (
+              <Typography variant="caption" color="text.secondary">
+                Inherits from General Settings
+              </Typography>
+            )}
+            {enableSorting && (
               <OptionsEditorControl
                 label="Default Sort"
                 control={
@@ -131,45 +185,43 @@ export function ColumnEditor({ column, onChange, ...others }: ColumnEditorProps)
               }
             />
             <OptionsEditorControl
-              label="Display"
+              label="Cell display"
               control={
-                <ButtonGroup aria-label="Display" size="small">
-                  <Button
-                    variant={!column.plugin ? 'contained' : 'outlined'}
-                    onClick={() => onChange({ ...column, plugin: undefined })}
-                  >
-                    Text
-                  </Button>
-                  <Button
-                    variant={column.plugin ? 'contained' : 'outlined'}
-                    onClick={() => onChange({ ...column, plugin: { kind: 'StatChart', spec: {} } })}
-                  >
-                    Embedded Panel
-                  </Button>
-                </ButtonGroup>
+                <SettingsAutocomplete
+                  value={CELL_DISPLAY_OPTIONS.find((option) => option.id === displayMode)}
+                  options={CELL_DISPLAY_OPTIONS}
+                  onChange={(_, option) => handleDisplayModeChange(option.id)}
+                  disableClearable
+                />
               }
             />
             {column.plugin ? (
               <OptionsEditorControl
-                label="Panel Type"
+                label="Visualization type"
                 control={
                   <PluginKindSelect
                     pluginTypes={['Panel']}
+                    size="small"
                     value={{ type: 'Panel', kind: column.plugin.kind }}
                     onChange={(event) => onChange({ ...column, plugin: { kind: event.kind, spec: {} } })}
                   />
                 }
               />
             ) : (
-              <FormatControls
-                value={column.format ?? DEFAULT_FORMAT}
-                onChange={(newFormat): void =>
-                  onChange({
-                    ...column,
-                    format: newFormat,
-                  })
-                }
-              />
+              <>
+                {column.tags && (
+                  <TagsSettingsEditor tags={column.tags} onChange={(tags) => onChange({ ...column, tags })} />
+                )}
+                <FormatControls
+                  value={column.format ?? DEFAULT_FORMAT}
+                  onChange={(newFormat): void =>
+                    onChange({
+                      ...column,
+                      format: newFormat,
+                    })
+                  }
+                />
+              </>
             )}
             <OptionsEditorControl
               label="Alignment"
@@ -214,7 +266,23 @@ export function ColumnEditor({ column, onChange, ...others }: ColumnEditorProps)
           </OptionsEditorGroup>
         </OptionsEditorColumn>
       </OptionsEditorGrid>
-      <Stack sx={{ px: 8 }}>
+      {column.plugin?.kind === 'GaugeChart' && (
+        <Stack sx={{ px: 8, mt: 4, width: '100%' }} spacing={2}>
+          <OptionsEditorGroup title="Visualization settings">
+            <EmbeddedPanelOptionsEditor
+              kind="GaugeChart"
+              spec={column.plugin.spec}
+              onChange={(nextSpec) =>
+                onChange({
+                  ...column,
+                  plugin: { kind: 'GaugeChart', spec: nextSpec },
+                })
+              }
+            />
+          </OptionsEditorGroup>
+        </Stack>
+      )}
+      <Stack sx={{ px: 8, mt: column.plugin?.kind === 'GaugeChart' ? 3 : 0 }}>
         <OptionsEditorGroup title="Conditional Cell Format">
           <ConditionalPanel
             cellSettings={column.cellSettings}

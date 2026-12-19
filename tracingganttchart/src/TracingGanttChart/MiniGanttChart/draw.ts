@@ -11,7 +11,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { Span, Trace } from '../trace';
+import type { Span, Trace } from '../trace';
+import { forEachSpan } from '../trace';
 import { minSpanWidthPx } from '../utils';
 
 const MIN_BAR_HEIGHT = 1;
@@ -22,7 +23,7 @@ export function drawSpans(
   width: number,
   height: number,
   trace: Trace,
-  spanColorGenerator: (span: Span) => string
+  spanColorGenerator: (span: Span) => string,
 ): void {
   // calculate optimal height, enforce min and max bar height and finally round to an integer
   const numSpans = trace.spanById.size;
@@ -43,17 +44,11 @@ export function drawSpans(
       Math.round(relativeStart * width),
       Math.round(y),
       Math.max(minSpanWidthPx, Math.round(relativeDuration * width)),
-      barHeight
+      barHeight,
     );
     ctx.fill();
     y += yChange;
-
-    for (const childSpan of span.childSpans) {
-      drawSpan(childSpan);
-    }
   };
 
-  for (const rootSpan of trace.rootSpans) {
-    drawSpan(rootSpan);
-  }
+  forEachSpan(trace.rootSpans, drawSpan);
 }

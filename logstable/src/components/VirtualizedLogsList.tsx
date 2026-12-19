@@ -11,20 +11,32 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import React, { useCallback, useState, useEffect, useRef } from 'react';
 import { Box, useTheme, Popover, Button, ButtonGroup, IconButton } from '@mui/material';
+import { useSelection } from '@perses-dev/components';
+import { formatForDisplay, useSelectionItemActions } from '@perses-dev/dashboards';
+import type { ActionOptions } from '@perses-dev/plugin-system';
+import { useAllVariableValues } from '@perses-dev/plugin-system';
+import type { LogEntry } from '@perses-dev/spec';
 import CloseIcon from 'mdi-material-ui/Close';
+import type { ReactNode } from 'react';
+import React, { useCallback, useState, useEffect, useRef } from 'react';
 import { Virtuoso } from 'react-virtuoso';
-import { LogEntry } from '@perses-dev/core';
+
+import type { LogsTableOptions } from '../model';
 import { formatLogEntries, formatLogMessage } from '../utils/copyHelpers';
-import { LogsTableOptions } from '../model';
 import { LogRow } from './LogRow';
 
 const PERSES_LOGSTABLE_HINTS_DISMISSED = 'PERSES_LOGSTABLE_HINTS_DISMISSED';
 const COPY_TOAST_DURATION_MS = 5000;
+type CopyFormat = 'full' | 'message' | 'json';
+const COPY_FORMAT_LABELS: Record<CopyFormat, string> = {
+  full: 'Full',
+  message: 'Message',
+  json: 'JSON',
+};
 
-// Detect Mac for keyboard shortcuts display
-const isMac = /(Mac|iPhone|iPod|iPad)/i.test(navigator.userAgent);
+// Platform-aware modifier key display using TanStack's formatForDisplay
+const modKeyDisplay = formatForDisplay('Mod');
 
 interface VirtualizedLogsListProps {
   logs: LogEntry[];
@@ -44,7 +56,7 @@ export const VirtualizedLogsList: React.FC<VirtualizedLogsListProps> = ({
   const [lastSelectedIndex, setLastSelectedIndex] = useState<number | null>(null);
   const selectedRowsRef = useRef<Set<number>>(selectedRows);
   const [copyPopoverAnchor, setCopyPopoverAnchor] = useState<{ x: number; y: number } | null>(null);
-  const [lastCopiedFormat, setLastCopiedFormat] = useState<'full' | 'message' | 'json'>('full');
+  const [lastCopiedFormat, setLastCopiedFormat] = useState<CopyFormat>('full');
   const [lastCopiedCount, setLastCopiedCount] = useState(0);
   const copyPopoverTimerRef = useRef<number | null>(null);
   const [isHintsDismissed, setIsHintsDismissed] = useState(() => {
@@ -55,10 +67,39 @@ export const VirtualizedLogsList: React.FC<VirtualizedLogsListProps> = ({
     }
   });
 
-  // Keep ref in sync with state
+  const selectionEnabled = spec.selection?.enabled ?? false;
+  const { setSelection, clearSelection } = useSelection<LogEntry, number>();
+
+  const allVariables = useAllVariableValues();
+  const itemActionsConfig = spec.actions ? (spec.actions as ActionOptions) : undefined;
+  const itemActionsListConfig =
+    itemActionsConfig?.enabled && itemActionsConfig.displayWithItem ? itemActionsConfig.actionsList : [];
+
+  const { getItemActionButtons, confirmDialog } = useSelectionItemActions<number>({
+    actions: itemActionsListConfig,
+    variableState: allVariables,
+  });
+
   useEffect(() => {
     selectedRowsRef.current = selectedRows;
   }, [selectedRows]);
+
+  // Sync local selection state with context when selection is enabled
+  useEffect(() => {
+    if (!selectionEnabled) return;
+
+    if (selectedRows.size === 0) {
+      clearSelection();
+    } else {
+      const selectionItems = Array.from(selectedRows)
+        .map((index) => {
+          const log = logs[index];
+          return log ? { id: index, item: log } : null;
+        })
+        .filter((entry): entry is { id: number; item: LogEntry } => entry !== null);
+      setSelection(selectionItems);
+    }
+  }, [selectedRows, logs, selectionEnabled, setSelection, clearSelection]);
 
   const handleDismissHints = useCallback(() => {
     setIsHintsDismissed(true);
@@ -98,7 +139,7 @@ export const VirtualizedLogsList: React.FC<VirtualizedLogsListProps> = ({
   const handleCopyInFormat = useCallback(
     async (format: 'full' | 'message' | 'json') => {
       const selectedLogs = Array.from(selectedRowsRef.current)
-        .sort((a, b) => a - b)
+        .toSorted((a, b) => a - b)
         .map((index) => logs[index])
         .filter((log) => log !== undefined);
 
@@ -114,7 +155,7 @@ export const VirtualizedLogsList: React.FC<VirtualizedLogsListProps> = ({
       await navigator.clipboard.writeText(text);
       showCopyPopover(format, selectedLogs.length);
     },
-    [logs, showCopyPopover]
+    [logs, showCopyPopover],
   );
 
   const handleRowSelect = useCallback(
@@ -159,12 +200,16 @@ export const VirtualizedLogsList: React.FC<VirtualizedLogsListProps> = ({
         setLastSelectedIndex(index);
       }
     },
-    [selectedRows, lastSelectedIndex]
+    [selectedRows, lastSelectedIndex],
   );
 
-  const renderLogRow = (index: number) => {
+  const renderLogRow = (index: number): ReactNode | null => {
     const log = logs[index];
     if (!log) return null;
+
+    const itemActionButtons: ReactNode[] = itemActionsListConfig?.length
+      ? getItemActionButtons({ id: index, data: log as unknown as Record<string, unknown> })
+      : [];
 
     return (
       <LogRow
@@ -177,11 +222,12 @@ export const VirtualizedLogsList: React.FC<VirtualizedLogsListProps> = ({
         showTime={spec.showTime}
         isSelected={selectedRows.has(index)}
         onSelect={handleRowSelect}
+        itemActionButtons={itemActionButtons}
       />
     );
   };
 
-  const handleCopy = (e: React.ClipboardEvent<HTMLDivElement>) => {
+  const handleCopy = (e: React.ClipboardEvent<HTMLDivElement>): void => {
     const selection = window.getSelection();
     const hasTextSelection = selection && selection.rangeCount > 0 && selection.toString().length > 0;
 
@@ -195,7 +241,7 @@ export const VirtualizedLogsList: React.FC<VirtualizedLogsListProps> = ({
     if (currentSelectedRows.size > 0) {
       e.preventDefault();
       const selectedLogs = Array.from(currentSelectedRows)
-        .sort((a, b) => a - b)
+        .toSorted((a, b) => a - b)
         .map((index) => logs[index])
         .filter((log) => log !== undefined);
       const formattedText = formatLogEntries(selectedLogs);
@@ -205,7 +251,7 @@ export const VirtualizedLogsList: React.FC<VirtualizedLogsListProps> = ({
 
   // Keyboard shortcuts for selection
   useEffect(() => {
-    const handleKeyDown = async (e: KeyboardEvent) => {
+    const handleKeyDown = async (e: KeyboardEvent): Promise<void> => {
       // Cmd/Ctrl+A: Select all logs
       if ((e.metaKey || e.ctrlKey) && e.key === 'a') {
         e.preventDefault();
@@ -225,7 +271,7 @@ export const VirtualizedLogsList: React.FC<VirtualizedLogsListProps> = ({
         if (selectedRowsRef.current.size > 0 && !hasTextSelection) {
           e.preventDefault();
           const selectedLogs = Array.from(selectedRowsRef.current)
-            .sort((a, b) => a - b)
+            .toSorted((a, b) => a - b)
             .map((index) => logs[index])
             .filter((log) => log !== undefined);
           const formattedText = formatLogEntries(selectedLogs);
@@ -242,14 +288,14 @@ export const VirtualizedLogsList: React.FC<VirtualizedLogsListProps> = ({
     };
 
     window.addEventListener('keydown', handleKeyDown);
-    return () => {
+    return (): void => {
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [logs, selectedRows, showCopyPopover]);
 
   // Cleanup timer on unmount
   useEffect(() => {
-    return () => {
+    return (): void => {
       if (copyPopoverTimerRef.current) {
         window.clearTimeout(copyPopoverTimerRef.current);
       }
@@ -257,163 +303,169 @@ export const VirtualizedLogsList: React.FC<VirtualizedLogsListProps> = ({
   }, []);
 
   return (
-    <Box
-      sx={{
-        height: '100%',
-        backgroundColor: theme.palette.background.default,
-        overflow: 'hidden',
-        boxShadow: theme.shadows[1],
-        display: 'flex',
-        flexDirection: 'column',
-      }}
-      onCopy={handleCopy}
-    >
-      {!isHintsDismissed && (
-        <Box
-          sx={{
-            px: 2,
-            py: 0.75,
-            fontSize: '12px',
-            color: theme.palette.text.secondary,
-            backgroundColor: theme.palette.background.paper,
-            borderBottom: `1px solid ${theme.palette.divider}`,
-            display: 'flex',
-            alignItems: 'center',
-            gap: 2,
-            flexShrink: 0,
-          }}
-        >
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flex: 1 }}>
-            <Box component="span" sx={{ opacity: 0.8 }}>
-              {isMac ? '⌘' : 'Ctrl'}+Click to select
-            </Box>
-            <Box component="span" sx={{ opacity: 0.6 }}>
-              •
-            </Box>
-            <Box component="span" sx={{ opacity: 0.8 }}>
-              Shift+Click for range
-            </Box>
-            <Box component="span" sx={{ opacity: 0.6 }}>
-              •
-            </Box>
-            <Box component="span" sx={{ opacity: 0.8 }}>
-              {isMac ? '⌘' : 'Ctrl'}+C to copy
-            </Box>
-            <Box component="span" sx={{ opacity: 0.6 }}>
-              •
-            </Box>
-            <Box component="span" sx={{ opacity: 0.8 }}>
-              Esc to clear
-            </Box>
-          </Box>
-          <IconButton
-            size="small"
-            onClick={handleDismissHints}
-            sx={{
-              opacity: 0.6,
-              '&:hover': { opacity: 1 },
-              padding: 0.5,
-            }}
-            aria-label="Dismiss hints"
-          >
-            <CloseIcon sx={{ fontSize: '16px' }} />
-          </IconButton>
-        </Box>
-      )}
-      <Virtuoso
-        style={{ height: '100%', flexGrow: 1 }}
-        initialItemCount={spec.showAll ? logs.length : undefined}
-        totalCount={logs.length}
-        itemContent={renderLogRow}
-      />
-      <Popover
-        open={Boolean(copyPopoverAnchor)}
-        anchorReference="anchorPosition"
-        anchorPosition={copyPopoverAnchor ? { top: copyPopoverAnchor.y, left: copyPopoverAnchor.x } : undefined}
-        onClose={handleCloseCopyPopover}
-        disableScrollLock
-        disableAutoFocus
-        disableRestoreFocus
-        disableEnforceFocus
-        anchorOrigin={{
-          vertical: 'bottom',
-          horizontal: 'right',
-        }}
-        transformOrigin={{
-          vertical: 'bottom',
-          horizontal: 'right',
-        }}
-        slotProps={{
-          paper: {
-            sx: {
-              px: 2,
-              py: 1.5,
-              boxShadow: theme.shadows[8],
-              borderRadius: 2,
-              pointerEvents: 'auto',
-            },
-          },
-        }}
+    <>
+      {confirmDialog}
+      <Box
         sx={{
-          pointerEvents: 'none',
+          height: '100%',
+          backgroundColor: theme.palette.background.default,
+          overflow: 'hidden',
+          boxShadow: theme.shadows[1],
+          display: 'flex',
+          flexDirection: 'column',
         }}
+        onCopy={handleCopy}
       >
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+        {!isHintsDismissed && (
           <Box
             sx={{
-              fontSize: '14px',
-              color: theme.palette.text.primary,
-              fontWeight: 500,
+              px: 2,
+              py: 0.75,
+              fontSize: '12px',
+              color: theme.palette.text.secondary,
+              backgroundColor: theme.palette.background.paper,
+              borderBottom: `1px solid ${theme.palette.divider}`,
               display: 'flex',
               alignItems: 'center',
-              gap: 0.5,
+              gap: 2,
+              flexShrink: 0,
             }}
           >
-            ✓ Copied {lastCopiedCount} {lastCopiedCount === 1 ? 'log' : 'logs'} as{' '}
-            <Box component="span" sx={{ color: theme.palette.primary.main, minWidth: '60px', display: 'inline-block' }}>
-              {lastCopiedFormat === 'full' ? 'Full' : lastCopiedFormat === 'message' ? 'Message' : 'JSON'}
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flex: 1 }}>
+              <Box component="span" sx={{ opacity: 0.8 }}>
+                {modKeyDisplay}+Click to select
+              </Box>
+              <Box component="span" sx={{ opacity: 0.6 }}>
+                •
+              </Box>
+              <Box component="span" sx={{ opacity: 0.8 }}>
+                Shift+Click for range
+              </Box>
+              <Box component="span" sx={{ opacity: 0.6 }}>
+                •
+              </Box>
+              <Box component="span" sx={{ opacity: 0.8 }}>
+                {modKeyDisplay}+C to copy
+              </Box>
+              <Box component="span" sx={{ opacity: 0.6 }}>
+                •
+              </Box>
+              <Box component="span" sx={{ opacity: 0.8 }}>
+                Esc to clear
+              </Box>
             </Box>
+            <IconButton
+              size="small"
+              onClick={handleDismissHints}
+              sx={{
+                opacity: 0.6,
+                '&:hover': { opacity: 1 },
+                padding: 0.5,
+              }}
+              aria-label="Dismiss hints"
+            >
+              <CloseIcon sx={{ fontSize: '16px' }} />
+            </IconButton>
           </Box>
-          <ButtonGroup size="small" variant="outlined">
-            <Button
-              onClick={() => handleCopyInFormat('full')}
+        )}
+        <Virtuoso
+          style={{ height: '100%', flexGrow: 1 }}
+          initialItemCount={spec.showAll ? logs.length : undefined}
+          totalCount={logs.length}
+          itemContent={renderLogRow}
+        />
+        <Popover
+          open={Boolean(copyPopoverAnchor)}
+          anchorReference="anchorPosition"
+          anchorPosition={copyPopoverAnchor ? { top: copyPopoverAnchor.y, left: copyPopoverAnchor.x } : undefined}
+          onClose={handleCloseCopyPopover}
+          disableScrollLock
+          disableAutoFocus
+          disableRestoreFocus
+          disableEnforceFocus
+          anchorOrigin={{
+            vertical: 'bottom',
+            horizontal: 'right',
+          }}
+          transformOrigin={{
+            vertical: 'bottom',
+            horizontal: 'right',
+          }}
+          slotProps={{
+            paper: {
+              sx: {
+                px: 2,
+                py: 1.5,
+                boxShadow: theme.shadows[8],
+                borderRadius: 2,
+                pointerEvents: 'auto',
+              },
+            },
+          }}
+          sx={{
+            pointerEvents: 'none',
+          }}
+        >
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+            <Box
               sx={{
-                fontSize: '12px',
-                textTransform: 'none',
-                minWidth: '52px',
-                fontWeight: lastCopiedFormat === 'full' ? 600 : 400,
-                bgcolor: lastCopiedFormat === 'full' ? theme.palette.action.selected : 'transparent',
+                fontSize: '14px',
+                color: theme.palette.text.primary,
+                fontWeight: 500,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 0.5,
               }}
             >
-              Full
-            </Button>
-            <Button
-              onClick={() => handleCopyInFormat('message')}
-              sx={{
-                fontSize: '12px',
-                textTransform: 'none',
-                minWidth: '74px',
-                fontWeight: lastCopiedFormat === 'message' ? 600 : 400,
-                bgcolor: lastCopiedFormat === 'message' ? theme.palette.action.selected : 'transparent',
-              }}
-            >
-              Message
-            </Button>
-            <Button
-              onClick={() => handleCopyInFormat('json')}
-              sx={{
-                fontSize: '12px',
-                textTransform: 'none',
-                minWidth: '52px',
-                fontWeight: lastCopiedFormat === 'json' ? 600 : 400,
-                bgcolor: lastCopiedFormat === 'json' ? theme.palette.action.selected : 'transparent',
-              }}
-            >
-              JSON
-            </Button>
-          </ButtonGroup>
-        </Box>
-      </Popover>
-    </Box>
+              ✓ Copied {lastCopiedCount} {lastCopiedCount === 1 ? 'log' : 'logs'} as{' '}
+              <Box
+                component="span"
+                sx={{ color: theme.palette.primary.main, minWidth: '60px', display: 'inline-block' }}
+              >
+                {COPY_FORMAT_LABELS[lastCopiedFormat]}
+              </Box>
+            </Box>
+            <ButtonGroup size="small" variant="outlined">
+              <Button
+                onClick={() => handleCopyInFormat('full')}
+                sx={{
+                  fontSize: '12px',
+                  textTransform: 'none',
+                  minWidth: '52px',
+                  fontWeight: lastCopiedFormat === 'full' ? 600 : 400,
+                  bgcolor: lastCopiedFormat === 'full' ? theme.palette.action.selected : 'transparent',
+                }}
+              >
+                Full
+              </Button>
+              <Button
+                onClick={() => handleCopyInFormat('message')}
+                sx={{
+                  fontSize: '12px',
+                  textTransform: 'none',
+                  minWidth: '74px',
+                  fontWeight: lastCopiedFormat === 'message' ? 600 : 400,
+                  bgcolor: lastCopiedFormat === 'message' ? theme.palette.action.selected : 'transparent',
+                }}
+              >
+                Message
+              </Button>
+              <Button
+                onClick={() => handleCopyInFormat('json')}
+                sx={{
+                  fontSize: '12px',
+                  textTransform: 'none',
+                  minWidth: '52px',
+                  fontWeight: lastCopiedFormat === 'json' ? 600 : 400,
+                  bgcolor: lastCopiedFormat === 'json' ? theme.palette.action.selected : 'transparent',
+                }}
+              >
+                JSON
+              </Button>
+            </ButtonGroup>
+          </Box>
+        </Popover>
+      </Box>
+    </>
   );
 };

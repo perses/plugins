@@ -11,11 +11,13 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { CalculationsMap, CalculationType, DEFAULT_CALCULATION, TimeSeries } from '@perses-dev/core';
+import type { CalculationType } from '@perses-dev/plugin-system';
+import { CalculationsMap, DEFAULT_CALCULATION } from '@perses-dev/plugin-system';
+import type { TimeSeries } from '@perses-dev/spec';
 
 export const calculateValue = (
   calculation: CalculationType,
-  seriesData: TimeSeries
+  seriesData: TimeSeries,
 ): ReturnType<(typeof CalculationsMap)[CalculationType]> => {
   if (CalculationsMap[calculation] === undefined) {
     console.warn(`Invalid StatChart panel calculation ${calculation}, fallback to ${DEFAULT_CALCULATION}`);

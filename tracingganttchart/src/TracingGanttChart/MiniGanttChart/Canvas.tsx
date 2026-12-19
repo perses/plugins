@@ -12,14 +12,17 @@
 // limitations under the License.
 
 import { Box, styled, useTheme } from '@mui/material';
-import useResizeObserver from 'use-resize-observer';
-import { useEffect, useRef, MouseEvent as ReactMouseEvent, useState, useCallback, ReactElement } from 'react';
-import { useEvent } from '@perses-dev/plugin-system';
 import { useChartsTheme } from '@perses-dev/components';
+import { useEvent } from '@perses-dev/plugin-system';
+import type { MouseEvent as ReactMouseEvent, ReactElement } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
+import { useResizeObserver } from 'use-resize-observer';
+
+import type { TracingGanttChartOptions } from '../../gantt-chart-model';
 import { Ticks } from '../Ticks';
-import { getSpanColor, Viewport } from '../utils';
-import { TracingGanttChartOptions } from '../../gantt-chart-model';
-import { Span, Trace } from '../trace';
+import type { Span, Trace } from '../trace';
+import type { Viewport } from '../utils';
+import { getSpanColor } from '../utils';
 import { drawSpans } from './draw';
 
 const CANVAS_HEIGHT = 60;
@@ -53,17 +56,17 @@ export function Canvas(props: CanvasProps): ReactElement {
 
   const spanColorGenerator = useCallback(
     (span: Span) => getSpanColor(muiTheme, chartsTheme, options.visual?.palette?.mode, span),
-    [muiTheme, chartsTheme, options.visual?.palette?.mode]
+    [muiTheme, chartsTheme, options.visual?.palette?.mode],
   );
 
   useEffect(() => {
-    if (!canvasRef.current || !width || !height) return;
+    if (!canvasRef.current || !width) return;
 
     const ctx = canvasRef.current.getContext('2d');
     if (!ctx) return;
 
-    drawSpans(ctx, width, height, trace, spanColorGenerator);
-  }, [width, height, trace, spanColorGenerator]);
+    drawSpans(ctx, width, CANVAS_HEIGHT, trace, spanColorGenerator);
+  }, [width, trace, spanColorGenerator]);
 
   const translateCursorToTime = (e: ReactMouseEvent | MouseEvent): number => {
     if (!canvasRef.current || !width) return 0;

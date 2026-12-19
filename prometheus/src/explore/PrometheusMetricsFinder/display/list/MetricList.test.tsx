@@ -11,20 +11,23 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { render, RenderResult, screen } from '@testing-library/react';
+import type { RenderResult } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { VirtuosoMockContext } from 'react-virtuoso';
-import { DEFAULT_PROM } from '../../../../model/prometheus-selectors';
-import { MetricList, MetricListProps } from './MetricList';
 
-jest.mock('../../utils', () => ({
-  useMetricMetadata: jest
+import { DEFAULT_PROM } from '../../../../model/prometheus-selectors';
+import type { MetricListProps } from './MetricList';
+import { MetricList } from './MetricList';
+
+vi.mock('../../utils', () => ({
+  useMetricMetadata: vi
     .fn()
-    .mockReturnValue({ metadata: { type: 'gauge', help: 'my super metric desc' }, isLoading: false }),
+    .mockReturnValue({ metadata: { type: 'gauge', help: 'my super metric desc' }, isPending: false }),
 }));
 
-jest.mock('@perses-dev/explore', () => ({
-  useExplorerQueryParams: jest.fn().mockReturnValue('?explorer=metrics'),
+vi.mock('@perses-dev/explore', () => ({
+  useExplorerQueryParams: vi.fn().mockReturnValue('?explorer=metrics'),
 }));
 
 describe('MetricList', () => {
@@ -46,7 +49,7 @@ describe('MetricList', () => {
             onExplore={onExplore}
           />
         </VirtuosoMockContext.Provider>
-      </MemoryRouter>
+      </MemoryRouter>,
     );
 
   it('should render metrics', () => {

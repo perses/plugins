@@ -22,7 +22,16 @@ import (
 )
 
 #grafanaType: "table" | "table-old"
-#panel: _
+#panel:       _
+
+// Build "Value #X" → "value #N" mapping from the targets array.
+// In Grafana, multi-query table panels name value columns by refId (e.g. "Value #A", "Value #B").
+// In Perses, the equivalent columns are named by 1-based query index (e.g. "value #1", "value #2").
+_valueColumnRenameMap: {
+	for i, target in (*#panel.targets | []) if target.refId != _|_ {
+		"Value #\(target.refId)": "value #\(i+1)"
+	}
+}
 
 // Function to rename anonymous fields that Perses names differently than Grafana
 _renameAnonymousFields: {
@@ -30,20 +39,21 @@ _renameAnonymousFields: {
 	output: [
 		if #var == "Time" {"timestamp"},
 		if #var == "Value" {"value"},
+		if (*_valueColumnRenameMap[#var] | null) != null {_valueColumnRenameMap[#var]},
 		#var,
 	][0]
 }
 
 // Function to return the last key of a map
 _getLastKey: {
-    #map: struct.MinFields(1)
-    output: [for k, _ in #map {k}][len(#map) - 1]
+	#map:   struct.MinFields(1)
+	output: [for k, _ in #map {k}][len(#map)-1]
 }
 
 // Function to return the last value of a map
 _getLastValue: {
-    #map: struct.MinFields(1)
-    output: [for _, v in #map {v}][len(#map) - 1]
+	#map:   struct.MinFields(1)
+	output: [for _, v in #map {v}][len(#map)-1]
 }
 
 kind: "Table"
@@ -59,27 +69,46 @@ spec: {
 		}
 
 		// Retrieve the settings defined in transformations
-		_columnSettingsFromTansform: {
+		// We collect possible values first, then resolve to the last one to mimic Grafana precedence.
+		_columnSettingsFromTransformRaw: {
 			for transformation in (*#panel.transformations | []) if transformation.id == "organize" {
 				for columnName, columnIndex in (*transformation.options.indexByName | {}) {
-					"\({_renameAnonymousFields & {#var: columnName}}.output)": index: columnIndex
+					"\({_renameAnonymousFields & {#var: columnName}}.output)": indexes: "\(columnIndex)": true
 				}
 				for columnName, hidden in (*transformation.options.excludeByName | {}) {
-					"\({_renameAnonymousFields & {#var: columnName}}.output)": hide: hidden
+					"\({_renameAnonymousFields & {#var: columnName}}.output)": hides: "\(hidden)": true
 				}
 				for columnName, displayName in (*transformation.options.renameByName | {}) {
-					"\({_renameAnonymousFields & {#var: columnName}}.output)": header: displayName
+					"\({_renameAnonymousFields & {#var: columnName}}.output)": headers: "\(displayName)": true
+				}
+			}
+		}
+		_columnSettingsFromTransform: {
+			for name, settings in _columnSettingsFromTransformRaw {
+				"\(name)": {
+					if settings.indexes != _|_ if len(settings.indexes) > 0 {
+						_index: {_getLastKey & {#map: settings.indexes}}.output
+						index:  strconv.Atoi(_index)
+					}
+					if settings.hides != _|_ if len(settings.hides) > 0 {
+						_hide: {_getLastKey & {#map: settings.hides}}.output
+						hide:  _hide == "true"
+					}
+					if settings.headers != _|_ if len(settings.headers) > 0 {
+						header: {_getLastKey & {#map: settings.headers}}.output
+					}
 				}
 			}
 		}
 
 		// Function to rename a field if it was renamed by a transformation
-		_reuseMatchingName: this={
+		_reuseMatchingName: {
+			let this = self
 			#var: string
 			output: [
 				// Check if the column was renamed by a transform
-				for k, v in _columnSettingsFromTansform if #var == (*v.header | null) { k },
-				{_renameAnonymousFields & {#var: this.#var}}.output,
+				for k, v in _columnSettingsFromTransform if #var == (*v.header | null) {k},
+				{_renameAnonymousFields & {#var: this.#var...}}.output,
 			][0]
 		}
 
@@ -106,9 +135,83 @@ spec: {
 							}
 						}
 					}
+					if property.id == "unit" {
+						"\({_reuseMatchingName & {#var: override.matcher.options}}.output)": units: "\(property.value)": true
+					}
+					if property.id == "noValue" {
+						"\({_reuseMatchingName & {#var: override.matcher.options}}.output)": noValues: "\(property.value)": true
+					}
+					if property.id == "mappings" {
+						for mapping in property.value if mapping.type == "value" {
+							for key, option in mapping.options {
+								"\({_reuseMatchingName & {#var: override.matcher.options}}.output)": valueMappings: "\(key)": option
+							}
+						}
+					}
+					if property.id == "custom.cellOptions" if property.value.type != _|_ {
+						"\({_reuseMatchingName & {#var: override.matcher.options}}.output)": cellStyles: "\(property.value.type)": true
+					}
 					// NB: enrich this part when this is done https://github.com/perses/perses/issues/2852
 				}
 			}
+		}
+
+		// Absolute thresholds ladder (shared by global + per-column cellSettings).
+		_thresholdColorMode: *#panel.fieldConfig.defaults.color.mode | "palette-classic"
+		_thresholdMode:      *#panel.fieldConfig.defaults.thresholds.mode | "absolute"
+		_defaultCellType:    *#panel.fieldConfig.defaults.custom.cellOptions.type | "auto"
+		_thresholdNumericSteps: [
+			for step in (*#panel.fieldConfig.defaults.thresholds.steps | [])
+			if (*step.value | null) != null && step.color != _|_ {
+				min:   step.value
+				color: step.color
+			},
+		]
+		_thresholdBaseColors: [
+			for step in (*#panel.fieldConfig.defaults.thresholds.steps | [])
+			if (*step.value | null) == null && step.color != _|_ {
+				color: step.color
+			},
+		]
+		_thresholdEnabled: _thresholdColorMode == "thresholds" && _thresholdMode == "absolute" && len(_thresholdNumericSteps) > 0
+		// #useText true → textColor; false → backgroundColor.
+		// Highest min first; base covers values below the lowest numeric step (incl. negatives).
+		// Range schema requires max>=min when both set — use min floor + max: lowest.
+		_thresholdLadder: {
+			#useText: bool
+			cells: list.Concat([
+				list.Reverse([
+					for s in _thresholdNumericSteps {
+						condition: {
+							kind: "Range"
+							spec: min: s.min
+						}
+						_hex: *commonMigrate.#mapping.color[s.color] | s.color
+						if #useText {
+							textColor: _hex
+						}
+						if !#useText {
+							backgroundColor: _hex
+						}
+					},
+				]),
+				[for b in _thresholdBaseColors if len(_thresholdNumericSteps) > 0 {
+					condition: {
+						kind: "Range"
+						spec: {
+							min: -1e15
+							max: list.Min([for s in _thresholdNumericSteps {s.min}])
+						}
+					}
+					_hex: *commonMigrate.#mapping.color[b.color] | b.color
+					if #useText {
+						textColor: _hex
+					}
+					if !#useText {
+						backgroundColor: _hex
+					}
+				}],
+			])
 		}
 
 		// Build a last intermediary object merging both sources of settings
@@ -129,19 +232,66 @@ spec: {
 					if settings.dataLinks != _|_ {
 						dataLink: {_getLastValue & {#map: settings.dataLinks}}.output
 					}
+
+					// Unit override → format (only emit if unit is recognized by Perses)
+					if settings.units != _|_ if len(settings.units) > 0 {
+						_unitStr:      {_getLastKey & {#map: settings.units}}.output
+						_resolvedUnit: *commonMigrate.#mapping.unit[_unitStr] | null
+						if _resolvedUnit != null {
+							format: unit: _resolvedUnit
+						}
+					}
+
+					// noValue + valueMappings → cellSettings
+					_noValueEntries: [
+						if settings.noValues != _|_ if len(settings.noValues) > 0 {{
+							condition: {
+								kind: "Misc"
+								spec: value: "null"
+							}
+							text: {_getLastKey & {#map: settings.noValues}}.output
+						}},
+					]
+					_mappingEntries: [
+						for key, option in (*settings.valueMappings | {}) {{
+							condition: {
+								kind: "Value"
+								spec: value: key
+							}
+							if option.text != _|_ {
+								text: option.text
+							}
+							if option.color != _|_ {
+								backgroundColor: *commonMigrate.#mapping.color[option.color] | option.color
+							}
+						}},
+					]
+					// Field-scoped cell style keeps thresholds on this column only.
+					_columnThresholdEntries: [
+						if _thresholdEnabled && settings.cellStyles != _|_ if len(settings.cellStyles) > 0
+						if {_getLastKey & {#map: settings.cellStyles}}.output == "color-text"
+						for c in (_thresholdLadder & {#useText: true}).cells {c},
+						if _thresholdEnabled && settings.cellStyles != _|_ if len(settings.cellStyles) > 0
+						if {_getLastKey & {#map: settings.cellStyles}}.output == "color-background"
+						for c in (_thresholdLadder & {#useText: false}).cells {c},
+					]
+					_columnCellSettings: list.Concat([_noValueEntries, _mappingEntries, _columnThresholdEntries])
+					if len(_columnCellSettings) > 0 {
+						cellSettings: _columnCellSettings
+					}
 				}
 			}
-			for name, settings in _columnSettingsFromTansform {
+			for name, settings in _columnSettingsFromTransform {
 				"\(name)": [
-				  // We have to hande potential name conflicts due to the overrides.
-				  // In Grafana field overrides take precedence over the organize transformations.
-				  if (*_columnSettingsFromOverrides[name].headers | null) != null {
-					  // Copy all fields except header
-					  for fieldName, fieldValue in settings if fieldName != "header" {
-						"\(fieldName)": fieldValue
-					  }
-				  },
-				  settings
+					// We have to hande potential name conflicts due to the overrides.
+					// In Grafana field overrides take precedence over the organize transformations.
+					if (*_columnSettingsFromOverrides[name].headers | null) != null {
+						// Copy all fields except header
+						for fieldName, fieldValue in settings if fieldName != "header" {
+							"\(fieldName)": fieldValue
+						}
+					},
+					settings,
 				][0]
 			}
 		}
@@ -155,18 +305,18 @@ spec: {
 				name: columnName
 				// Copy all fields except index
 				for fieldName, fieldValue in settings if fieldName != "index" {
-				  "\(fieldName)": fieldValue
+					"\(fieldName)": fieldValue
 				}
 			}],
 			[for columnName, settings in _columnSettingsMerged if settings.index == _|_ {
 				name: columnName
 				settings
-			}]
+			}],
 		])
 
 		// Using flatten to get rid of the nested array for "value" mappings
 		// (https://cuelang.org/docs/howto/use-list-flattenn-to-flatten-lists/)
-		#cellSettings: list.FlattenN([
+		#cellSettingsFromMappings: list.FlattenN([
 			for mapping in (*#panel.fieldConfig.defaults.mappings | []) {
 				if mapping.type == "value" {
 					[for key, option in mapping.options {
@@ -184,8 +334,8 @@ spec: {
 						}
 					}]
 				}
-				if mapping.type != "value" { // else
-					condition: [//switch
+				if mapping.type != "value" {
+					condition: [ //switch
 						if mapping.type == "range" {
 							kind: "Range"
 							spec: {
@@ -206,7 +356,7 @@ spec: {
 						if mapping.type == "special" {
 							kind: "Misc"
 							spec: {
-								value: [//switch
+								value: [ //switch
 									if mapping.options.match == "nan" {"NaN"},
 									if mapping.options.match == "null+nan" {"null"},
 									mapping.options.match,
@@ -217,12 +367,23 @@ spec: {
 					if mapping.options.result.text != _|_ {
 						text: mapping.options.result.text
 					}
+
 					if mapping.options.result.color != _|_ {
 						backgroundColor: *commonMigrate.#mapping.color[mapping.options.result.color] | mapping.options.result.color
-					}
+					} // else
 				}
 			},
-		], 1),
+		], 1)
+
+		// Global thresholds only when the default cell style is color-text / color-background.
+		// Field overrides attach their own ladder on columnSettings[].cellSettings above.
+		_globalThresholdEntries: [
+			if _thresholdEnabled && _defaultCellType == "color-text"
+			for c in (_thresholdLadder & {#useText: true}).cells {c},
+			if _thresholdEnabled && _defaultCellType == "color-background"
+			for c in (_thresholdLadder & {#useText: false}).cells {c},
+		]
+		#cellSettings: list.Concat([#cellSettingsFromMappings, _globalThresholdEntries])
 		if len(#cellSettings) != 0 {
 			cellSettings: #cellSettings
 		}

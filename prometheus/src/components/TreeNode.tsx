@@ -14,16 +14,19 @@
 // Forked from https://github.com/prometheus/prometheus/blob/65f610353919b1c7b42d3776c3a95b68046a6bba/web/ui/mantine-ui/src/pages/query/TreeNode.tsx
 
 import { Box, CircularProgress, List, ListItem, Stack, Tooltip, Typography, useTheme } from '@mui/material';
-import CircleIcon from 'mdi-material-ui/Circle';
-import { ReactElement, useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import type { StatusError } from '@perses-dev/client';
 import AlertCircle from 'mdi-material-ui/AlertCircle';
-import { StatusError } from '@perses-dev/core';
-import { PrometheusDatasourceSelector } from '../model';
-import ASTNode, { nodeType } from './promql/ast';
-import { escapeString, getNodeChildren } from './promql/utils';
+import CircleIcon from 'mdi-material-ui/Circle';
+import type { ReactElement } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+
+import type { PrometheusDatasourceSelector } from '../model';
+import type ASTNode from './promql/ast';
+import { nodeType } from './promql/ast';
 import { formatNode } from './promql/format';
-import serializeNode from './promql/serialize';
 import { functionSignatures } from './promql/functionSignatures';
+import serializeNode from './promql/serialize';
+import { escapeString, getNodeChildren } from './promql/utils';
 import { useInstantQuery } from './query';
 
 // The indentation factor for each level of the tree.
@@ -87,16 +90,6 @@ export default function TreeNode({
   const [nodeEl, setNodeEl] = useState<HTMLDivElement | null>(null);
   const nodeRef = useCallback((node: HTMLDivElement) => setNodeEl(node), []);
 
-  const [resultStats, setResultStats] = useState<{
-    numSeries: number;
-    labelExamples: Record<string, Array<{ value: string; count: number }>>;
-    sortedLabelCards: Array<[string, number]>;
-  }>({
-    numSeries: 0,
-    labelExamples: {},
-    sortedLabelCards: [],
-  });
-
   const [connectorStyle, setConnectorStyle] = useState({
     borderColor: theme.palette.grey['500'],
     borderLeftStyle: 'solid',
@@ -148,7 +141,7 @@ export default function TreeNode({
         return newStates;
       });
     },
-    [setChildStates]
+    [setChildStates],
   );
 
   // Update the size and position of tree connector lines based on the node's and its parent's position.
@@ -163,37 +156,46 @@ export default function TreeNode({
       return;
     }
 
-    const parentRect = parentEl.getBoundingClientRect();
-    const nodeRect = nodeEl.getBoundingClientRect();
-    if (reverse) {
-      setConnectorStyle((prevStyle) => ({
-        ...prevStyle,
-        top: 'calc(50% - 1px)',
-        bottom: nodeRect.bottom - parentRect.top,
-        borderTopLeftRadius: 10,
-        borderTopStyle: 'solid',
-        borderBottomLeftRadius: undefined,
-      }));
-    } else {
-      setConnectorStyle((prevStyle) => ({
-        ...prevStyle,
-        top: parentRect.bottom - nodeRect.top,
-        bottom: 'calc(50% - 1px)',
-        borderBottomLeftRadius: 10,
-        borderBottomStyle: 'solid',
-        borderTopLeftRadius: undefined,
-      }));
-    }
-  }, [parentEl, nodeEl, reverse, nodeRef, setConnectorStyle]);
+    const updateConnector = (): void => {
+      const parentRect = parentEl.getBoundingClientRect();
+      const nodeRect = nodeEl.getBoundingClientRect();
+      if (reverse) {
+        setConnectorStyle((prevStyle) => ({
+          ...prevStyle,
+          top: 'calc(50% - 1px)',
+          bottom: nodeRect.bottom - parentRect.top,
+          borderTopLeftRadius: 10,
+          borderTopStyle: 'solid',
+          borderBottomLeftRadius: undefined,
+          borderBottomStyle: undefined,
+        }));
+      } else {
+        setConnectorStyle((prevStyle) => ({
+          ...prevStyle,
+          top: parentRect.bottom - nodeRect.top,
+          bottom: 'calc(50% - 1px)',
+          borderBottomLeftRadius: 10,
+          borderBottomStyle: 'solid',
+          borderTopLeftRadius: undefined,
+          borderTopStyle: undefined,
+        }));
+      }
+    };
+    const observer = new ResizeObserver(updateConnector);
+    observer.observe(parentEl);
+    observer.observe(nodeEl);
+    return (): void => observer.disconnect();
+  }, [parentEl, nodeEl, reverse]);
 
-  // Update the node info state based on the query result.
   useEffect(() => {
-    if (instantQueryResponse?.status !== 'success') {
-      return;
+    if (instantQueryResponse?.status === 'success') {
+      reportNodeState?.(childIdx, 'success');
     }
+  }, [instantQueryResponse, reportNodeState, childIdx]);
 
-    if (reportNodeState) {
-      reportNodeState(childIdx, 'success');
+  const resultStats = useMemo(() => {
+    if (instantQueryResponse?.status !== 'success') {
+      return { numSeries: 0, labelExamples: {}, sortedLabelCards: [] };
     }
 
     let resultSeries = 0;
@@ -225,17 +227,17 @@ export default function TreeNode({
       labelCardinalities[ln] = Object.keys(lvs).length;
       // Sort label values by their number of occurrences within this label name.
       labelExamples[ln] = Object.entries(lvs)
-        .sort(([, aCnt], [, bCnt]) => bCnt - aCnt)
+        .toSorted(([, aCnt], [, bCnt]) => bCnt - aCnt)
         .slice(0, maxLabelValues)
         .map(([lv, cnt]) => ({ value: lv, count: cnt }));
     });
 
-    setResultStats({
+    return {
       numSeries: resultSeries,
-      sortedLabelCards: Object.entries(labelCardinalities).sort((a, b) => b[1] - a[1]),
+      sortedLabelCards: Object.entries(labelCardinalities).toSorted((a, b) => b[1] - a[1]),
       labelExamples,
-    });
-  }, [instantQueryResponse, reportNodeState, childIdx]);
+    };
+  }, [instantQueryResponse]);
 
   const innerNode = (
     <Stack direction="row" gap={2}>

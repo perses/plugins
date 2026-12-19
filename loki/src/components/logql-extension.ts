@@ -11,14 +11,15 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import type { CompletionContext } from '@codemirror/autocomplete';
 import { LRLanguage } from '@codemirror/language';
 import { parser } from '@grafana/lezer-logql';
-import { CompletionContext } from '@codemirror/autocomplete';
-import { Extension } from '@uiw/react-codemirror';
-import { AbsoluteTimeRange } from '@perses-dev/core';
-import { LokiClient } from '../model';
-import { logqlHighlight } from './logql-highlight';
+import type { AbsoluteTimeRange } from '@perses-dev/spec';
+import type { Extension } from '@uiw/react-codemirror';
+
+import type { LokiClient } from '../model';
 import { complete } from './complete';
+import { logqlHighlight } from './logql-highlight';
 
 function logqlLanguage(): LRLanguage {
   return LRLanguage.define({
@@ -40,7 +41,7 @@ export interface CompletionConfig {
   timeRange?: AbsoluteTimeRange;
 }
 
-export function LogQLExtension(completionCfg?: CompletionConfig): Array<LRLanguage | Extension> {
+export function createLogQLExtension(completionCfg?: CompletionConfig): Array<LRLanguage | Extension> {
   const language = logqlLanguage();
 
   // Only add autocomplete if config is provided

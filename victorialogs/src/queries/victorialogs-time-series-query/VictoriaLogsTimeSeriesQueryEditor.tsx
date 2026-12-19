@@ -11,19 +11,18 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import {
-  DatasourceSelect,
-  DatasourceSelectProps,
-  isVariableDatasource,
-  OptionsEditorProps,
-  useDatasourceSelectValueToSelector,
-} from '@perses-dev/plugin-system';
 import { InputLabel, Stack } from '@mui/material';
-import { ReactElement, useCallback, useState, useEffect } from 'react';
+import { createModEnterHandler } from '@perses-dev/dashboards';
+import type { DatasourceSelectProps, OptionsEditorProps } from '@perses-dev/plugin-system';
+import { DatasourceSelect, isVariableDatasource, useDatasourceSelectValueToSelector } from '@perses-dev/plugin-system';
+import type { ReactElement } from 'react';
+import { useCallback, useState } from 'react';
+
 import { LogsQLEditor } from '../../components/logsql-editor';
-import { VICTORIALOGS_DATASOURCE_KIND, VictoriaLogsDatasourceSelector } from '../../model';
+import type { VictoriaLogsDatasourceSelector } from '../../model';
+import { VICTORIALOGS_DATASOURCE_KIND } from '../../model';
 import { DATASOURCE_KIND, DEFAULT_DATASOURCE } from '../constants';
-import { VictoriaLogsTimeSeriesQuerySpec } from './types';
+import type { VictoriaLogsTimeSeriesQuerySpec } from './types';
 
 type VictoriaLogsQueryEditorProps = OptionsEditorProps<VictoriaLogsTimeSeriesQuerySpec>;
 
@@ -33,16 +32,17 @@ export function VictoriaLogsQueryEditor(props: VictoriaLogsQueryEditorProps): Re
   const datasourceSelectValue = datasource ?? DEFAULT_DATASOURCE;
   const selectedDatasource = useDatasourceSelectValueToSelector(
     datasourceSelectValue,
-    VICTORIALOGS_DATASOURCE_KIND
+    VICTORIALOGS_DATASOURCE_KIND,
   ) as VictoriaLogsDatasourceSelector;
 
   // Local state for editor value to prevent query_range calls on every keystroke
   const [localQuery, setLocalQuery] = useState(value.query);
 
-  // Update local state when prop changes
-  useEffect(() => {
+  const [previousQuery, setPreviousQuery] = useState(value.query);
+  if (value.query !== previousQuery) {
+    setPreviousQuery(value.query);
     setLocalQuery(value.query);
-  }, [value.query]);
+  }
 
   const handleDatasourceChange: DatasourceSelectProps['onChange'] = (newDatasourceSelection) => {
     if (!isVariableDatasource(newDatasourceSelection) && newDatasourceSelection.kind === DATASOURCE_KIND) {
@@ -63,7 +63,7 @@ export function VictoriaLogsQueryEditor(props: VictoriaLogsQueryEditorProps): Re
     (query: string) => {
       onChange({ ...value, query });
     },
-    [onChange, value]
+    [onChange, value],
   );
 
   return (
@@ -101,12 +101,7 @@ export function VictoriaLogsQueryEditor(props: VictoriaLogsQueryEditorProps): Re
           value={localQuery}
           onChange={handleQueryChange}
           onBlur={() => handleQueryExecute(localQuery)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
-              event.preventDefault();
-              handleQueryExecute(localQuery);
-            }
-          }}
+          onKeyDown={createModEnterHandler(() => handleQueryExecute(localQuery))}
           placeholder='Enter LogsQL query (e.g. {job="mysql"} |= "error")'
           // height="120px"
         />

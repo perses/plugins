@@ -11,25 +11,27 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { Box, Skeleton, Stack } from '@mui/material';
-import { useChartsTheme } from '@perses-dev/components';
-import { CalculationsMap, DEFAULT_CALCULATION, FormatOptions, formatValue, TimeSeriesData } from '@perses-dev/core';
-import { PanelProps } from '@perses-dev/plugin-system';
+import { Box, Skeleton, Stack, Typography } from '@mui/material';
+import type { FormatOptions } from '@perses-dev/components';
+import { ErrorAlert, formatValue, useChartsTheme } from '@perses-dev/components';
+import type { PanelProps } from '@perses-dev/plugin-system';
+import { CalculationsMap, DEFAULT_CALCULATION } from '@perses-dev/plugin-system';
+import type { TimeSeriesData } from '@perses-dev/spec';
 import type { GaugeSeriesOption } from 'echarts';
 import merge from 'lodash/merge';
-import { ReactElement, useMemo } from 'react';
-import {
-  DEFAULT_FORMAT,
-  DEFAULT_MAX_PERCENT,
-  DEFAULT_MAX_PERCENT_DECIMAL,
-  GaugeChartOptions,
-} from './gauge-chart-model';
+import type { ReactElement } from 'react';
+import { useMemo } from 'react';
+
+import type { GaugeChartOptions } from './gauge-chart-model';
+import { DEFAULT_FORMAT, DEFAULT_MAX_PERCENT, DEFAULT_MAX_PERCENT_DECIMAL } from './gauge-chart-model';
+import type { GaugeSeries } from './GaugeChartBase';
+import { GaugeChartBase } from './GaugeChartBase';
 import { convertThresholds, defaultThresholdInput } from './thresholds';
-import { GaugeChartBase, GaugeSeries } from './GaugeChartBase';
 
 const EMPTY_GAUGE_SERIES: GaugeSeries = { label: '', value: undefined };
 const GAUGE_MIN_WIDTH = 90;
 const PANEL_PADDING_OFFSET = 20;
+const INVALID_VALUE_SX = { overflowWrap: 'anywhere' } as const;
 
 /**
  * Calculate responsive progress width based on panel dimensions
@@ -53,7 +55,7 @@ function getResponsiveValueFontSize(
   value: number | null,
   format: FormatOptions,
   width: number,
-  height: number
+  height: number,
 ): string {
   const MIN_SIZE = 8;
   const MAX_SIZE = 64;
@@ -102,21 +104,19 @@ export function GaugeChartPanel(props: GaugeChartPanelProps): ReactElement | nul
   const gaugeData = useMemo((): GaugeSeries[] => {
     const seriesData: GaugeSeries[] = [];
 
-    if (!queryResults[0]?.data?.series?.length) {
-      return seriesData;
-    }
-
     if (!CalculationsMap[calculation]) {
       console.warn(`Invalid GaugeChart panel calculation ${calculation}, fallback to ${DEFAULT_CALCULATION}`);
     }
 
     const calculate = CalculationsMap[calculation] ?? CalculationsMap[DEFAULT_CALCULATION];
 
-    for (const timeSeries of queryResults[0].data.series) {
-      seriesData.push({
-        value: calculate(timeSeries.values),
-        label: showLegend ? (timeSeries.formattedName ?? '') : '',
-      });
+    for (const result of queryResults) {
+      for (const timeSeries of result.data.series) {
+        seriesData.push({
+          value: calculate(timeSeries.values),
+          label: showLegend ? (timeSeries.formattedName ?? '') : '',
+        });
+      }
     }
     return seriesData;
   }, [queryResults, calculation, showLegend]);
@@ -156,7 +156,7 @@ export function GaugeChartPanel(props: GaugeChartPanelProps): ReactElement | nul
       null,
       format,
       contentDimensions.width,
-      contentDimensions.height
+      contentDimensions.height,
     );
     const emptyProgressWidth = getResponsiveProgressWidth(contentDimensions.width, contentDimensions.height);
     const emptyTitleFontSize = getResponsiveTitleFontSize(contentDimensions.width, contentDimensions.height);
@@ -190,21 +190,41 @@ export function GaugeChartPanel(props: GaugeChartPanelProps): ReactElement | nul
       }}
     >
       {gaugeData.map((series, seriesIndex) => {
-        const fontSize = getResponsiveValueFontSize(series.value ?? null, format, chartWidth, contentDimensions.height);
-
         return (
           <Box key={`gauge-series-${seriesIndex}`}>
-            <GaugeChartBase
-              width={chartWidth}
-              height={contentDimensions.height}
-              data={series}
-              format={format}
-              axisLine={axisLine}
-              max={thresholdMax}
-              valueFontSize={fontSize}
-              progressWidth={progressWidth}
-              titleFontSize={titleFontSize}
-            />
+            {Number.isNaN(series.value) ? (
+              <Stack
+                width={chartWidth}
+                height={contentDimensions.height}
+                justifyContent="center"
+                spacing={1}
+                sx={INVALID_VALUE_SX}
+              >
+                <ErrorAlert error={new Error('Invalid numeric value')} />
+                {series.label && (
+                  <Typography align="center" variant="body2">
+                    {series.label}
+                  </Typography>
+                )}
+              </Stack>
+            ) : (
+              <GaugeChartBase
+                width={chartWidth}
+                height={contentDimensions.height}
+                data={series}
+                format={format}
+                axisLine={axisLine}
+                max={thresholdMax}
+                valueFontSize={getResponsiveValueFontSize(
+                  series.value ?? null,
+                  format,
+                  chartWidth,
+                  contentDimensions.height,
+                )}
+                progressWidth={progressWidth}
+                titleFontSize={titleFontSize}
+              />
+            )}
           </Box>
         );
       })}

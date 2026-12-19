@@ -11,7 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { TraceData } from '@perses-dev/core';
+import type { TraceData } from '@perses-dev/spec';
 
 /**
  * Mock data we get from getTraceData() in @perses/tempo-plugin.
@@ -57,6 +57,7 @@ export const MOCK_TRACE_SEARCH_RESULT_QUERY_RESULT = [
     status: 'success',
     fetchStatus: 'idle',
     isLoading: false,
+    isPending: false,
     isSuccess: true,
     isError: false,
     data: MOCK_TRACE_SEARCH_RESULT,
@@ -87,7 +88,6 @@ export const MOCK_TRACE_SEARCH_RESULT_QUERY_RESULT = [
     isLoadingError: false,
     isPaused: false,
     isPlaceholderData: false,
-    isPreviousData: false,
     isRefetchError: false,
     isStale: true,
   },
@@ -98,6 +98,7 @@ export const MOCK_TRACE_SEARCH_RESULT_QUERY_RESULT_EMPTY = [
     status: 'success',
     fetchStatus: 'idle',
     isLoading: false,
+    isPending: false,
     isSuccess: true,
     isError: false,
     data: MOCK_TRACE_SEARCH_RESULT_EMPTY,
@@ -128,7 +129,6 @@ export const MOCK_TRACE_SEARCH_RESULT_QUERY_RESULT_EMPTY = [
     isLoadingError: false,
     isPaused: false,
     isPlaceholderData: false,
-    isPreviousData: false,
     isRefetchError: false,
     isStale: true,
   },

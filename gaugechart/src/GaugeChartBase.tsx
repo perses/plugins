@@ -11,15 +11,18 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { EChart, useChartsTheme, useDeepMemo } from '@perses-dev/components';
-import { formatValue, FormatOptions } from '@perses-dev/core';
-import { use, EChartsCoreOption } from 'echarts/core';
-import { GaugeChart as EChartsGaugeChart, GaugeSeriesOption } from 'echarts/charts';
+import type { FormatOptions } from '@perses-dev/components';
+import { EChart, formatValue, useChartsTheme } from '@perses-dev/components';
+import type { GaugeSeriesOption } from 'echarts/charts';
+import { GaugeChart as EChartsGaugeChart } from 'echarts/charts';
 import { GridComponent, TitleComponent, TooltipComponent } from 'echarts/components';
+import type { EChartsCoreOption } from 'echarts/core';
+import { use as registerECharts } from 'echarts/core';
 import { CanvasRenderer } from 'echarts/renderers';
-import { ReactElement } from 'react';
+import { useMemo } from 'react';
+import type { ReactElement } from 'react';
 
-use([EChartsGaugeChart, GridComponent, TitleComponent, TooltipComponent, CanvasRenderer]);
+registerECharts([EChartsGaugeChart, GridComponent, TitleComponent, TooltipComponent, CanvasRenderer]);
 
 // adjusts when to show pointer icon
 const GAUGE_SMALL_BREAKPOINT = 170;
@@ -47,9 +50,14 @@ export function GaugeChartBase(props: GaugeChartBaseProps): ReactElement {
   const { width, height, data, format, axisLine, max, valueFontSize, progressWidth, titleFontSize } = props;
   const chartsTheme = useChartsTheme();
 
-  // useDeepMemo ensures value size util does not rerun everytime you hover on the chart
-  const option: EChartsCoreOption = useDeepMemo(() => {
+  const option: EChartsCoreOption = useMemo(() => {
     if (data.value === undefined) return chartsTheme.noDataOption;
+
+    // ECharts 6 resolves progress 'auto' against the inner track's grey axis line.
+    // Use the outer scale's threshold color explicitly to preserve the gauge fill.
+    const colorStops = axisLine?.lineStyle?.color ?? [];
+    const fraction = (data.value ?? 0) / (max ?? 100);
+    const progressColor = colorStops.find(([stop]) => fraction <= stop)?.[1] ?? colorStops.at(-1)?.[1];
 
     // Base configuration shared by both series (= progress & scale)
     const baseGaugeConfig = {
@@ -92,7 +100,7 @@ export function GaugeChartBase(props: GaugeChartBaseProps): ReactElement {
             show: true,
             width: progressWidth,
             itemStyle: {
-              color: 'auto',
+              color: progressColor,
             },
           },
           axisLine: {
@@ -168,7 +176,19 @@ export function GaugeChartBase(props: GaugeChartBaseProps): ReactElement {
         },
       ],
     };
-  }, [data, width, height, chartsTheme, format, axisLine, max, valueFontSize, progressWidth, titleFontSize]);
+  }, [
+    format,
+    valueFontSize,
+    chartsTheme.noDataOption,
+    chartsTheme.echartsTheme.textStyle?.color,
+    progressWidth,
+    max,
+    axisLine,
+    width,
+    data.label,
+    titleFontSize,
+    data.value,
+  ]);
 
   return (
     <EChart

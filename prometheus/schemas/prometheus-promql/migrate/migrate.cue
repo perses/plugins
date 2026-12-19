@@ -17,7 +17,7 @@ import (
 	"regexp"
 )
 
-#promQLRegexp: =~ "^query_result\\(.*\\)$"
+#promQLRegexp: =~"^query_result\\(.*\\)$"
 
 #grafanaVar: {
 	type: "query"
@@ -29,7 +29,7 @@ import (
 }
 
 _outputPromQLVar: {
-	#query: string
+	#query:      string
 	#qResRegexp: "^query_result\\((.*by\\s*\\((\\w+).*)\\)$"
 
 	kind: "PrometheusPromQLVariable"
@@ -39,15 +39,15 @@ _outputPromQLVar: {
 			labelName: regexp.FindSubmatch(#qResRegexp, #query)[2]
 		}
 		if #query !~ #qResRegexp {
-			expr:      #query
+			expr:      #query...
 			labelName: "migration_from_grafana_not_supported"
 		}
 	}
 }
 
 if (#grafanaVar.query & string) != _|_ {
-	_outputPromQLVar & {#query: #grafanaVar.query}
+	_outputPromQLVar & {#query: #grafanaVar.query...}
 }
 if (#grafanaVar.query & {}) != _|_ {
-	_outputPromQLVar & {#query: #grafanaVar.query.query}
+	_outputPromQLVar & {#query: #grafanaVar.query.query...}
 }

@@ -11,127 +11,159 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import merge from 'lodash/merge';
-import {
-  CalculationSelector,
-  CalculationSelectorProps,
-  LegendOptionsEditor,
-  LegendOptionsEditorProps,
-} from '@perses-dev/plugin-system';
-import { produce } from 'immer';
+import type { SwitchProps } from '@mui/material';
+import { Button, FormControl, InputLabel, MenuItem, Select, Stack, Switch, Typography } from '@mui/material';
+import type {
+  FormatControlsProps,
+  SortSelectorProps,
+  ModeSelectorProps,
+  ModeOption,
+  SortOption,
+  FormatOptions,
+} from '@perses-dev/components';
 import {
   FormatControls,
-  FormatControlsProps,
   OptionsColorPicker,
   OptionsEditorGroup,
   OptionsEditorGrid,
   OptionsEditorColumn,
   SortSelector,
-  SortSelectorProps,
   ModeSelector,
-  ModeSelectorProps,
-  ModeOption,
-  SortOption,
   OptionsEditorControl,
   useChartsTheme,
+  isPercentUnit,
+  isUnitWithShortValues,
 } from '@perses-dev/components';
-import { CalculationType, isPercentUnit, FormatOptions } from '@perses-dev/core';
-import {
-  Button,
-  FormControl,
-  InputLabel,
-  MenuItem,
-  Select,
-  Stack,
-  Switch,
-  SwitchProps,
-  Typography,
-} from '@mui/material';
-import { ReactElement, useMemo } from 'react';
-import { PieChartOptions, PieChartOptionsEditorProps, DEFAULT_FORMAT } from './pie-chart-model';
+import type { CalculationSelectorProps, CalculationType, LegendOptionsEditorProps } from '@perses-dev/plugin-system';
+import { CalculationSelector, LegendOptionsEditor } from '@perses-dev/plugin-system';
+import { produce } from 'immer';
+import merge from 'lodash/merge';
+import omit from 'lodash/omit';
+import type { ReactElement } from 'react';
+import { useCallback, useMemo } from 'react';
+
+import { DEFAULT_FORMAT, DEFAULT_VISUAL, resolvePieChartVisualOptions } from './pie-chart-model';
+import type { PieChartOptions, PieChartOptionsEditorProps, PieChartVisualOptions } from './pie-chart-model';
+import { PieChartRadiusControl } from './PieChartRadiusControl';
+import type { PieChartRadiusValues } from './PieChartRadiusControl';
+
+const COLOR_CONTROLS_SX = { pt: 3 };
+
+function normalizePieChartOptions(value: PieChartOptions): PieChartOptions & { visual: PieChartVisualOptions } {
+  const normalizedValue = { ...value };
+  delete normalizedValue.radius;
+  delete normalizedValue.colorPalette;
+  return {
+    ...normalizedValue,
+    visual: resolvePieChartVisualOptions(value),
+  };
+}
 
 export function PieChartOptionsEditorSettings(props: PieChartOptionsEditorProps): ReactElement {
-  const { onChange, value } = props;
+  const { onChange, value: persistedValue } = props;
+  const value: PieChartOptions & { visual: PieChartVisualOptions } = useMemo(
+    () => normalizePieChartOptions(persistedValue),
+    [persistedValue],
+  );
 
   const handleCalculationChange: CalculationSelectorProps['onChange'] = (newCalculation: CalculationType) => {
     onChange(
-      produce(value, (draft: PieChartOptions) => {
+      produce(value, (draft) => {
         draft.calculation = newCalculation;
-      })
+      }),
     );
   };
 
   const handleLegendChange: LegendOptionsEditorProps['onChange'] = (newLegend) => {
     onChange(
-      produce(value, (draft: PieChartOptions) => {
+      produce(value, (draft) => {
         draft.legend = newLegend;
-      })
+      }),
     );
   };
 
   const handleUnitChange: FormatControlsProps['onChange'] = (newFormat: FormatOptions) => {
     onChange(
-      produce(value, (draft: PieChartOptions) => {
+      produce(value, (draft) => {
         draft.format = newFormat;
-      })
+      }),
     );
   };
 
   const handleSortChange: SortSelectorProps['onChange'] = (newSort: SortOption) => {
     onChange(
-      produce(value, (draft: PieChartOptions) => {
+      produce(value, (draft) => {
         draft.sort = newSort;
-      })
+      }),
     );
   };
 
   const handleModeChange: ModeSelectorProps['onChange'] = (newMode: ModeOption) => {
     onChange(
-      produce(value, (draft: PieChartOptions) => {
+      produce(value, (draft) => {
         draft.mode = newMode;
-      })
+      }),
     );
   };
 
   const handleShowLabelsChange: SwitchProps['onChange'] = (_: unknown, checked: boolean) => {
     onChange(
-      produce(value, (draft: PieChartOptions) => {
+      produce(value, (draft) => {
         draft.showLabels = checked;
-      })
+      }),
     );
   };
+
+  const saveRadius = useCallback(
+    (radius: PieChartRadiusValues): void => {
+      onChange(
+        produce(value, (draft) => {
+          draft.visual.innerRadius = radius.innerRadius;
+          draft.visual.outerRadius = radius.outerRadius;
+        }),
+      );
+    },
+    [onChange, value],
+  );
 
   const chartsTheme = useChartsTheme();
   const themePalette = chartsTheme.echartsTheme.color;
 
   const colorPalette: string[] | undefined = useMemo(() => {
-    return value.colorPalette || undefined;
-  }, [value.colorPalette]);
+    return value.visual.colorPalette || undefined;
+  }, [value.visual.colorPalette]);
 
-  const handleColorChange = (color?: string[]) => {
+  const handleColorChange = (color?: string[]): void => {
     onChange(
-      produce(value, (draft: PieChartOptions) => {
+      produce(value, (draft) => {
         if (Array.isArray(color)) {
-          draft.colorPalette = color;
+          draft.visual.colorPalette = color;
         } else if (typeof color === 'string') {
-          draft.colorPalette = [color];
+          draft.visual.colorPalette = [color];
         } else {
-          draft.colorPalette = undefined;
+          draft.visual.colorPalette = undefined;
         }
-      })
+      }),
     );
   };
 
   // ensures decimalPlaces defaults to correct value
-  const format = merge({}, DEFAULT_FORMAT, value.format);
+  const format = merge(
+    {},
+    !value.format || isUnitWithShortValues(value.format) ? DEFAULT_FORMAT : omit(DEFAULT_FORMAT, ['shortValues']),
+    value.format,
+  );
 
   type ColorScheme = 'default' | 'theme' | 'gradient';
 
   const colorScheme: ColorScheme = useMemo(() => {
-    return Array.isArray(colorPalette) ? (colorPalette.length === 1 ? 'gradient' : 'theme') : 'default';
+    if (!Array.isArray(colorPalette)) {
+      return 'default';
+    }
+    return colorPalette.length === 1 ? 'gradient' : 'theme';
   }, [colorPalette]);
 
-  const handleColorSchemeChange = (scheme: ColorScheme) => {
+  const handleColorSchemeChange = (scheme: ColorScheme): void => {
     if (scheme === 'theme') {
       handleColorChange(themePalette as string[]);
     } else if (scheme === 'default') {
@@ -163,20 +195,15 @@ export function PieChartOptionsEditorSettings(props: PieChartOptionsEditorProps)
     <OptionsEditorGrid>
       <OptionsEditorColumn>
         <LegendOptionsEditor calculation="comparison" value={value.legend} onChange={handleLegendChange} />
-        <OptionsEditorGroup title="Misc">
-          <OptionsEditorControl
-            label="Show Labels"
-            control={<Switch checked={Boolean(value.showLabels)} onChange={handleShowLabelsChange} />}
-          />
-          <FormatControls value={format} onChange={handleUnitChange} disabled={value.mode === 'percentage'} />
-          <CalculationSelector value={value.calculation} onChange={handleCalculationChange} />
-          <SortSelector value={value.sort} onChange={handleSortChange} />
-          <ModeSelector value={value.mode} onChange={handleModeChange} disablePercentageMode={isPercentUnit(format)} />
-        </OptionsEditorGroup>
-      </OptionsEditorColumn>
-      <OptionsEditorColumn>
-        <OptionsEditorGroup title="Colors">
+        <OptionsEditorGroup title="Visual">
           <Stack spacing={2}>
+            <PieChartRadiusControl
+              innerRadius={value.visual.innerRadius}
+              outerRadius={value.visual.outerRadius}
+              onChange={saveRadius}
+            />
+          </Stack>
+          <Stack spacing={2} sx={COLOR_CONTROLS_SX}>
             <Stack direction="row" spacing={2} alignItems="center">
               <FormControl size="small" sx={{ minWidth: 150 }}>
                 <InputLabel>Color Scheme</InputLabel>
@@ -205,17 +232,32 @@ export function PieChartOptionsEditorSettings(props: PieChartOptionsEditorProps)
             )}
           </Stack>
         </OptionsEditorGroup>
+      </OptionsEditorColumn>
+      <OptionsEditorColumn>
+        <OptionsEditorGroup title="Misc">
+          <OptionsEditorControl
+            label="Show Labels"
+            control={<Switch checked={Boolean(value.showLabels)} onChange={handleShowLabelsChange} />}
+          />
+          <FormatControls value={format} onChange={handleUnitChange} disabled={value.mode === 'percentage'} />
+          <CalculationSelector value={value.calculation} onChange={handleCalculationChange} />
+          <SortSelector value={value.sort} onChange={handleSortChange} />
+          <ModeSelector value={value.mode} onChange={handleModeChange} disablePercentageMode={isPercentUnit(format)} />
+        </OptionsEditorGroup>
+      </OptionsEditorColumn>
+      <OptionsEditorColumn>
         <OptionsEditorGroup title="Reset Settings">
           <Button
             variant="outlined"
             color="secondary"
             onClick={() => {
               onChange(
-                produce(value, (draft: PieChartOptions) => {
-                  // reset button removes all optional panel options
+                produce(value, (draft) => {
+                  // Reset the configurable visual options and optional legend.
                   draft.legend = undefined;
-                  draft.colorPalette = undefined;
-                })
+                  draft.showLabels = false;
+                  draft.visual = { ...DEFAULT_VISUAL };
+                }),
               );
             }}
           >

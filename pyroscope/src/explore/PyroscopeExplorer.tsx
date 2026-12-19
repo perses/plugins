@@ -11,12 +11,17 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { Box, Stack } from '@mui/material';
-import { ReactElement, useState } from 'react';
-import { DataQueriesProvider, MultiQueryEditor } from '@perses-dev/plugin-system';
+import { Alert, Box, Stack } from '@mui/material';
 import { Panel } from '@perses-dev/dashboards';
-import { QueryDefinition } from '@perses-dev/core';
 import { useExplorerManagerContext } from '@perses-dev/explore';
+import { DataQueriesProvider, MultiQueryEditor, useTimeRange } from '@perses-dev/plugin-system';
+import type { QueryDefinition } from '@perses-dev/spec';
+import isEqual from 'lodash/isEqual';
+import type { ReactElement } from 'react';
+import { useState } from 'react';
+
+import type { PyroscopeProfileQuerySpec } from '../model';
+import { isProfileQueryComplete } from '../model';
 
 interface ProfilesExplorerQueryParams {
   queries?: QueryDefinition[];
@@ -53,15 +58,20 @@ export function PyroscopeExplorer(): ReactElement {
 
   const [queryDefinitions, setQueryDefinitions] = useState<QueryDefinition[]>(queries);
 
-  // map ProfileQueryDefinition to Definition<UnknownSpec>
-  const definitions = queries.length
-    ? queries.map((query: QueryDefinition) => {
-        return {
-          kind: query.spec.plugin.kind,
-          spec: query.spec.plugin.spec,
-        };
-      })
-    : [];
+  const { refresh } = useTimeRange();
+
+  const handleQueryRun = (): void => {
+    setData({ queries: queryDefinitions });
+    // Query keys are built from the query content, so running unchanged queries again would only hit the cache.
+    if (isEqual(queryDefinitions, queries)) {
+      refresh();
+    }
+  };
+
+  // A profile query is only executable once a service and a profile type are selected.
+  const hasIncompleteQuery = queries.some(
+    (query) => !isProfileQueryComplete((query.spec?.plugin?.spec ?? {}) as Partial<PyroscopeProfileQuerySpec>),
+  );
 
   return (
     <Stack gap={2} sx={{ width: '100%' }}>
@@ -69,13 +79,19 @@ export function PyroscopeExplorer(): ReactElement {
         queryTypes={['ProfileQuery']}
         onChange={(state) => setQueryDefinitions(state)}
         queries={queryDefinitions}
-        onQueryRun={() => setData({ queries: queryDefinitions })}
+        onQueryRun={handleQueryRun}
       />
-      <DataQueriesProvider definitions={definitions}>
-        <Box height={980}>
-          <FlameGraphPanel queries={queries} />
-        </Box>
-      </DataQueriesProvider>
+      {hasIncompleteQuery ? (
+        <Alert severity="warning">
+          The query is not complete. Please select a service and a profile type to run the query.
+        </Alert>
+      ) : (
+        <DataQueriesProvider definitions={queries}>
+          <Box height={980}>
+            <FlameGraphPanel queries={queries} />
+          </Box>
+        </DataQueriesProvider>
+      )}
     </Stack>
   );
 }

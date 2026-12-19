@@ -12,12 +12,12 @@ on:
 
 jobs:
   docs-fmt:
-    name: "Check docs format"
+    name: 'Check docs format'
     runs-on: ubuntu-latest
     steps:
       - name: checkout
-        uses: actions/checkout@v6
-      - uses: perses/github-actions@v0.11.0
+        uses: actions/checkout@v7
+      - uses: perses/github-actions@v0.13.0
       - uses: ./.github/perses-ci/actions/setup_environment
         with:
           enable_go: true
@@ -25,5 +25,3 @@ jobs:
         run: go install github.com/bwplotka/mdox@latest
       - name: check docs
         run: make checkdocs
-
-

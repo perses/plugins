@@ -11,10 +11,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { TimeSeriesQueryPlugin, isVariableDatasource, parseVariables } from '@perses-dev/plugin-system';
+import type { TimeSeriesQueryPlugin } from '@perses-dev/plugin-system';
+import { isVariableDatasource, parseVariables } from '@perses-dev/plugin-system';
+
 import { getTimeSeriesData } from './get-time-series-data';
 import { PrometheusTimeSeriesQueryEditor } from './PrometheusTimeSeriesQueryEditor';
-import { PrometheusTimeSeriesQuerySpec } from './time-series-query-model';
+import type { PrometheusTimeSeriesQuerySpec } from './time-series-query-model';
 
 /**
  * The core Prometheus TimeSeriesQuery plugin for Perses.
@@ -27,11 +29,14 @@ export const PrometheusTimeSeriesQuery: TimeSeriesQueryPlugin<PrometheusTimeSeri
     datasource: undefined,
   }),
   dependsOn: (spec) => {
-    // Variables can be used in the query and/or in the legend format string
+    // Variables can be used in the query, the legend format string, the Min Step and the datasource
     const queryVariables = parseVariables(spec.query);
     const legendVariables = parseVariables(spec.seriesNameFormat || '');
+    const minStepVariables = parseVariables(spec.minStep || '');
     const datasourceVariable = isVariableDatasource(spec.datasource) ? parseVariables(spec.datasource ?? '') : [];
-    const allVariables = [...new Set([...queryVariables, ...legendVariables, ...datasourceVariable])];
+    const allVariables = [
+      ...new Set([...queryVariables, ...legendVariables, ...minStepVariables, ...datasourceVariable]),
+    ];
     return {
       variables: allVariables,
     };

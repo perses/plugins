@@ -11,38 +11,40 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { ReactElement } from 'react';
 import { Grid2 as Grid, Stack } from '@mui/material';
-import { PyroscopeDatasourceSelector } from '../model';
-import { LabelFilter, OperatorType } from '../utils/types';
-import { LabelName } from './LabelName';
-import { Operator } from './Operator';
-import { LabelValue } from './LabelValue';
+import type { ReactElement } from 'react';
+
+import type { PyroscopeDatasourceSelector } from '../model';
+import type { LabelFilter, OperatorType } from '../utils/types';
 import { DeleteFilterItem } from './DeleteFilterItem';
+import { LabelName } from './LabelName';
+import { LabelValue } from './LabelValue';
+import { Operator } from './Operator';
 
 export interface FilterItemProps {
   datasource: PyroscopeDatasourceSelector;
+  labelSelector: string;
   value: LabelFilter;
   onChange?: (value: LabelFilter) => void;
   deleteItem?: () => void; // this function is used to delete the current filter
 }
 
 export function FilterItem(props: FilterItemProps): ReactElement {
-  const { datasource, value, onChange, deleteItem } = props;
+  const { datasource, labelSelector, value, onChange, deleteItem } = props;
 
-  const handleLabelNameChange = (label: string) => {
+  const handleLabelNameChange = (label: string): void => {
     onChange?.({ labelName: label, labelValue: '', operator: value.operator });
   };
 
-  const handleOperatorChange = (op: OperatorType) => {
+  const handleOperatorChange = (op: OperatorType): void => {
     onChange?.({ labelName: value.labelName, labelValue: value.labelValue, operator: op });
   };
 
-  const handleLabelValueChange = (val: string) => {
+  const handleLabelValueChange = (val: string): void => {
     onChange?.({ labelName: value.labelName, labelValue: val, operator: value.operator });
   };
 
-  const handleDeleteClick = () => {
+  const handleDeleteClick = (): void => {
     deleteItem?.();
   };
 
@@ -54,7 +56,12 @@ export function FilterItem(props: FilterItemProps): ReactElement {
     >
       <Grid container sx={{ width: '100%' }}>
         <Grid size={{ xs: 9.5, md: 4.5 }}>
-          <LabelName datasource={datasource} value={value.labelName} onChange={handleLabelNameChange} />
+          <LabelName
+            datasource={datasource}
+            labelSelector={labelSelector}
+            value={value.labelName}
+            onChange={handleLabelNameChange}
+          />
         </Grid>
         <Grid size={{ xs: 2.5, md: 1.5 }}>
           <Operator value={value.operator} onChange={handleOperatorChange} />
@@ -62,6 +69,7 @@ export function FilterItem(props: FilterItemProps): ReactElement {
         <Grid size={{ xs: 10, md: 5 }}>
           <LabelValue
             datasource={datasource}
+            labelSelector={labelSelector}
             value={value.labelValue}
             labelName={value.labelName}
             onChange={handleLabelValueChange}

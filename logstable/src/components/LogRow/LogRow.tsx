@@ -11,30 +11,35 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import React, { memo, useCallback, useState, useRef, useEffect } from 'react';
 import {
   Box,
   Collapse,
-  useTheme,
   IconButton,
-  Tooltip,
-  Menu,
-  MenuItem,
   ListItemIcon,
   ListItemText,
+  Menu,
+  MenuItem,
+  Tooltip,
+  useTheme,
 } from '@mui/material';
-import ChevronRight from 'mdi-material-ui/ChevronRight';
-import ContentCopy from 'mdi-material-ui/ContentCopy';
-import ChevronDown from 'mdi-material-ui/ChevronDown';
-import FormatQuoteClose from 'mdi-material-ui/FormatQuoteClose';
-import CodeJson from 'mdi-material-ui/CodeJson';
+import type { LogEntry } from '@perses-dev/spec';
 import Check from 'mdi-material-ui/Check';
-import { LogEntry } from '@perses-dev/core';
+import ChevronDown from 'mdi-material-ui/ChevronDown';
+import ChevronRight from 'mdi-material-ui/ChevronRight';
+import CodeJson from 'mdi-material-ui/CodeJson';
+import ContentCopy from 'mdi-material-ui/ContentCopy';
+import FormatQuoteClose from 'mdi-material-ui/FormatQuoteClose';
+import type { ReactNode } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+
+import { ansiToSanitizedHtml } from '../../utils/ansi';
+import { formatLogAsJson, formatLogEntry, formatLogMessage } from '../../utils/copyHelpers';
 import { useSeverityColor } from '../hooks/useSeverity';
-import { formatLogEntry, formatLogMessage, formatLogAsJson } from '../../utils/copyHelpers';
-import { LogTimestamp } from './LogTimestamp';
-import { LogRowContainer, LogRowContent, ExpandButton, LogText } from './LogsStyles';
 import { LogDetailsTable } from './LogDetailsTable';
+import { ExpandButton, LogRowContainer, LogRowContent, LogText } from './LogsStyles';
+import { LogTimestamp } from './LogTimestamp';
+
+import './ansiColors.css';
 
 const COPY_SUCCESS_DURATION_MS = 1500;
 
@@ -48,6 +53,7 @@ interface LogRowProps {
   allowWrap?: boolean;
   isSelected?: boolean;
   onSelect?: (index: number, event: React.MouseEvent) => void;
+  itemActionButtons?: ReactNode[];
 }
 
 const DefaultLogRow: React.FC<LogRowProps> = ({
@@ -60,9 +66,11 @@ const DefaultLogRow: React.FC<LogRowProps> = ({
   allowWrap = false,
   isSelected = false,
   onSelect,
+  itemActionButtons,
 }) => {
   const theme = useTheme();
   const severityColor = useSeverityColor(log);
+  const ansiHtml = useMemo(() => (log ? ansiToSanitizedHtml(log.line) : null), [log]);
   const [isHovered, setIsHovered] = useState(false);
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
   const [copySuccess, setCopySuccess] = useState(false);
@@ -71,7 +79,7 @@ const DefaultLogRow: React.FC<LogRowProps> = ({
 
   // Cleanup timeout on unmount
   useEffect(() => {
-    return () => {
+    return (): void => {
       if (copyTimeoutRef.current) {
         window.clearTimeout(copyTimeoutRef.current);
       }
@@ -85,7 +93,7 @@ const DefaultLogRow: React.FC<LogRowProps> = ({
         onToggle(index);
       }
     },
-    [isExpandable, onToggle, index]
+    [isExpandable, onToggle, index],
   );
 
   const handleRowMouseDown = useCallback(
@@ -94,7 +102,7 @@ const DefaultLogRow: React.FC<LogRowProps> = ({
         onSelect(index, e);
       }
     },
-    [onSelect, index]
+    [onSelect, index],
   );
 
   const handleOpenMenu = useCallback((e: React.MouseEvent<HTMLElement>) => {
@@ -138,10 +146,12 @@ const DefaultLogRow: React.FC<LogRowProps> = ({
         setCopySuccess(false);
       }, COPY_SUCCESS_DURATION_MS);
     },
-    [log, handleCloseMenu]
+    [log, handleCloseMenu],
   );
 
   if (!log) return null;
+
+  const hasRowActions = itemActionButtons && itemActionButtons.length > 0;
 
   return (
     <LogRowContainer
@@ -160,6 +170,7 @@ const DefaultLogRow: React.FC<LogRowProps> = ({
         onMouseDown={handleRowMouseDown}
         isExpandable={isExpandable}
         isHighlighted={Boolean(anchorEl)}
+        hasRowActions={hasRowActions}
         isSelected={isSelected}
       >
         {isExpandable && (
@@ -189,9 +200,13 @@ const DefaultLogRow: React.FC<LogRowProps> = ({
             alignItems: 'center',
           }}
         >
-          <LogText variant="body2" allowWrap={allowWrap}>
-            {log.line}
-          </LogText>
+          {ansiHtml ? (
+            <LogText variant="body2" allowWrap={allowWrap} dangerouslySetInnerHTML={{ __html: ansiHtml }} />
+          ) : (
+            <LogText variant="body2" allowWrap={allowWrap}>
+              {log.line}
+            </LogText>
+          )}
           <Tooltip title={copySuccess ? 'Copied!' : 'Copy options'}>
             <IconButton
               size="small"
@@ -223,6 +238,20 @@ const DefaultLogRow: React.FC<LogRowProps> = ({
               )}
             </IconButton>
           </Tooltip>
+          {hasRowActions && (
+            <Box
+              sx={{
+                display: 'flex',
+                gap: '4px',
+                alignItems: 'center',
+                opacity: isHovered || Boolean(anchorEl) ? 1 : 0,
+                pointerEvents: isHovered || Boolean(anchorEl) ? 'auto' : 'none',
+                transition: 'opacity 0.08s ease',
+              }}
+            >
+              {itemActionButtons}
+            </Box>
+          )}
           <Menu
             anchorEl={anchorEl}
             open={Boolean(anchorEl)}

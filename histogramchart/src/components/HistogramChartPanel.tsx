@@ -12,13 +12,17 @@
 // limitations under the License.
 
 import { Box, Stack, Typography } from '@mui/material';
-import { TimeSeriesData } from '@perses-dev/core';
-import { PanelProps } from '@perses-dev/plugin-system';
-import merge from 'lodash/merge';
-import { ReactElement, useMemo } from 'react';
 import { useChartsTheme } from '@perses-dev/components';
-import { DEFAULT_FORMAT, DEFAULT_THRESHOLDS, HistogramChartOptions } from '../histogram-chart-model';
-import { HistogramChart, HistogramChartData } from './HistogramChart';
+import type { PanelProps } from '@perses-dev/plugin-system';
+import type { TimeSeriesData } from '@perses-dev/spec';
+import merge from 'lodash/merge';
+import type { ReactElement } from 'react';
+import { useMemo } from 'react';
+
+import type { HistogramChartOptions } from '../histogram-chart-model';
+import { DEFAULT_FORMAT, DEFAULT_THRESHOLDS } from '../histogram-chart-model';
+import type { HistogramChartData } from './HistogramChart';
+import { HistogramChart } from './HistogramChart';
 
 const HISTOGRAM_MIN_WIDTH = 90;
 
@@ -92,6 +96,7 @@ export function HistogramChartPanel(props: HistogramChartPanelProps): ReactEleme
               min={min}
               max={max}
               thresholds={thresholds}
+              logBase={pluginSpec.logBase}
             />
           </Box>
         );

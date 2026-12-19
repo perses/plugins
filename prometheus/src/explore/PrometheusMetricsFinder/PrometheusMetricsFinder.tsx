@@ -11,6 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import type { StackProps } from '@mui/material';
 import {
   Button,
   Checkbox,
@@ -21,24 +22,26 @@ import {
   Menu,
   MenuItem,
   Stack,
-  StackProps,
   TextField,
   useMediaQuery,
   useTheme,
 } from '@mui/material';
-import { Fuzzy, FuzzyMatchingInterval } from '@nexucis/fuzzy';
-import { DatasourceSelector } from '@perses-dev/core';
+import type { FuzzyMatchingInterval } from '@nexucis/fuzzy';
+import { Fuzzy } from '@nexucis/fuzzy';
 import { useExplorerQueryParams } from '@perses-dev/explore';
+import type { DatasourceSelector } from '@perses-dev/spec';
 import ArrowLeftIcon from 'mdi-material-ui/ArrowLeft';
 import CogIcon from 'mdi-material-ui/Cog';
 import Magnify from 'mdi-material-ui/Magnify';
-import { MouseEvent, ReactElement, useMemo, useState } from 'react';
+import type { MouseEvent, ReactElement } from 'react';
+import { useMemo, useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
+
 import { DEFAULT_PROM } from '../../model';
 import { MetricList } from './display/list/MetricList';
 import { FinderFilters } from './filter/FinderFilters';
 import { MetricOverview } from './overview/MetricOverview';
-import { LabelFilter, Settings } from './types';
+import type { LabelFilter, Settings } from './types';
 import { useLabelValues } from './utils';
 
 const PERSES_METRICS_FINDER_SETTINGS = 'PERSES_METRICS_FINDER_SETTINGS';
@@ -64,20 +67,26 @@ export function SettingsMenu({ value, onChange }: SettingsMenuProps): ReactEleme
         <CogIcon />
       </IconButton>
       <Menu id="finder-settings-menu" anchorEl={anchorEl} open={open} onClose={handleClose}>
-        <MenuItem onClick={(e) => e.preventDefault()}>
+        <MenuItem>
           <FormControlLabel
-            control={<Checkbox />}
+            control={
+              <Checkbox
+                checked={value.isMetadataEnabled}
+                onChange={(e) => onChange({ ...value, isMetadataEnabled: e.target.checked })}
+              />
+            }
             label="Enable Metadata"
-            checked={value.isMetadataEnabled}
-            onClick={() => onChange({ ...value, isMetadataEnabled: !value.isMetadataEnabled })}
           />
         </MenuItem>
-        <MenuItem onClick={(e) => e.preventDefault()}>
+        <MenuItem>
           <FormControlLabel
-            control={<Checkbox />}
+            control={
+              <Checkbox
+                checked={value.isPanelEnabled}
+                onChange={(e) => onChange({ ...value, isPanelEnabled: e.target.checked })}
+              />
+            }
             label="Enable Time Series Chart"
-            checked={value.isPanelEnabled}
-            onClick={() => onChange({ ...value, isPanelEnabled: !value.isPanelEnabled })}
           />
         </MenuItem>
       </Menu>
@@ -99,13 +108,13 @@ export function MetricNameExplorer({
   onExplore,
   ...props
 }: MetricNameExplorerProps): ReactElement {
-  const { data, isLoading, error } = useLabelValues('__name__', filters, datasource);
+  const { data, isPending, error } = useLabelValues('__name__', filters, datasource);
   const [search, setSearch] = useState('');
   const fuzzy = useMemo(() => new Fuzzy({ includeMatches: true, excludedChars: [' '] }), []);
 
   const filteredResults: Array<{ original: string; intervals?: FuzzyMatchingInterval[] }> | undefined = useMemo(() => {
     if (search && data?.data) {
-      return fuzzy.filter(search, data.data).sort((a, b) => b.score - a.score);
+      return fuzzy.filter(search, data.data).toSorted((a, b) => b.score - a.score);
     }
     return undefined;
   }, [data, fuzzy, search]);
@@ -114,7 +123,7 @@ export function MetricNameExplorer({
     return <Stack width="100%">Error: {error.message}</Stack>;
   }
 
-  if (isLoading) {
+  if (isPending) {
     return (
       <Stack width="100%" sx={{ alignItems: 'center', justifyContent: 'center' }}>
         <CircularProgress />
@@ -176,7 +185,7 @@ export function PrometheusMetricsFinder({
 }: PrometheusMetricsFinderProps): ReactElement {
   const settingsStored = localStorage.getItem(PERSES_METRICS_FINDER_SETTINGS);
   const [settings, setSettings] = useState<Settings>(
-    settingsStored ? JSON.parse(settingsStored) : { isMetadataEnabled: true }
+    settingsStored ? JSON.parse(settingsStored) : { isMetadataEnabled: true },
   );
 
   function handleSettingsUpdate(value: Settings): void {

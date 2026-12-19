@@ -11,10 +11,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { ReactElement, useMemo } from 'react';
 import { useTheme } from '@mui/material';
-import CodeMirror, { EditorView, ReactCodeMirrorProps } from '@uiw/react-codemirror';
-import { LogQLExtension, CompletionConfig } from './logql-extension';
+import type { ReactCodeMirrorProps } from '@uiw/react-codemirror';
+import CodeMirror, { EditorView } from '@uiw/react-codemirror';
+import type { ReactElement } from 'react';
+import { useMemo } from 'react';
+
+import type { CompletionConfig } from './logql-extension';
+import { createLogQLExtension } from './logql-extension';
 
 export type LogQLEditorProps = Omit<ReactCodeMirrorProps, 'theme' | 'extensions'> & {
   completionConfig?: CompletionConfig;
@@ -26,7 +30,7 @@ export function LogQLEditor(props: LogQLEditorProps): ReactElement {
   const isDarkMode = theme.palette.mode === 'dark';
 
   const logqlExtension = useMemo(() => {
-    return LogQLExtension(completionConfig);
+    return createLogQLExtension(completionConfig);
   }, [completionConfig]);
 
   const codemirrorTheme = useMemo(() => {

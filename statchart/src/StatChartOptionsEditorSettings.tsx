@@ -11,38 +11,45 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { Switch, SwitchProps } from '@mui/material';
-import {
+import type { SwitchProps } from '@mui/material';
+import { Switch } from '@mui/material';
+import type {
   FontSizeOption,
-  FontSizeSelector,
   FontSizeSelectorProps,
-  FormatControls,
   FormatControlsProps,
+  FormatOptions,
+  ThresholdsEditorProps,
+} from '@perses-dev/components';
+import {
+  FontSizeSelector,
+  FormatControls,
   OptionsEditorColumn,
   OptionsEditorControl,
   OptionsEditorGrid,
   OptionsEditorGroup,
   SettingsAutocomplete,
   ThresholdsEditor,
-  ThresholdsEditorProps,
 } from '@perses-dev/components';
-import { FormatOptions } from '@perses-dev/core';
-import {
-  CalculationSelector,
-  CalculationSelectorProps,
-  MetricLabelInput,
-  MetricLabelInputProps,
-} from '@perses-dev/plugin-system';
+import type { CalculationSelectorProps, MetricLabelInputProps } from '@perses-dev/plugin-system';
+import { CalculationSelector, MetricLabelInput } from '@perses-dev/plugin-system';
 import { produce } from 'immer';
 import merge from 'lodash/merge';
-import { ReactElement, useCallback, useMemo } from 'react';
-import {
-  COLOR_MODE_LABELS,
+import type { ReactElement } from 'react';
+import { useCallback, useMemo } from 'react';
+
+import type {
   ColorModeLabelItem,
-  SHOW_LEGEND_LABELS,
+  SeriesColumnsLabelItem,
   ShowLegendLabelItem,
   StatChartOptions,
   StatChartOptionsEditorProps,
+  StatChartOrientation,
+} from './stat-chart-model';
+import {
+  COLOR_MODE_LABELS,
+  SERIES_COLUMNS_LABELS,
+  SHOW_LEGEND_LABELS,
+  STAT_CHART_ORIENTATION_LABELS,
 } from './stat-chart-model';
 
 const DEFAULT_FORMAT: FormatOptions = { unit: 'percent-decimal' };
@@ -57,7 +64,7 @@ export function StatChartOptionsEditorSettings(props: StatChartOptionsEditorProp
     onChange(
       produce(value, (draft: StatChartOptions) => {
         draft.calculation = metricLabel;
-      })
+      }),
     );
   };
 
@@ -65,7 +72,7 @@ export function StatChartOptionsEditorSettings(props: StatChartOptionsEditorProp
     onChange(
       produce(value, (draft: StatChartOptions) => {
         draft.metricLabel = newCalculation;
-      })
+      }),
     );
   };
 
@@ -74,17 +81,17 @@ export function StatChartOptionsEditorSettings(props: StatChartOptionsEditorProp
       onChange(
         produce(value, (draft: StatChartOptions) => {
           draft.legendMode = newShowLegend.id;
-        })
+        }),
       );
     },
-    [onChange, value]
+    [onChange, value],
   );
 
   const handleUnitChange: FormatControlsProps['onChange'] = (newFormat) => {
     onChange(
       produce(value, (draft: StatChartOptions) => {
         draft.format = newFormat;
-      })
+      }),
     );
   };
 
@@ -95,7 +102,7 @@ export function StatChartOptionsEditorSettings(props: StatChartOptionsEditorProp
         // uses the default chart color and line styles. In the future, this
         // will likely be configurable in the UI.
         draft.sparkline = checked ? {} : undefined;
-      })
+      }),
     );
   };
 
@@ -103,7 +110,7 @@ export function StatChartOptionsEditorSettings(props: StatChartOptionsEditorProp
     onChange(
       produce(value, (draft: StatChartOptions) => {
         draft.thresholds = thresholds;
-      })
+      }),
     );
   };
 
@@ -111,7 +118,15 @@ export function StatChartOptionsEditorSettings(props: StatChartOptionsEditorProp
     onChange(
       produce(value, (draft: StatChartOptions) => {
         draft.valueFontSize = fontSize;
-      })
+      }),
+    );
+  };
+
+  const handleLegendFontSizeChange: FontSizeSelectorProps['onChange'] = (fontSize: FontSizeOption) => {
+    onChange(
+      produce(value, (draft: StatChartOptions) => {
+        draft.legendFontSize = fontSize;
+      }),
     );
   };
 
@@ -120,10 +135,21 @@ export function StatChartOptionsEditorSettings(props: StatChartOptionsEditorProp
       onChange(
         produce(value, (draft: StatChartOptions) => {
           draft.colorMode = newColorMode.id;
-        })
+        }),
       );
     },
-    [onChange, value]
+    [onChange, value],
+  );
+
+  const handleOrientationChange = useCallback(
+    (_: unknown, newOrientation: { id: StatChartOrientation; label: string }): void => {
+      onChange(
+        produce(value, (draft: StatChartOptions) => {
+          draft.orientation = newOrientation.id;
+        }),
+      );
+    },
+    [onChange, value],
   );
 
   const selectShowLegend = useMemo((): ReactElement => {
@@ -164,10 +190,63 @@ export function StatChartOptionsEditorSettings(props: StatChartOptionsEditorProp
     );
   }, [value.colorMode, handleColorModeChange]);
 
+  const selectOrientation = useMemo((): ReactElement => {
+    return (
+      <OptionsEditorControl
+        label="Orientation"
+        control={
+          <SettingsAutocomplete
+            onChange={handleOrientationChange}
+            options={STAT_CHART_ORIENTATION_LABELS}
+            disableClearable
+            value={STAT_CHART_ORIENTATION_LABELS.find((i) => i.id === value.orientation)}
+          />
+        }
+      />
+    );
+  }, [value.orientation, handleOrientationChange]);
+
+  const handleSeriesColumnsChange = useCallback(
+    (_: unknown, item: SeriesColumnsLabelItem): void => {
+      onChange(
+        produce(value, (draft: StatChartOptions) => {
+          if (item.id === 'auto') {
+            delete draft.seriesColumns;
+            return;
+          }
+          draft.seriesColumns = Number(item.id);
+        }),
+      );
+    },
+    [onChange, value],
+  );
+
+  const selectSeriesColumns = useMemo(() => {
+    const selectedId = value.seriesColumns === undefined ? 'auto' : String(value.seriesColumns);
+    return (
+      <OptionsEditorControl
+        label="Max series columns"
+        control={
+          <SettingsAutocomplete
+            onChange={handleSeriesColumnsChange}
+            options={SERIES_COLUMNS_LABELS}
+            disableClearable
+            value={SERIES_COLUMNS_LABELS.find((i) => i.id === selectedId)}
+          />
+        }
+      />
+    );
+  }, [value.seriesColumns, handleSeriesColumnsChange]);
+
+  const isAutoOrientation = (value.orientation ?? 'auto') === 'auto';
+
   return (
     <OptionsEditorGrid>
       <OptionsEditorColumn>
-        <OptionsEditorGroup title="Legend">{selectShowLegend}</OptionsEditorGroup>
+        <OptionsEditorGroup title="Legend">
+          {selectShowLegend}
+          <FontSizeSelector value={value.legendFontSize} onChange={handleLegendFontSizeChange} />
+        </OptionsEditorGroup>
         <OptionsEditorGroup title="Misc">
           <OptionsEditorControl
             label="Sparkline"
@@ -178,6 +257,8 @@ export function StatChartOptionsEditorSettings(props: StatChartOptionsEditorProp
           <MetricLabelInput value={value.metricLabel} onChange={handleMetricLabelChange} />
           <FontSizeSelector value={value.valueFontSize} onChange={handleFontSizeChange} />
           {selectColorMode}
+          {selectOrientation}
+          {isAutoOrientation && selectSeriesColumns}
         </OptionsEditorGroup>
       </OptionsEditorColumn>
       <OptionsEditorColumn>

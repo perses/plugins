@@ -11,13 +11,33 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { ModeOption, SortOption } from '@perses-dev/components';
-import { CalculationType, DEFAULT_CALCULATION, Definition, FormatOptions } from '@perses-dev/core';
-import { OptionsEditorProps } from '@perses-dev/plugin-system';
+import type { FormatOptions, ModeOption, SortOption } from '@perses-dev/components';
+import type { CalculationType, OptionsEditorProps } from '@perses-dev/plugin-system';
+import { DEFAULT_CALCULATION } from '@perses-dev/plugin-system';
+import type { Definition } from '@perses-dev/spec';
 
 export const DEFAULT_FORMAT: FormatOptions = { unit: 'decimal', shortValues: true };
 export const DEFAULT_SORT: SortOption = 'desc';
 export const DEFAULT_MODE: ModeOption = 'value';
+export const DEFAULT_ORIENTATION: 'horizontal' | 'vertical' = 'horizontal';
+export const DEFAULT_GROUP_BY: string[] = [];
+export const DEFAULT_IS_STACKED = false;
+export const DEFAULT_VISUAL: BarChartVisual = {};
+
+/**
+ * A regex-based color override for a series/bar.
+ */
+export interface ColorOverride {
+  regex: string;
+  color: string;
+}
+
+/**
+ * Visual display options for a BarChart panel.
+ */
+export interface BarChartVisual {
+  colorOverrides?: ColorOverride[];
+}
 
 /**
  * The schema for a BarChart panel.
@@ -34,6 +54,10 @@ export interface BarChartOptions {
   format?: FormatOptions;
   sort?: SortOption;
   mode?: ModeOption;
+  orientation?: 'horizontal' | 'vertical';
+  groupBy?: string[];
+  isStacked?: boolean;
+  visual?: BarChartVisual;
 }
 
 export type BarChartOptionsEditorProps = OptionsEditorProps<BarChartOptions>;
@@ -47,5 +71,9 @@ export function createInitialBarChartOptions(): BarChartOptions {
     format: DEFAULT_FORMAT,
     sort: DEFAULT_SORT,
     mode: DEFAULT_MODE,
+    orientation: DEFAULT_ORIENTATION,
+    groupBy: DEFAULT_GROUP_BY,
+    isStacked: DEFAULT_IS_STACKED,
+    visual: DEFAULT_VISUAL,
   };
 }

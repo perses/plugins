@@ -11,16 +11,26 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { ChartsProvider, SnackbarProvider, testChartsTheme } from '@perses-dev/components';
-import { render, screen, fireEvent } from '@testing-library/react';
-import { MOCK_LOGS_QUERY_RESULT, MOCK_LOGS_QUERY_DEFINITION, MOCK_LOGS_QUERY_RESULTS } from './test/mock-query-results';
+import {
+  ChartsProvider,
+  ItemActionsProvider,
+  SelectionProvider,
+  SnackbarProvider,
+  testChartsTheme,
+} from '@perses-dev/components';
+import { VariableProvider } from '@perses-dev/dashboards';
+import { TimeRangeProviderBasic } from '@perses-dev/plugin-system';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen } from '@testing-library/react';
+
 import { LogsTablePanel } from './LogsTablePanel';
-import { LogsQueryData, LogsTableProps } from './model';
+import type { LogsQueryData, LogsTableProps } from './model';
+import { MOCK_LOGS_QUERY_DEFINITION, MOCK_LOGS_QUERY_RESULT, MOCK_LOGS_QUERY_RESULTS } from './test/mock-query-results';
 
 // Mock clipboard API
 Object.assign(navigator, {
   clipboard: {
-    writeText: jest.fn(() => Promise.resolve()),
+    writeText: vi.fn(() => Promise.resolve()),
   },
 });
 
@@ -38,23 +48,33 @@ describe('LogsTablePanel', () => {
   // Helper to render the panel with some context set
   const renderPanel = (data: LogsQueryData | LogsQueryData[]): void => {
     render(
-      <SnackbarProvider>
-        <ChartsProvider chartsTheme={testChartsTheme}>
-          <LogsTablePanel
-            {...TEST_LOGS_TABLE_PROPS}
-            queryResults={
-              !Array.isArray(data)
-                ? [{ definition: MOCK_LOGS_QUERY_DEFINITION, data }]
-                : data.map((d) => ({ definition: MOCK_LOGS_QUERY_DEFINITION, data: d }))
-            }
-          />
-        </ChartsProvider>
-      </SnackbarProvider>
+      <QueryClientProvider client={new QueryClient()}>
+        <SnackbarProvider>
+          <TimeRangeProviderBasic initialTimeRange={{ pastDuration: '1m' }}>
+            <VariableProvider>
+              <SelectionProvider>
+                <ItemActionsProvider>
+                  <ChartsProvider chartsTheme={testChartsTheme}>
+                    <LogsTablePanel
+                      {...TEST_LOGS_TABLE_PROPS}
+                      queryResults={
+                        !Array.isArray(data)
+                          ? [{ definition: MOCK_LOGS_QUERY_DEFINITION, data }]
+                          : data.map((d) => ({ definition: MOCK_LOGS_QUERY_DEFINITION, data: d }))
+                      }
+                    />
+                  </ChartsProvider>
+                </ItemActionsProvider>
+              </SelectionProvider>
+            </VariableProvider>
+          </TimeRangeProviderBasic>
+        </SnackbarProvider>
+      </QueryClientProvider>,
     );
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('should render multi values with timestamps', async () => {
@@ -80,20 +100,20 @@ describe('LogsTablePanel', () => {
 
     // Get computed background before selection
     const firstRowInitialBg = window.getComputedStyle(firstRow).backgroundColor;
+    const secondRowInitialBg = window.getComputedStyle(secondRow).backgroundColor;
 
     // Cmd+Click first row
     fireEvent.mouseDown(firstRow, { metaKey: true });
 
     // Background should change (selected state)
-    const firstRowSelectedBg = window.getComputedStyle(firstRow).backgroundColor;
-    expect(firstRowSelectedBg).not.toBe(firstRowInitialBg);
+    expect(window.getComputedStyle(firstRow).backgroundColor).not.toBe(firstRowInitialBg);
 
     // Cmd+Click second row
     fireEvent.mouseDown(secondRow, { metaKey: true });
 
     // Both should still be selected
-    expect(window.getComputedStyle(firstRow).backgroundColor).toBe(firstRowSelectedBg);
-    expect(window.getComputedStyle(secondRow).backgroundColor).toBe(firstRowSelectedBg);
+    expect(window.getComputedStyle(firstRow).backgroundColor).not.toBe(firstRowInitialBg);
+    expect(window.getComputedStyle(secondRow).backgroundColor).not.toBe(secondRowInitialBg);
   });
 
   it('should copy multiple selected rows with Cmd+C', () => {
@@ -109,7 +129,7 @@ describe('LogsTablePanel', () => {
     // Copy with onCopy event
     const virtuosoScroller = screen.getByTestId('virtuoso-scroller');
     const mockClipboardData = {
-      setData: jest.fn(),
+      setData: vi.fn(),
     };
     fireEvent.copy(virtuosoScroller, { clipboardData: mockClipboardData });
 

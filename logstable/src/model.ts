@@ -11,8 +11,15 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { LogData, ThresholdOptions } from '@perses-dev/core';
-import { PanelProps, LegendSpecOptions } from '@perses-dev/plugin-system';
+import type { ThresholdOptions } from '@perses-dev/components';
+import type {
+  PanelProps,
+  LegendSpecOptions,
+  SelectionOptions,
+  OptionsEditorProps,
+  ActionOptions,
+} from '@perses-dev/plugin-system';
+import type { LogData } from '@perses-dev/spec';
 
 export type LogsTableProps = PanelProps<LogsTableOptions, LogsQueryData>;
 
@@ -27,4 +34,8 @@ export interface LogsTableOptions {
   enableDetails?: boolean;
   showTime?: boolean;
   showAll?: boolean;
+  selection?: SelectionOptions;
+  actions?: ActionOptions;
 }
+
+export type LogsTableSettingsEditorProps = OptionsEditorProps<LogsTableOptions>;

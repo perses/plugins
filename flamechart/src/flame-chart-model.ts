@@ -11,8 +11,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { Definition } from '@perses-dev/core';
-import { OptionsEditorProps } from '@perses-dev/plugin-system';
+import type { OptionsEditorProps } from '@perses-dev/plugin-system';
+import type { Definition } from '@perses-dev/spec';
 
 /**
  * The schema for a FlameChart panel.
@@ -39,5 +39,6 @@ export function createInitialFlameChartOptions(): FlameChartOptions {
     showSeries: false,
     showTable: true,
     showFlameGraph: true,
+    traceHeight: 22,
   };
 }

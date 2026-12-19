@@ -11,17 +11,23 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { ReactElement, useMemo, useRef } from 'react';
 import { Stack, useTheme } from '@mui/material';
-import { ProfileData, Timeline } from '@perses-dev/core';
-import { useChartsTheme, EChart, ZoomEventData, OnEventsType, enableDataZoom } from '@perses-dev/components';
+import type { ZoomEventData, OnEventsType } from '@perses-dev/components';
+import { useChartsTheme, EChart, enableDataZoom } from '@perses-dev/components';
 import { useTimeRange } from '@perses-dev/plugin-system';
-import type { EChartsCoreOption, LineSeriesOption } from 'echarts';
-import { ECharts as EChartsInstance } from 'echarts/core';
-import { CallbackDataParams } from 'echarts/types/dist/shared';
+import type { ProfileData, Timeline } from '@perses-dev/spec';
+import type {
+  DefaultLabelFormatterCallbackParams as CallbackDataParams,
+  EChartsCoreOption,
+  LineSeriesOption,
+} from 'echarts';
+import type { ECharts as EChartsInstance } from 'echarts/core';
+import type { ReactElement } from 'react';
+import { useMemo, useRef } from 'react';
+
+import type { SeriesSample } from '../utils/data-model';
 import { formatItemValue } from '../utils/format';
 import { getSeriesTooltip } from '../utils/series-tooltip';
-import { SeriesSample } from '../utils/data-model';
 
 const LINE_WIDTH = 1.25;
 const POINT_SIZE_OFFSET = 2;
@@ -37,8 +43,8 @@ export function SeriesChart(props: SeriesChartProps): ReactElement {
 
   const chartsTheme = useChartsTheme();
   const theme = useTheme();
-  const { setTimeRange } = useTimeRange();
-  const chartRef = useRef<EChartsInstance>();
+  const { absoluteTimeRange, setTimeRange } = useTimeRange();
+  const chartRef = useRef<EChartsInstance | undefined>(undefined);
 
   const handleEvents: OnEventsType<LineSeriesOption['data'] | unknown> = useMemo(() => {
     return {
@@ -91,13 +97,21 @@ export function SeriesChart(props: SeriesChartProps): ReactElement {
     };
 
     const timeLine: Timeline = data.timeline || ({} as Timeline);
+    const sampleCount = timeLine.samples.length;
+    const lastSampleMs = (timeLine.startTime + (sampleCount - 1) * timeLine.durationDelta) * 1000;
+    const nextSlotMs = (timeLine.startTime + sampleCount * timeLine.durationDelta) * 1000;
+    // Follow the selected end without clipping the last sample or extending past its slot.
+    const maxTimeMs =
+      sampleCount > 0
+        ? Math.min(nextSlotMs, Math.max(lastSampleMs, absoluteTimeRange.end.getTime()))
+        : timeLine.startTime * 1000;
 
     const option: EChartsCoreOption = {
       series: seriesMapping,
       xAxis: {
         type: 'time',
         min: timeLine.startTime * 1000,
-        max: (timeLine.startTime + timeLine.samples.length * timeLine.durationDelta) * 1000,
+        max: maxTimeMs,
         axisLabel: {
           hideOverlap: true,
         },
@@ -131,7 +145,7 @@ export function SeriesChart(props: SeriesChartProps): ReactElement {
             data.metadata?.units || '',
             data.metadata?.name || '',
             theme.palette.primary.main,
-            theme.palette.divider
+            theme.palette.divider,
           ),
       },
       axisPointer: {
@@ -158,7 +172,7 @@ export function SeriesChart(props: SeriesChartProps): ReactElement {
     };
 
     return option;
-  }, [data.timeline, data.metadata, seriesData, theme]);
+  }, [absoluteTimeRange, data.timeline, data.metadata, seriesData, theme]);
 
   const seriesChart = useMemo(
     () => (
@@ -173,7 +187,7 @@ export function SeriesChart(props: SeriesChartProps): ReactElement {
         _instance={chartRef}
       />
     ),
-    [chartsTheme.echartsTheme, height, option, width, handleEvents]
+    [chartsTheme.echartsTheme, height, option, width, handleEvents],
   );
 
   return (

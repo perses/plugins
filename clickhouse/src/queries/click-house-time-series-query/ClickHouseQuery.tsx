@@ -11,10 +11,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { TimeSeriesQueryPlugin, parseVariables } from '@perses-dev/plugin-system';
-import { getTimeSeriesData } from './get-click-house-data';
+import type { TimeSeriesQueryPlugin } from '@perses-dev/plugin-system';
+import { parseVariables } from '@perses-dev/plugin-system';
+
+import type { ClickHouseTimeSeriesQuerySpec } from './click-house-query-types';
 import { ClickHouseTimeSeriesQueryEditor } from './ClickHouseQueryEditor';
-import { ClickHouseTimeSeriesQuerySpec } from './click-house-query-types';
+import { getTimeSeriesData } from './get-click-house-data';
 
 export const ClickHouseTimeSeriesQuery: TimeSeriesQueryPlugin<ClickHouseTimeSeriesQuerySpec> = {
   getTimeSeriesData,
@@ -22,7 +24,7 @@ export const ClickHouseTimeSeriesQuery: TimeSeriesQueryPlugin<ClickHouseTimeSeri
   createInitialOptions: () => ({ query: '' }),
   dependsOn: (spec) => {
     const queryVariables = parseVariables(spec.query);
-    const allVariables = [...new Set([...queryVariables])];
+    const allVariables = [...new Set(queryVariables)];
     return {
       variables: allVariables,
     };

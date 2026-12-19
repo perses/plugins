@@ -12,7 +12,7 @@
 // limitations under the License.
 
 import { PrometheusDatasource } from './prometheus-datasource';
-import { PrometheusDatasourceSpec } from './types';
+import type { PrometheusDatasourceSpec } from './types';
 
 describe('PrometheusDatasource query parameters', () => {
   it('should not alter the base URL', () => {
@@ -48,7 +48,7 @@ describe('PrometheusDatasource query parameters', () => {
     const client = PrometheusDatasource.createClient(spec, {});
 
     // Mock the global fetch to verify the URL includes query parameters
-    const mockFetch = jest.fn().mockResolvedValue({
+    const mockFetch = vi.fn().mockResolvedValue({
       status: 200,
       json: () => Promise.resolve({ data: [] }),
     });
@@ -60,10 +60,90 @@ describe('PrometheusDatasource query parameters', () => {
       await healthCheckFn;
       expect(mockFetch).toHaveBeenCalledWith(
         'http://localhost:9090/-/healthy?dedup=false&timeout=30s',
-        expect.any(Object)
+        expect.any(Object),
       );
     }
 
     mockFetch.mockClear();
+  });
+
+  it('should call the query_exemplars endpoint with query parameters', async () => {
+    const spec: PrometheusDatasourceSpec = {
+      directUrl: 'http://localhost:9090',
+      queryParams: {
+        dedup: 'false',
+      },
+      exemplars: {
+        enable: true,
+      },
+    };
+
+    const client = PrometheusDatasource.createClient(spec, {});
+
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      statusText: 'OK',
+      json: () => Promise.resolve({ data: [] }),
+    });
+    global.fetch = mockFetch;
+
+    const response = await client.queryExemplars({
+      query: 'up',
+      start: 1700000000,
+      end: 1700003600,
+    });
+
+    expect(response.data).toEqual([]);
+    expect(mockFetch).toHaveBeenCalledWith(
+      'http://localhost:9090/api/v1/query_exemplars?query=up&start=1700000000&end=1700003600&dedup=false',
+      expect.objectContaining({ method: 'GET' }),
+    );
+  });
+});
+
+describe('PrometheusDatasource custom fetch injection', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('uses the fetch provided through createClient options for healthCheck', async () => {
+    const spec: PrometheusDatasourceSpec = { directUrl: 'http://localhost:9090' };
+    // Previous tests in this file reassign global.fetch without restoring it; clear any inherited call history.
+    const globalFetchSpy = vi.spyOn(globalThis, 'fetch').mockClear();
+    const customFetch = vi.fn().mockResolvedValue({ status: 200 });
+
+    const client = PrometheusDatasource.createClient(spec, {
+      proxyUrl: 'http://proxy:8080',
+      fetch: customFetch,
+    });
+
+    expect(client.healthCheck).toBeDefined();
+    const healthy = await client.healthCheck!();
+
+    expect(healthy).toBe(true);
+    expect(customFetch).toHaveBeenCalledTimes(1);
+    expect(globalFetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('uses the fetchJson provided through createClient options for queries', async () => {
+    const spec: PrometheusDatasourceSpec = { directUrl: 'http://localhost:9090' };
+    // Previous tests in this file reassign global.fetch without restoring it; clear any inherited call history.
+    const globalFetchSpy = vi.spyOn(globalThis, 'fetch').mockClear();
+    const customFetchJson = vi.fn().mockResolvedValue({
+      status: 'success',
+      data: { resultType: 'vector', result: [] },
+    });
+
+    const client = PrometheusDatasource.createClient(spec, {
+      proxyUrl: 'http://proxy:8080',
+      fetchJson: customFetchJson,
+    });
+
+    const response = await client.instantQuery({ query: 'up' });
+
+    expect(response.data).toEqual({ resultType: 'vector', result: [] });
+    expect(customFetchJson).toHaveBeenCalledTimes(1);
+    expect(globalFetchSpy).not.toHaveBeenCalled();
   });
 });

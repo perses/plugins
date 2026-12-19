@@ -11,17 +11,20 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { screen } from '@testing-library/dom';
-import { render, RenderResult } from '@testing-library/react';
-import { otlptracev1 } from '@perses-dev/core';
-import { MemoryRouter } from 'react-router-dom';
 import { VariableProvider } from '@perses-dev/dashboards';
 import { ReactRouterProvider, TimeRangeProviderBasic } from '@perses-dev/plugin-system';
+import type * as otlptracev1 from '@perses-dev/spec/dist/dashboard/query-type/otlp/trace/v1/trace';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { CustomLinks } from '../../gantt-chart-model';
-import { getTraceModel } from '../trace';
+import { screen } from '@testing-library/dom';
+import type { RenderResult } from '@testing-library/react';
+import { render } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+
+import type { CustomLinks } from '../../gantt-chart-model';
 import * as exampleTrace from '../../test/traces/example_otlp.json';
-import { SpanLinkList, SpanLinkListProps } from './SpanLinks';
+import { getTraceModel } from '../trace';
+import type { SpanLinkListProps } from './SpanLinks';
+import { SpanLinkList } from './SpanLinks';
 
 describe('SpanLinks', () => {
   const trace = getTraceModel(exampleTrace as otlptracev1.TracesData);
@@ -39,7 +42,7 @@ describe('SpanLinks', () => {
             </TimeRangeProviderBasic>
           </ReactRouterProvider>
         </MemoryRouter>
-      </QueryClientProvider>
+      </QueryClientProvider>,
     );
   };
 
@@ -67,7 +70,7 @@ describe('SpanLinks', () => {
     expect(screen.getByRole('link', { name: 'tid1' })).toHaveAttribute('href', '/datasource/tempods/trace/tid1');
     expect(screen.getByRole('link', { name: 'sid1' })).toHaveAttribute(
       'href',
-      '/datasource/tempods/trace/tid1?span=sid1'
+      '/datasource/tempods/trace/tid1?span=sid1',
     );
   });
 });

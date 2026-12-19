@@ -12,14 +12,18 @@
 // limitations under the License.
 
 import { Box, Stack } from '@mui/material';
-import { ErrorAlert, ErrorBoundary, LoadingOverlay, NoDataOverlay } from '@perses-dev/components';
-import { QueryDefinition, isValidTraceId } from '@perses-dev/core';
+import { ErrorAlert, ErrorBoundary, LoadingOverlay, NoDataOverlay, useTimeZone } from '@perses-dev/components';
 import { Panel } from '@perses-dev/dashboards';
 import { useExplorerManagerContext } from '@perses-dev/explore';
-import { DataQueriesProvider, MultiQueryEditor, useDataQueries } from '@perses-dev/plugin-system';
-import { ReactElement, useState } from 'react';
-import { TempoTraceQuerySpec } from '../model';
+import { DataQueriesProvider, MultiQueryEditor, useDataQueries, useTimeRange } from '@perses-dev/plugin-system';
+import type { QueryDefinition } from '@perses-dev/spec';
+import { isValidTraceId } from '@perses-dev/spec';
+import isEqual from 'lodash/isEqual';
+import type { ReactElement } from 'react';
+import { useState } from 'react';
+
 import { ClosableAlert } from '../components/ClosableAlert';
+import type { TempoTraceQuerySpec } from '../model';
 import { linkToSpan, linkToTrace } from './links';
 
 interface TracesExplorerQueryParams {
@@ -32,14 +36,15 @@ interface SearchResultsPanelProps {
 }
 
 function SearchResultsPanel({ queries }: SearchResultsPanelProps): ReactElement {
-  const { isFetching, isLoading, queryResults } = useDataQueries('TraceQuery');
+  const { timeZone } = useTimeZone();
+  const { isFetching, isPending, queryResults } = useDataQueries('TraceQuery');
 
   // no query executed, show empty panel
   if (queryResults.length === 0) {
     return <></>;
   }
 
-  if (isLoading || isFetching) {
+  if (isPending || isFetching) {
     return <LoadingOverlay />;
   }
 
@@ -75,7 +80,7 @@ function SearchResultsPanel({ queries }: SearchResultsPanelProps): ReactElement 
               plugin: {
                 kind: 'ScatterChart',
                 spec: {
-                  link: linkToTrace,
+                  link: linkToTrace(timeZone),
                 },
               },
             },
@@ -96,7 +101,7 @@ function SearchResultsPanel({ queries }: SearchResultsPanelProps): ReactElement 
               kind: 'TraceTable',
               spec: {
                 links: {
-                  trace: linkToTrace,
+                  trace: linkToTrace(timeZone),
                 },
               },
             },
@@ -114,6 +119,7 @@ interface TracingGanttChartPanelProps {
 
 function TracingGanttChartPanel(props: TracingGanttChartPanelProps): ReactElement {
   const { queries, selectedSpanId } = props;
+  const { timeZone } = useTimeZone();
   const firstQuery = (queries[0]?.spec.plugin.spec as TempoTraceQuerySpec | undefined)?.query;
 
   return (
@@ -128,8 +134,8 @@ function TracingGanttChartPanel(props: TracingGanttChartPanelProps): ReactElemen
             kind: 'TracingGanttChart',
             spec: {
               links: {
-                trace: linkToTrace,
-                span: linkToSpan,
+                trace: linkToTrace(timeZone),
+                span: linkToSpan(timeZone),
               },
               selectedSpanId,
             },
@@ -148,15 +154,15 @@ export function TempoExplorer(): ReactElement {
 
   const [queryDefinitions, setQueryDefinitions] = useState<QueryDefinition[]>(queries);
 
-  // map TraceQueryDefinition to Definition<UnknownSpec>
-  const definitions = queries.length
-    ? queries.map((query: QueryDefinition) => {
-        return {
-          kind: query.spec.plugin.kind,
-          spec: query.spec.plugin.spec,
-        };
-      })
-    : [];
+  const { refresh } = useTimeRange();
+
+  const handleQueryRun = (): void => {
+    setData({ queries: queryDefinitions });
+    // Query keys are built from the query content, so running unchanged queries again would only hit the cache.
+    if (isEqual(queryDefinitions, queries)) {
+      refresh();
+    }
+  };
 
   const firstQuery = (queries[0]?.spec.plugin.spec as TempoTraceQuerySpec | undefined)?.query;
   const isSingleTrace = isValidTraceId(firstQuery ?? '');
@@ -167,11 +173,11 @@ export function TempoExplorer(): ReactElement {
         queryTypes={['TraceQuery']}
         onChange={(state) => setQueryDefinitions(state)}
         queries={queryDefinitions}
-        onQueryRun={() => setData({ queries: queryDefinitions })}
+        onQueryRun={handleQueryRun}
       />
 
       <ErrorBoundary FallbackComponent={ErrorAlert} resetKeys={[queries]}>
-        <DataQueriesProvider definitions={definitions}>
+        <DataQueriesProvider definitions={queries}>
           <Box height={700}>
             {isSingleTrace ? (
               <TracingGanttChartPanel queries={queries} selectedSpanId={selectedSpanId} />

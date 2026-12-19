@@ -11,7 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { Definition } from '@perses-dev/core';
+import type { Definition } from '@perses-dev/spec';
 
 /**
  * The schema for a Markdown panel.
@@ -22,6 +22,11 @@ export interface MarkdownPanelDefinition extends Definition<MarkdownPanelOptions
 
 export interface MarkdownPanelOptions {
   text: string;
+  /**
+   * When true, raw HTML in the text is rendered (after sanitization).
+   * When false or omitted, raw HTML is escaped and displayed as plain text.
+   */
+  renderHtml?: boolean;
 }
 
 export function createInitialMarkdownPanelOptions(): MarkdownPanelOptions {

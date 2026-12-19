@@ -11,18 +11,21 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { TitleComponentOption } from 'echarts';
+import type { SxProps } from '@mui/material';
+import { Stack, Typography, useMediaQuery, useTheme } from '@mui/material';
 import { useChartsTheme } from '@perses-dev/components';
-import { Stack, Typography, SxProps, useMediaQuery, useTheme } from '@mui/material';
-import { FC, useState, useEffect, useMemo } from 'react';
-import { ProfileData, StackTrace } from '@perses-dev/core';
-import { PanelProps } from '@perses-dev/plugin-system';
-import { FlameChartOptions } from '../flame-chart-model';
+import type { PanelProps } from '@perses-dev/plugin-system';
+import type { ProfileData, StackTrace } from '@perses-dev/spec';
+import type { TitleComponentOption } from 'echarts';
+import type { FC } from 'react';
+import { useState, useMemo } from 'react';
+
+import type { FlameChartOptions } from '../flame-chart-model';
 import { filterStackTraceById, getMaxDepth } from '../utils/data-transform';
 import { FlameChart } from './FlameChart';
+import { SeriesChart } from './SeriesChart';
 import { Settings } from './Settings';
 import { TableChart } from './TableChart';
-import { SeriesChart } from './SeriesChart';
 
 const LARGE_PANEL_THRESHOLD = 600;
 const DEFAULT_SERIES_CHART_HEIGHT = 200;
@@ -42,12 +45,13 @@ export const FlameChartPanel: FC<FlameChartPanelProps> = (props) => {
   // This spec is used to manage settings temporarily
   const [liveSpec, setLiveSpec] = useState<FlameChartOptions>(spec);
 
-  // keep liveSpec up to date
-  useEffect(() => {
+  const [previousSpec, setPreviousSpec] = useState(spec);
+  if (spec !== previousSpec) {
+    setPreviousSpec(spec);
     setLiveSpec(spec);
     setSelectedId(0);
     setSearchValue('');
-  }, [spec]);
+  }
 
   const chartsTheme = useChartsTheme();
   const flameChartData = useMemo(() => {
@@ -63,18 +67,18 @@ export const FlameChartPanel: FC<FlameChartPanelProps> = (props) => {
 
   const maxDepth: number = useMemo(
     () => (selectedStackTrace ? getMaxDepth(selectedStackTrace) : 0),
-    [selectedStackTrace]
+    [selectedStackTrace],
   );
 
   const noDataTextStyle = (chartsTheme.noDataOption.title as TitleComponentOption).textStyle as SxProps;
 
-  const onChangePalette = (newPalette: 'package-name' | 'value') => {
+  const onChangePalette = (newPalette: 'package-name' | 'value'): void => {
     setLiveSpec((prev) => {
       return { ...prev, palette: newPalette };
     });
   };
 
-  const onDisplayChange = (value: 'table' | 'flame-graph' | 'both' | 'none') => {
+  const onDisplayChange = (value: 'table' | 'flame-graph' | 'both' | 'none'): void => {
     let showTable = true;
     let showFlameGraph = true;
     if (value === 'table') {
@@ -89,39 +93,34 @@ export const FlameChartPanel: FC<FlameChartPanelProps> = (props) => {
 
   if (!contentDimensions) return null;
 
-  const PADDING =
-    liveSpec.showSeries && liveSpec.showSettings ? 32 : liveSpec.showSeries || liveSpec.showSettings ? 16 : 0;
+  let padding = 0;
+  if (liveSpec.showSeries && liveSpec.showSettings) {
+    padding = 32;
+  } else if (liveSpec.showSeries || liveSpec.showSettings) {
+    padding = 16;
+  }
 
   const SETTINGS_HEIGHT = liveSpec.showSettings ? 30 : 0;
 
-  const SERIES_CHART_HEIGHT = liveSpec.showSeries
-    ? contentDimensions.height < DEFAULT_SERIES_CHART_HEIGHT
-      ? contentDimensions.height
-      : DEFAULT_SERIES_CHART_HEIGHT
-    : 0;
+  const seriesChartHeight = liveSpec.showSeries ? Math.min(contentDimensions.height, DEFAULT_SERIES_CHART_HEIGHT) : 0;
 
-  const TABLE_FLAME_CHART_HEIGHT = liveSpec.traceHeight
-    ? Math.max(
-        contentDimensions.height -
-          (contentDimensions.height > LARGE_PANEL_THRESHOLD ? SERIES_CHART_HEIGHT + SETTINGS_HEIGHT + PADDING : 0),
-        maxDepth * liveSpec.traceHeight
-      )
-    : contentDimensions.height -
-      (contentDimensions.height > LARGE_PANEL_THRESHOLD ? SERIES_CHART_HEIGHT + SETTINGS_HEIGHT + PADDING : 0);
+  const reservedHeight =
+    contentDimensions.height > LARGE_PANEL_THRESHOLD ? seriesChartHeight + SETTINGS_HEIGHT + padding : 0;
+  const availableChartHeight = contentDimensions.height - reservedHeight;
+  const tableFlameChartHeight = liveSpec.traceHeight
+    ? Math.max(availableChartHeight, maxDepth * liveSpec.traceHeight)
+    : availableChartHeight;
 
-  const TABLE_CHART_WIDTH = isMobileSize
-    ? contentDimensions.width
-    : liveSpec.showFlameGraph
-      ? 0.4 * contentDimensions.width
-      : contentDimensions.width;
+  let tableChartWidth = contentDimensions.width;
+  if (!isMobileSize && liveSpec.showFlameGraph) {
+    tableChartWidth = 0.4 * contentDimensions.width;
+  }
 
-  const FLAME_CHART_WIDTH = isMobileSize
-    ? contentDimensions.width
-    : liveSpec.showTable
-      ? 0.6 * contentDimensions.width
-      : contentDimensions.width;
+  let flameChartWidth = contentDimensions.width;
+  if (!isMobileSize && liveSpec.showTable) {
+    flameChartWidth = 0.6 * contentDimensions.width;
+  }
 
-  // TODO (gladorme): allow users to override height (useful for explorer for stack traces with high depth)
   return (
     <Stack
       height={contentDimensions.height}
@@ -129,12 +128,13 @@ export const FlameChartPanel: FC<FlameChartPanelProps> = (props) => {
       justifyContent="center"
       alignItems="center"
     >
-      {queryResults.length > 1 ? (
+      {queryResults.length > 1 && (
         // display a message if there is more than one query
         <Typography sx={{ ...noDataTextStyle }}>
           There is more than one query. Please make sure that you provided only one query.
         </Typography>
-      ) : flameChartData ? (
+      )}
+      {queryResults.length <= 1 && flameChartData && (
         <Stack
           gap={2}
           sx={{
@@ -144,7 +144,7 @@ export const FlameChartPanel: FC<FlameChartPanelProps> = (props) => {
           }}
         >
           {liveSpec.showSeries && (
-            <SeriesChart width={contentDimensions.width} height={SERIES_CHART_HEIGHT} data={flameChartData.data} />
+            <SeriesChart width={contentDimensions.width} height={seriesChartHeight} data={flameChartData.data} />
           )}
           {liveSpec.showSettings && (
             <Settings
@@ -162,8 +162,8 @@ export const FlameChartPanel: FC<FlameChartPanelProps> = (props) => {
           >
             {liveSpec.showTable && (
               <TableChart
-                width={TABLE_CHART_WIDTH}
-                height={TABLE_FLAME_CHART_HEIGHT}
+                width={tableChartWidth}
+                height={tableFlameChartHeight}
                 data={flameChartData.data}
                 searchValue={searchValue}
                 onSearchValueChange={setSearchValue}
@@ -172,8 +172,8 @@ export const FlameChartPanel: FC<FlameChartPanelProps> = (props) => {
             )}
             {liveSpec.showFlameGraph && (
               <FlameChart
-                width={FLAME_CHART_WIDTH}
-                height={TABLE_FLAME_CHART_HEIGHT}
+                width={flameChartWidth}
+                height={tableFlameChartHeight}
                 data={flameChartData.data}
                 palette={liveSpec.palette}
                 selectedId={selectedId}
@@ -183,9 +183,8 @@ export const FlameChartPanel: FC<FlameChartPanelProps> = (props) => {
             )}
           </Stack>
         </Stack>
-      ) : (
-        <Typography sx={{ ...noDataTextStyle }}>No data</Typography>
       )}
+      {queryResults.length <= 1 && !flameChartData && <Typography sx={{ ...noDataTextStyle }}>No data</Typography>}
     </Stack>
   );
 };

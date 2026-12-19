@@ -11,15 +11,44 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { Box, Theme } from '@mui/material';
-import { PersesChartsTheme, useChartsTheme } from '@perses-dev/components';
-import { PanelProps, useReplaceVariablesInString } from '@perses-dev/plugin-system';
+import type { Theme } from '@mui/material';
+import { Box } from '@mui/material';
+import type { PersesChartsTheme } from '@perses-dev/components';
+import { useChartsTheme } from '@perses-dev/components';
+import type { PanelProps } from '@perses-dev/plugin-system';
+import { useReplaceVariablesInString } from '@perses-dev/plugin-system';
 import DOMPurify from 'dompurify';
-import { marked } from 'marked';
-import React, { ReactElement, useMemo } from 'react';
-import { MarkdownPanelOptions } from './markdown-panel-model';
+import { Marked } from 'marked';
+import type { ReactElement } from 'react';
+import React, { useMemo } from 'react';
+
+import type { MarkdownPanelOptions } from './markdown-panel-model';
 
 export type MarkdownPanelProps = PanelProps<MarkdownPanelOptions>;
+
+// Isolated DOMPurify instance so afterSanitizeAttributes does not affect other plugins
+// that import the default DOMPurify singleton (review: jgbernalp / shahrokni on #815).
+// Default export is a factory: DOMPurify(window) returns a separate purifier.
+const markdownPurifier = typeof window !== 'undefined' ? DOMPurify(window) : DOMPurify;
+
+/**
+ * Ensure markdown links open safely (markdown plugin only):
+ * - absolute http(s) URLs → target=_blank + rel=noopener noreferrer
+ * - explicit target=_blank kept / reinforced
+ * - relative in-app paths (e.g. /explore) stay same-tab unless target=_blank was set
+ */
+markdownPurifier.addHook('afterSanitizeAttributes', (node) => {
+  if (!(node instanceof Element) || node.tagName !== 'A') {
+    return;
+  }
+  const href = node.getAttribute('href') ?? '';
+  const isAbsoluteHttp = /^https?:\/\//i.test(href) || href.startsWith('//');
+  const wantsBlank = node.getAttribute('target') === '_blank' || isAbsoluteHttp;
+  if (wantsBlank) {
+    node.setAttribute('target', '_blank');
+    node.setAttribute('rel', 'noopener noreferrer');
+  }
+});
 
 function createMarkdownPanelStyles(theme: Theme, chartsTheme: PersesChartsTheme): Record<string, unknown> {
   return {
@@ -64,26 +93,47 @@ function createMarkdownPanelStyles(theme: Theme, chartsTheme: PersesChartsTheme)
   };
 }
 
-// Convert markdown to HTML
 // Supports original markdown and GitHub Flavored markdown
-function markdownToHTML(text: string): string {
-  return marked.parse(text, { gfm: true, async: false });
+const markdownWithHTML = new Marked({ gfm: true });
+
+// Raw HTML (block and inline) is not tokenized, so it is escaped as text and displayed literally, e.g. `<host>:<port>`.
+// Overriding the `html` renderer is not enough: content following a raw `<code>`, `<pre>`, ... tag would not be escaped.
+const markdownWithoutHTML = new Marked({
+  gfm: true,
+  tokenizer: {
+    html(): undefined {
+      return undefined;
+    },
+    tag(): undefined {
+      return undefined;
+    },
+  },
+});
+
+export function markdownToHTML(text: string, renderHtml = false): string {
+  const parser = renderHtml ? markdownWithHTML : markdownWithoutHTML;
+  return parser.parse(text, { async: false });
 }
 
 // Prevent XSS attacks by removing the vectors for attacks
-function sanitizeHTML(html: string): string {
-  return DOMPurify.sanitize(html);
+export function sanitizeHTML(html: string): string {
+  return markdownPurifier.sanitize(html, {
+    ADD_ATTR: ['target', 'rel'],
+  });
 }
 
 export function MarkdownPanel(props: MarkdownPanelProps): ReactElement {
   const {
-    spec: { text },
+    spec: { text, renderHtml = false },
   } = props;
   const chartsTheme = useChartsTheme();
 
   const textAfterVariableReplacement = useReplaceVariablesInString(text);
 
-  const html = useMemo(() => markdownToHTML(textAfterVariableReplacement ?? ''), [textAfterVariableReplacement]);
+  const html = useMemo(
+    () => markdownToHTML(textAfterVariableReplacement ?? '', renderHtml),
+    [textAfterVariableReplacement, renderHtml],
+  );
   const sanitizedHTML = useMemo(() => sanitizeHTML(html), [html]);
 
   return (

@@ -11,39 +11,53 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { RequestHeaders } from '@perses-dev/core';
+import type { FetchFn, RequestHeaders } from '@perses-dev/client';
 
 export interface ClickHouseQueryParams {
   query: string;
+  start?: string;
+  end?: string;
   database?: string;
 }
 
 export interface ClickHouseQueryOptions {
   datasourceUrl: string;
   headers?: RequestHeaders;
+  fetch?: FetchFn;
 }
 
 export interface ClickHouseQueryResponse {
   status: 'success' | 'error';
-  data: any;
+  data: unknown;
 }
 
 export interface ClickHouseClient {
   query: (params: { start: string; end: string; query: string }) => Promise<ClickHouseQueryResponse>;
 }
 
+export function replaceTimeRangePlaceholders(query: string, start?: string, end?: string): string {
+  return query.replaceAll('{start}', start ?? '{start}').replaceAll('{end}', end ?? '{end}');
+}
+
+export function formatClickHouseDateTime(date: Date): string {
+  return date
+    .toISOString()
+    .replace('T', ' ')
+    .replace(/\.\d{3}Z$/, '');
+}
+
 export async function query(
   params: ClickHouseQueryParams,
-  queryOptions: ClickHouseQueryOptions
+  queryOptions: ClickHouseQueryOptions,
 ): Promise<ClickHouseQueryResponse> {
-  const { datasourceUrl, headers } = queryOptions;
+  const { datasourceUrl, headers, fetch: customFetch } = queryOptions;
 
   const url = urlBuilder(datasourceUrl);
   if (!params.query) {
     throw new Error('No query provided in params');
   }
 
-  let finalQuery = params.query.trim();
+  let finalQuery = replaceTimeRangePlaceholders(params.query.trim(), params.start, params.end);
   if (!finalQuery.toUpperCase().includes('FORMAT')) {
     finalQuery += ' FORMAT JSON';
   }
@@ -59,7 +73,8 @@ export async function query(
   };
 
   try {
-    const response = await fetch(url.toString(), init);
+    const doFetch = customFetch ?? fetch;
+    const response = await doFetch(url.toString(), init);
 
     if (!response.ok) {
       const errorText = await response.text();
@@ -77,7 +92,7 @@ export async function query(
       data: body.data || body,
     };
   } catch (e) {
-    throw new Error(`ClickHouse query failed: ${e}`);
+    throw new Error(`ClickHouse query failed: ${e}`, { cause: e });
   }
 }
 

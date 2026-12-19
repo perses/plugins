@@ -11,21 +11,20 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import {
-  DatasourceSelect,
-  DatasourceSelectProps,
-  isVariableDatasource,
-  OptionsEditorProps,
-  useDatasourceSelectValueToSelector,
-} from '@perses-dev/plugin-system';
 import { InputLabel, Stack } from '@mui/material';
-import { ReactElement, useCallback } from 'react';
+import { createModEnterHandler } from '@perses-dev/dashboards';
+import type { DatasourceSelectProps, OptionsEditorProps } from '@perses-dev/plugin-system';
+import { DatasourceSelect, isVariableDatasource, useDatasourceSelectValueToSelector } from '@perses-dev/plugin-system';
 import { produce } from 'immer';
+import type { ReactElement } from 'react';
+import { useCallback } from 'react';
+
 import { LogQLEditor } from '../../components';
-import { LOKI_DATASOURCE_KIND, LokiDatasourceSelector } from '../../model';
+import type { LokiDatasourceSelector } from '../../model';
+import { LOKI_DATASOURCE_KIND } from '../../model';
 import { DATASOURCE_KIND, DEFAULT_DATASOURCE } from '../constants';
 import { useQueryState } from '../query-editor-model';
-import { LokiTimeSeriesQuerySpec } from './loki-time-series-query-types';
+import type { LokiTimeSeriesQuerySpec } from './loki-time-series-query-types';
 
 type LokiQueryEditorProps = OptionsEditorProps<LokiTimeSeriesQuerySpec>;
 
@@ -35,7 +34,7 @@ export function LokiQueryEditor(props: LokiQueryEditorProps): ReactElement {
   const datasourceSelectValue = datasource ?? DEFAULT_DATASOURCE;
   const selectedDatasource = useDatasourceSelectValueToSelector(
     datasourceSelectValue,
-    LOKI_DATASOURCE_KIND
+    LOKI_DATASOURCE_KIND,
   ) as LokiDatasourceSelector;
   const { query, handleQueryChange, handleQueryBlur } = useQueryState(props);
 
@@ -44,7 +43,7 @@ export function LokiQueryEditor(props: LokiQueryEditorProps): ReactElement {
       onChange(
         produce(value, (draft) => {
           draft.datasource = newDatasourceSelection;
-        })
+        }),
       );
       return;
     }
@@ -53,11 +52,11 @@ export function LokiQueryEditor(props: LokiQueryEditorProps): ReactElement {
   };
 
   // Immediate query execution on Enter or blur
-  const handleQueryExecute = (query: string) => {
+  const handleQueryExecute = (query: string): void => {
     onChange(
       produce(value, (draft) => {
         draft.query = query;
-      })
+      }),
     );
   };
 
@@ -65,7 +64,7 @@ export function LokiQueryEditor(props: LokiQueryEditorProps): ReactElement {
     (e: string) => {
       handleQueryChange(e);
     },
-    [handleQueryChange]
+    [handleQueryChange],
   );
 
   return (
@@ -103,12 +102,7 @@ export function LokiQueryEditor(props: LokiQueryEditorProps): ReactElement {
           value={query}
           onChange={handleLogsQueryChange}
           onBlur={handleQueryBlur}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
-              event.preventDefault();
-              handleQueryExecute(query);
-            }
-          }}
+          onKeyDown={createModEnterHandler(() => handleQueryExecute(query))}
           placeholder='Enter LogQL query (e.g. {job="mysql"} |= "error")'
           // height="120px"
         />
