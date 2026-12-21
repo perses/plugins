@@ -18,6 +18,7 @@ import type { BuiltinVariableDefinition } from '@perses-dev/spec';
 
 import type { ClientRequestOptions, PrometheusClient, QueryOptions } from '../model';
 import {
+  formatQuery,
   healthCheck,
   instantQuery,
   labelNames,
@@ -80,6 +81,7 @@ const createClient: DatasourcePlugin<PrometheusDatasourceSpec, PrometheusClient>
     metricMetadata: wrapClientMethod(metricMetadata, datasourceUrl, specHeaders, queryParams, fetch, fetchJson),
     series: wrapClientMethod(series, datasourceUrl, specHeaders, queryParams, fetch, fetchJson),
     parseQuery: wrapClientMethod(parseQuery, datasourceUrl, specHeaders, queryParams, fetch, fetchJson),
+    formatQuery: wrapClientMethod(formatQuery, datasourceUrl, specHeaders, queryParams, fetch, fetchJson),
   };
 };
 
