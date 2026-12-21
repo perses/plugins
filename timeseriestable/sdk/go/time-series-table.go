@@ -13,13 +13,45 @@
 
 package timeseriestable
 
-import "github.com/perses/perses/go-sdk/panel"
+import (
+	"github.com/perses/perses/go-sdk/common"
+	"github.com/perses/perses/go-sdk/panel"
+)
 
 const PluginKind = "TimeSeriesTable"
 
-func Chart() panel.Option {
+type PluginSpec struct {
+	Format *common.Format `json:"format,omitempty" yaml:"format,omitempty"`
+}
+
+type Option func(plugin *Builder) error
+
+type Builder struct {
+	PluginSpec `json:",inline" yaml:",inline"`
+}
+
+func create(options ...Option) (Builder, error) {
+	builder := &Builder{
+		PluginSpec: PluginSpec{},
+	}
+
+	for _, opt := range options {
+		if err := opt(builder); err != nil {
+			return *builder, err
+		}
+	}
+
+	return *builder, nil
+}
+
+func Chart(options ...Option) panel.Option {
 	return func(builder *panel.Builder) error {
+		r, err := create(options...)
+		if err != nil {
+			return err
+		}
 		builder.Spec.Plugin.Kind = PluginKind
+		builder.Spec.Plugin.Spec = r.PluginSpec
 		return nil
 	}
 }

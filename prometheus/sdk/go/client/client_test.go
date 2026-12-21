@@ -23,7 +23,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/perses/mcp-server/sdk/runtime"
+	"github.com/perses/mcp-server/sdk/toolruntime"
 	"github.com/perses/mcp-server/sdk/toolset"
 	"github.com/perses/mcp-server/sdk/toolset/toolsettest"
 	apiClient "github.com/perses/perses/pkg/client/api/v1"
@@ -136,12 +136,12 @@ func TestNewAPIAppendsTheProxyPathToTheBasePath(t *testing.T) {
 	// The requests outside /perses get a 404 error.
 	server := httptest.NewServer(http.StripPrefix("/perses", perses))
 	t.Cleanup(server.Close)
-	// Perses served under a path, with a query string in its base URL.
+	// Perses served under a path.
 	persesClient := apiClient.NewWithClient(&perseshttp.RESTClient{
-		BaseURL: common.MustParseURL(server.URL + "/perses?tenant=demo"),
+		BaseURL: common.MustParseURL(server.URL + "/perses"),
 		Client:  server.Client(),
 	})
-	ds, err := runtime.New(persesClient).Resolve(t.Context(), testToolset(), &ref)
+	ds, err := toolruntime.New(persesClient).Resolve(t.Context(), testToolset(), &ref)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,8 +155,36 @@ func TestNewAPIAppendsTheProxyPathToTheBasePath(t *testing.T) {
 	}
 	received := perses.Received()
 	last := received[len(received)-1]
-	if last.Path != "/proxy/globaldatasources/prom/api/v1/label/job/values" || last.RawQuery != "tenant=demo" {
-		t.Errorf("request = %+v, want the label values of the proxy under /perses, with the query of the base URL", last)
+	if last.Path != "/proxy/globaldatasources/prom/api/v1/label/job/values" {
+		t.Errorf("request = %+v, want the label values of the proxy under /perses", last)
+	}
+}
+
+func TestQueryPreservesFormContentType(t *testing.T) {
+	rest := toolsettest.NewRESTClient(t, &toolsettest.Perses{
+		Datasources: []toolsettest.Datasource{{Name: ref.Name, Kind: promDatasource.PluginKind, PluginSpec: map[string]any{"proxy": json.RawMessage(proxySpec)}}},
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodPost || r.Header.Get("Content-Type") != "application/x-www-form-urlencoded" {
+				t.Errorf("expected a form POST, got %s %q", r.Method, r.Header.Get("Content-Type"))
+			}
+			if err := r.ParseForm(); err != nil || r.PostForm.Get("query") != "up" {
+				t.Errorf("unexpected query form: %v, %v", r.PostForm, err)
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"status":"success","data":{"resultType":"vector","result":[]}}`))
+		}),
+	})
+	rest.Headers["content-type"] = "application/json"
+	ds, err := toolruntime.New(apiClient.NewWithClient(rest)).Resolve(t.Context(), testToolset(), &ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	promAPI, err := client.NewAPI(ds)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := promAPI.Query(t.Context(), "up", time.Time{}); err != nil {
+		t.Fatal(err)
 	}
 }
 

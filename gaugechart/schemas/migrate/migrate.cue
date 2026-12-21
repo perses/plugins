@@ -26,7 +26,7 @@ spec: {
 
 	#unit: *commonMigrate.#mapping.unit[#panel.fieldConfig.defaults.unit] | null
 	if #unit != null {
-		format: unit: #unit
+		format: unit: #unit...
 	}
 	#decimal: *#panel.fieldConfig.defaults.decimal | *#panel.fieldConfig.defaults.decimals | null
 	if #decimal != null {
@@ -43,7 +43,7 @@ spec: {
 		thresholds: {
 			// defaultColor: TODO how to fill this one?
 			steps: [for _, step in #steps if step.value != _|_ {
-				value: [// switch
+				value: [ // switch
 					if step.value == null {0},
 					step.value,
 				][0]

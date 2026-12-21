@@ -22,7 +22,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/perses/mcp-server/sdk/runtime"
+	"github.com/perses/mcp-server/sdk/toolruntime"
 	"github.com/perses/mcp-server/sdk/toolset"
 	"github.com/perses/mcp-server/sdk/toolset/toolsettest"
 	"github.com/perses/plugins/loki/sdk/go/client"
@@ -74,7 +74,7 @@ func TestClient(t *testing.T) {
 		}),
 	}
 	ts := &toolset.Toolset{Name: "loki", Kind: lokiDatasource.PluginKind, DisplayName: "Loki", Parse: client.Parse}
-	ds, err := runtime.New(toolsettest.NewClient(t, perses)).Resolve(t.Context(), ts, nil)
+	ds, err := toolruntime.New(toolsettest.NewClient(t, perses)).Resolve(t.Context(), ts, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +121,7 @@ func TestClientRejectsOversizedResponses(t *testing.T) {
 		}),
 	}
 	ts := &toolset.Toolset{Name: "loki", Kind: lokiDatasource.PluginKind, DisplayName: "Loki", Parse: client.Parse}
-	ds, err := runtime.New(toolsettest.NewClient(t, perses)).Resolve(t.Context(), ts, nil)
+	ds, err := toolruntime.New(toolsettest.NewClient(t, perses)).Resolve(t.Context(), ts, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

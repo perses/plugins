@@ -21,7 +21,7 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/perses/mcp-server/sdk/runtime"
+	"github.com/perses/mcp-server/sdk/toolruntime"
 	"github.com/perses/mcp-server/sdk/toolset"
 	"github.com/perses/mcp-server/sdk/toolset/toolsettest"
 	"github.com/perses/plugins/loki/sdk/go/mcptools"
@@ -45,7 +45,7 @@ func connect(t *testing.T, handler http.HandlerFunc) (*mcp.ClientSession, *tools
 	}
 	now := time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC)
 	session := toolsettest.Connect(t, mcptools.Toolset(), toolsettest.NewClient(t, perses),
-		toolsettest.WithRuntime(runtime.WithClock(func() time.Time { return now })))
+		toolsettest.WithRuntime(toolruntime.WithClock(func() time.Time { return now })))
 	return session, perses
 }
 
