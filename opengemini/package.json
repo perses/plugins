@@ -1,0 +1,59 @@
+{
+    "name": "@perses-dev/opengemini-plugin",
+    "version": "0.1.0",
+    "scripts": {
+        "dev": "rsbuild dev",
+        "build": "npm run build-mf && concurrently \"npm:build:*\"",
+        "build-mf": "rsbuild build",
+        "build:cjs": "swc ./src -d dist/lib/cjs --strip-leading-paths --config-file ../.cjs.swcrc",
+        "build:esm": "swc ./src -d dist/lib --strip-leading-paths --config-file ../.swcrc",
+        "build:types": "tsc --project tsconfig.build.json",
+        "lint": "eslint src --ext .ts,.tsx",
+        "test": "cross-env LC_ALL=C TZ=UTC jest",
+        "type-check": "tsc --noEmit"
+    },
+    "main": "lib/cjs/index.js",
+    "module": "lib/index.js",
+    "types": "lib/index.d.ts",
+    "peerDependencies": {
+        "@mui/material": "^6.1.10",
+        "@perses-dev/client": "^0.56.0-beta.6",
+        "@perses-dev/components": "^0.56.0-beta.6",
+        "@perses-dev/dashboards": "^0.56.0-beta.6",
+        "@perses-dev/explore": "^0.56.0-beta.6",
+        "@perses-dev/plugin-system": "^0.56.0-beta.6",
+        "@perses-dev/spec": "^0.4.0-beta.2",
+        "react": "^18.3.0 || ^19.0.0",
+        "react-dom": "^18.3.0 || ^19.0.0"
+    },
+    "files": [
+        "lib/**/*",
+        "__mf/**/*",
+        "mf-manifest.json",
+        "mf-stats.json"
+    ],
+    "perses": {
+        "moduleName": "OpenGemini",
+        "schemasPath": "schemas",
+        "plugins": [
+            {
+                "kind": "Datasource",
+                "spec": {
+                    "display": {
+                        "name": "OpenGemini Datasource"
+                    },
+                    "name": "OpenGeminiDatasource"
+                }
+            },
+            {
+                "kind": "TimeSeriesQuery",
+                "spec": {
+                    "display": {
+                        "name": "OpenGemini Time Series Query"
+                    },
+                    "name": "OpenGeminiTimeSeriesQuery"
+                }
+            }
+        ]
+    }
+}

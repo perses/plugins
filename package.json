@@ -45,6 +45,7 @@
     "logstable",
     "loki",
     "markdown",
+    "opengemini",
     "opensearch",
     "piechart",
     "prometheus",
