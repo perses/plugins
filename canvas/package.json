@@ -1,6 +1,6 @@
 {
   "name": "@perses-dev/canvas-plugin",
-  "version": "0.2.0-beta.4",
+  "version": "0.2.0-beta.5",
   "license": "Apache-2.0",
   "homepage": "https://github.com/perses/plugins/blob/main/README.md",
   "repository": {
@@ -28,8 +28,8 @@
     "@emotion/react": "^11.7.1",
     "@emotion/styled": "^11.6.0",
     "@mui/material": "^5.0.0 || ^6.0.0",
-    "@perses-dev/components": "^0.56.0-beta.5",
-    "@perses-dev/plugin-system": "^0.56.0-beta.5",
+    "@perses-dev/components": "^0.56.0-beta.6",
+    "@perses-dev/plugin-system": "^0.56.0-beta.6",
     "@perses-dev/spec": "^0.4.0-beta.2",
     "immer": "^11.2.9",
     "mdi-material-ui": "^7.9.2",

@@ -12,7 +12,6 @@
 // limitations under the License.
 
 import { Button, CircularProgress } from '@mui/material';
-import { useFetch } from '@perses-dev/client';
 import { Dialog, useItemActions } from '@perses-dev/components';
 import type { ItemAction } from '@perses-dev/plugin-system';
 import { ACTION_ICONS, executeAction, useAllVariableValues } from '@perses-dev/plugin-system';
@@ -36,7 +35,6 @@ export function SpanActionButtons(props: SpanActionButtonsProps): ReactElement {
   const { actions, item } = props;
   const variableState = useAllVariableValues();
   const { actionStatuses, setActionStatus } = useItemActions<string>();
-  const { fetch } = useFetch();
   // the action is kept after closing the dialog, to keep its content during the closing transition
   const [confirmState, setConfirmState] = useState<{ open: boolean; action?: ItemAction }>({ open: false });
 
@@ -47,9 +45,8 @@ export function SpanActionButtons(props: SpanActionButtonsProps): ReactElement {
         selectionMap: new Map([[item.id, item.data]]),
         variableState,
         setActionStatus,
-        fetchFn: fetch,
       }),
-    [item, variableState, setActionStatus, fetch],
+    [item, variableState, setActionStatus],
   );
 
   const handleClick = useCallback(
