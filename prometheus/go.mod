@@ -5,7 +5,7 @@ go 1.27.3
 require (
 	github.com/google/jsonschema-go v0.4.3
 	github.com/modelcontextprotocol/go-sdk v1.9.0
-	github.com/perses/mcp-server/sdk v0.0.0-20261221133740-cf747893f7ee
+	github.com/perses/mcp-server/sdk v0.1.0
 	github.com/perses/perses v0.55.1
 	github.com/perses/spec v0.4.0-beta.2
 	github.com/prometheus/client_golang v1.25.0

@@ -28,8 +28,8 @@ github.com/pandatix/go-abnf v0.5.5 h1:EXex5KkRQx4Dm6GnpAcQnIMBs9KiK0uf8p/wq+4t9P
 github.com/pandatix/go-abnf v0.5.5/go.mod h1:AE0KD3/VNoCjGzc1gqetRKshbI4SYErXQ/8kPenR5mc=
 github.com/perses/common v0.35.0 h1:aWpKfTKdRoioewSynDA39OFnLIFKOKcrERMiPwreI3U=
 github.com/perses/common v0.35.0/go.mod h1:qvblm9vlJzNIC8bJiQhIiz50R89SzI1qrLSIZFIgXO8=
-github.com/perses/mcp-server/sdk v0.0.0-20261221133740-cf747893f7ee h1:TZySrxyvRlZU1OfuQRlQq0+5g4+eEB01SFMheQPZd0Q=
-github.com/perses/mcp-server/sdk v0.0.0-20261221133740-cf747893f7ee/go.mod h1:vnGscEnXfFQ6kk9585SBun+76ldzFL0XMEY6tOM26L8=
+github.com/perses/mcp-server/sdk v0.1.0 h1:wD6Q6BaQ/H36lJygdNg24OAcbpksgVQ5X0frKg/zdKo=
+github.com/perses/mcp-server/sdk v0.1.0/go.mod h1:vnGscEnXfFQ6kk9585SBun+76ldzFL0XMEY6tOM26L8=
 github.com/perses/perses v0.55.1 h1:FuXS5KB1gT4OGx/GJS7u/UVhZ1aGqVlDRSjIzEaYXcY=
 github.com/perses/perses v0.55.1/go.mod h1:/8Ow2NFrG3ViGK0KgTau6L9a1WVLpB293oQ5x5Bhe50=
 github.com/perses/spec v0.4.0-beta.2 h1:drN5/inDKwutEEKTbKWeRHa3GkYqn9P4XhPsG6mGsLI=
