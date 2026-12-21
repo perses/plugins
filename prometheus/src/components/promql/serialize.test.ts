@@ -11,14 +11,29 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import { LanguageType, promQLLanguage } from '@prometheus-io/codemirror-promql';
+
 import type ASTNode from './ast';
-import { binaryOperatorType, nodeType, vectorMatchCardinality } from './ast';
+import { aggregationType, binaryOperatorType, matchType, nodeType, vectorMatchCardinality } from './ast';
 import serializeNode from './serialize';
 
-const selector = (name: string): ASTNode => ({
+const promql = promQLLanguage(LanguageType.PromQL).parser;
+
+// What Prometheus would reject: the parser marks it with an error node.
+const isValidPromQL = (query: string): boolean => {
+  let valid = true;
+  promql.parse(query).iterate({
+    enter: (n) => {
+      if (n.type.isError) valid = false;
+    },
+  });
+  return valid;
+};
+
+const selector = (name: string, matchers: Array<{ name: string; type: matchType; value: string }> = []): ASTNode => ({
   type: nodeType.vectorSelector,
   name,
-  matchers: [],
+  matchers,
   offset: 0,
   timestamp: null,
   startOrEnd: null,
@@ -54,5 +69,62 @@ describe('serializeNode', () => {
     expect(serializeNode(binaryExpr(true, ['instance'], vectorMatchCardinality.manyToOne, ['job']))).toEqual(
       'foo * on(instance) group_left(job) bar',
     );
+  });
+
+  // https://github.com/perses/plugins/issues/1024: output must stay valid PromQL.
+  it('should quote label names outside the classic charset in matchers and grouping', () => {
+    const node: ASTNode = {
+      type: nodeType.aggregation,
+      op: aggregationType.sum,
+      param: null,
+      without: false,
+      grouping: ['app.kubernetes.io/name', 'handler'],
+      expr: selector('prometheus_http_requests_total', [
+        {
+          name: 'app.kubernetes.io/name',
+          type: matchType.equal,
+          value: 'checkout',
+        },
+      ]),
+    };
+    expect(serializeNode(node)).toEqual(
+      'sum by("app.kubernetes.io/name", handler) (prometheus_http_requests_total{"app.kubernetes.io/name"="checkout"})',
+    );
+    expect(isValidPromQL(serializeNode(node))).toBe(true);
+  });
+
+  it('should quote label names in on(), ignoring() and group_left()', () => {
+    expect(serializeNode(binaryExpr(true, ['k8s-pod'], vectorMatchCardinality.manyToOne, ['team/name']))).toEqual(
+      'foo * on("k8s-pod") group_left("team/name") bar',
+    );
+    expect(serializeNode(binaryExpr(false, ['k8s-pod'], vectorMatchCardinality.oneToOne, []))).toEqual(
+      'foo * ignoring("k8s-pod") bar',
+    );
+    expect(
+      isValidPromQL(serializeNode(binaryExpr(true, ['k8s-pod'], vectorMatchCardinality.manyToOne, ['team/name']))),
+    ).toBe(true);
+  });
+
+  it('should put a metric name that needs quoting first inside the braces', () => {
+    expect(serializeNode(selector('my.metric', [{ name: 'job', type: matchType.equal, value: 'x' }]))).toEqual(
+      '{"my.metric",job="x"}',
+    );
+    expect(serializeNode(selector('my.metric'))).toEqual('{"my.metric"}');
+    expect(
+      isValidPromQL(serializeNode(selector('my.metric', [{ name: 'job', type: matchType.equal, value: 'x' }]))),
+    ).toBe(true);
+  });
+
+  it('should escape line breaks in label values and string literals', () => {
+    expect(
+      serializeNode(
+        selector('up', [
+          { name: 'job', type: matchType.equal, value: 'prometheus' },
+          { name: 'note', type: matchType.notEqual, value: 'line1\nline2\r' },
+        ]),
+      ),
+    ).toEqual('up{job="prometheus",note!="line1\\nline2\\r"}');
+    expect(isValidPromQL('up{job="prometheus",note!="line1\\nline2\\r"}')).toBe(true);
+    expect(serializeNode({ type: nodeType.stringLiteral, val: 'a\nb' })).toEqual('"a\\nb"');
   });
 });
