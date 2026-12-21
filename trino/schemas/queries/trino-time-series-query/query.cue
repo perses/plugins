@@ -19,12 +19,14 @@ import (
 )
 
 kind: "TrinoTimeSeriesQuery"
-spec: close(__closeAll({
-	ds.#selector...
+spec: #spec
+
+#spec: {
+	datasource?:        ds.#selector
 	query:              strings.MinRunes(1)
 	catalog?:           string
 	schema?:            string
 	sessionProperties?: string
 	source?:            string
 	routingGroup?:      string
-}))
+}

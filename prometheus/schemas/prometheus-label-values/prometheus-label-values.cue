@@ -19,8 +19,10 @@ import (
 )
 
 kind: "PrometheusLabelValuesVariable"
-spec: close(__closeAll({
-	promDs.#selector...
-	labelName: strings.MinRunes(1)
-	matchers?: [...string]
-}))
+spec: #spec
+
+#spec: {
+	datasource?: promDs.#selector
+	labelName:   strings.MinRunes(1)
+	matchers?:   [...string]
+}

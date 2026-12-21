@@ -1,0 +1,8 @@
+{
+  "kind": "PieChart",
+  "spec": {
+    "calculation": "last",
+    "format": { "unit": "decimal", "decimalPlaces": 0 },
+    "visual": { "outerRadius": 100 }
+  }
+}

@@ -14,11 +14,13 @@
 package model
 
 kind: "FlameChart"
-spec: close({
+spec: #spec
+
+#spec: {
 	palette:        "package-name" | "value"
 	showSettings:   bool
 	showSeries:     bool
 	showTable:      bool
 	showFlameGraph: bool
 	traceHeight?:   int & >=0
-})
+}

@@ -12,14 +12,14 @@
 // limitations under the License.
 
 import type { JsonQueryPlugin } from '@perses-dev/plugin-system';
-import { replaceVariables } from '@perses-dev/plugin-system';
+import { datasourceSelectValueToSelector, isVariableDatasource, replaceVariables } from '@perses-dev/plugin-system';
 import jsonata from 'jsonata';
 
 import type {
   JsonDatasourceClient,
   QueryRequestParameters,
 } from '../../datasources/json-datasource/json-datasource-types';
-import { DEFAULT_DATASOURCE } from './constants';
+import { DATASOURCE_KIND, DEFAULT_DATASOURCE } from './constants';
 import type { JsonQuerySpec } from './json-query-types';
 
 async function applyJsonata(data: unknown, expression: string): Promise<unknown> {
@@ -36,9 +36,16 @@ export const getJsonData: JsonQueryPlugin<JsonQuerySpec>['getJsonData'] = async 
       )
     : undefined;
 
-  const client = await context.datasourceStore.getDatasourceClient<JsonDatasourceClient>(
-    spec.datasource ?? DEFAULT_DATASOURCE,
-  );
+  let datasource = spec.datasource ?? DEFAULT_DATASOURCE;
+  if (isVariableDatasource(datasource)) {
+    const items = await context.datasourceStore.listDatasourceSelectItems(DATASOURCE_KIND);
+    const selector = datasourceSelectValueToSelector(datasource, context.variableState, items);
+    if (!selector) {
+      throw new Error(`JSON datasource variable "${datasource}" did not resolve to a JSON datasource.`);
+    }
+    datasource = selector;
+  }
+  const client = await context.datasourceStore.getDatasourceClient<JsonDatasourceClient>(datasource);
 
   const request =
     spec.method === 'POST'

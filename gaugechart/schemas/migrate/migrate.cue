@@ -28,7 +28,11 @@ spec: {
 	if #unit != null {
 		format: unit: #unit...
 	}
-	#decimal: *#panel.fieldConfig.defaults.decimal | *#panel.fieldConfig.defaults.decimals | null
+	#decimal: [
+		if #panel.fieldConfig.defaults.decimals != _|_ {#panel.fieldConfig.defaults.decimals},
+		if #panel.fieldConfig.defaults.decimal != _|_ {#panel.fieldConfig.defaults.decimal},
+		null,
+	][0]
 	if #decimal != null {
 		format: {
 			decimalPlaces: #decimal

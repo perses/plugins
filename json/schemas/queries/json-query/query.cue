@@ -15,13 +15,14 @@ package model
 
 import (
 	"strings"
+	ds "github.com/perses/plugins/json/schemas/datasources/json-datasource:model"
 )
 
 kind: "JsonQuery"
-spec: close({
-	datasource?: {
-		kind: "JsonDatasource"
-	}
+spec: #spec
+
+#spec: {
+	datasource?: ds.#selector
 	endpointUrl: strings.MinRunes(1)
 	method?:     "GET" | "POST"
 	queryParams?: {
@@ -29,4 +30,4 @@ spec: close({
 	}
 	body?:              string
 	jsonataExpression?: string
-})
+}

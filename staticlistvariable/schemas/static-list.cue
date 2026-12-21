@@ -23,6 +23,8 @@ import (
 }
 
 kind: "StaticListVariable"
-spec: close({
+spec: #spec
+
+#spec: {
 	values: [...#value]
-})
+}

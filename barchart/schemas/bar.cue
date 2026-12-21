@@ -18,7 +18,9 @@ import (
 )
 
 kind: "BarChart"
-spec: close({
+spec: #spec
+
+#spec: {
 	calculation:  common.#calculation
 	format?:      common.#format
 	sort?:        "asc" | "desc"
@@ -32,4 +34,4 @@ spec: close({
 			color: string
 		}]
 	}
-})
+}

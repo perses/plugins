@@ -19,9 +19,11 @@ import (
 )
 
 kind: "GreptimeDBTimeSeriesQuery"
-spec: close(__closeAll({
-	ds.#selector...
-	query: strings.MinRunes(1)
+spec: #spec
+
+#spec: {
+	datasource?: ds.#selector
+	query:       strings.MinRunes(1)
 	// Backward compatibility: some existing dashboards include this legacy field.
 	timeColumn?: string
-}))
+}

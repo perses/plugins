@@ -1,0 +1,9 @@
+{
+  "kind": "BarChart",
+  "spec": {
+    "calculation": "last",
+    "visual": {
+      "unexpected": true
+    }
+  }
+}

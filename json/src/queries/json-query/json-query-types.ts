@@ -11,7 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import type { DatasourceSelector } from '@perses-dev/spec';
+import type { DatasourceSelectValue } from '@perses-dev/plugin-system';
 
 export type HttpMethod = 'GET' | 'POST';
 
@@ -21,5 +21,5 @@ export interface JsonQuerySpec {
   queryParams?: Record<string, string>;
   body?: string;
   jsonataExpression?: string;
-  datasource?: DatasourceSelector;
+  datasource?: DatasourceSelectValue;
 }

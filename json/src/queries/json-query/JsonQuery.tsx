@@ -12,7 +12,7 @@
 // limitations under the License.
 
 import type { JsonQueryPlugin } from '@perses-dev/plugin-system';
-import { parseVariables } from '@perses-dev/plugin-system';
+import { isVariableDatasource, parseVariables } from '@perses-dev/plugin-system';
 
 import { getJsonData } from './get-json-data';
 import type { JsonQuerySpec } from './json-query-types';
@@ -26,6 +26,7 @@ export const JsonQuery: JsonQueryPlugin<JsonQuerySpec> = {
     const fromEndpoint = parseVariables(spec.endpointUrl);
     const fromParams = Object.values(spec.queryParams ?? {}).flatMap(parseVariables);
     const fromBody = spec.body ? parseVariables(spec.body) : [];
-    return { variables: [...new Set([...fromEndpoint, ...fromParams, ...fromBody])] };
+    const fromDatasource = isVariableDatasource(spec.datasource) ? parseVariables(spec.datasource) : [];
+    return { variables: [...new Set([...fromEndpoint, ...fromParams, ...fromBody, ...fromDatasource])] };
   },
 };
