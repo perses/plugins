@@ -22,8 +22,8 @@ The plugin reads traces from the Jaeger query API v3 (`/api/v3/traces`, `/api/v3
 Jaeger 2.21 removed the older `/api/traces`, `/api/services` and `/api/operations` endpoints, so the plugin no longer
 uses them.
 
-It has been tested with Jaeger 2.10 to 2.22. Filtering the search by span kind needs Jaeger 2.20 or later; older
-releases ignore that filter.
+It has been tested with Jaeger 2.10 to 2.22. Filtering the search by tags or span kind needs Jaeger 2.19 or later;
+older releases ignore these filters.
 
 Jaeger 1.x is not supported, and it reached end of life on December 31, 2025. Jaeger 1.52 and older answer the API v3
 with base64-encoded IDs and stream one JSON chunk per trace, which the plugin cannot read, and 1.53 still returns
