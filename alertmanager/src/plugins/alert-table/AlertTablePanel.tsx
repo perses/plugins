@@ -11,7 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import type { SelectChangeEvent } from '@mui/material';
+import type { SelectChangeEvent, SxProps, Theme } from '@mui/material';
 import {
   Box,
   Chip,
@@ -55,8 +55,17 @@ import MagnifyIcon from 'mdi-material-ui/Magnify';
 import OpenInNewIcon from 'mdi-material-ui/OpenInNew';
 import UnfoldLessHorizontalIcon from 'mdi-material-ui/UnfoldLessHorizontal';
 import UnfoldMoreHorizontalIcon from 'mdi-material-ui/UnfoldMoreHorizontal';
-import type { MouseEvent, ReactElement } from 'react';
-import { useCallback, useId, useMemo, useState } from 'react';
+import type { ComponentProps, MouseEvent, ReactElement } from 'react';
+import { forwardRef, useCallback, useId, useMemo, useState } from 'react';
+import type {
+  ContextProp,
+  ItemProps,
+  ScrollerProps,
+  TableBodyProps as VirtuosoTableBodyProps,
+  TableComponents,
+  TableProps as VirtuosoTableProps,
+} from 'react-virtuoso';
+import { TableVirtuoso } from 'react-virtuoso';
 
 import { SilenceForm } from '../../components/SilenceForm';
 import { StatusBadge } from '../../components/StatusBadge';
@@ -83,6 +92,8 @@ import {
   resolveAlertLinks,
   stripAlertLinkPlaceholders,
 } from './alert-table-model';
+import type { AlertGroup, AlertTableRow, KeyedAlert } from './alert-table-rows';
+import { buildAlertTableRows, buildKeyedAlerts } from './alert-table-rows';
 import type { SortState } from './alert-table-sorting';
 import {
   compareAlertsByColumn,
@@ -90,21 +101,10 @@ import {
   SORT_COL_ALERTNAME,
   SORT_COL_STATUS,
 } from './alert-table-sorting';
-import { AlertDetailsRow } from './AlertDetailsRow';
+import { AlertDetailsCell } from './AlertDetailsCell';
 import { getLabelColor, getSafeContrastText, getSeverityWeight } from './label-colors';
 
 export type AlertTablePanelProps = PanelProps<AlertTableOptions, AlertsData>;
-
-interface KeyedAlert {
-  alert: Alert;
-  key: string;
-}
-
-interface AlertGroup {
-  key: string;
-  alerts: KeyedAlert[];
-  summary: GroupSummary;
-}
 
 const MAX_VISIBLE_SUMMARY_VALUES = 2;
 
@@ -130,19 +130,6 @@ function getStatusDisplayConfig(status: string): StatusDisplayConfig {
     default:
       return { label: status, dotColor: 'text.secondary', textColor: 'text.secondary', fontWeight: 400 };
   }
-}
-
-function buildKeyedAlerts(alerts: Alert[]): KeyedAlert[] {
-  const counts = new Map<string, number>();
-  return alerts.map((alert) => {
-    const baseKey = alert.id || JSON.stringify(alert.labels);
-    const occurrence = counts.get(baseKey) ?? 0;
-    counts.set(baseKey, occurrence + 1);
-    return {
-      alert,
-      key: occurrence === 0 ? baseKey : `${baseKey}#${occurrence}`,
-    };
-  });
 }
 
 function GroupStatusSummary({ summary }: { summary: GroupSummary }): ReactElement | null {
@@ -624,143 +611,13 @@ function getSafeActionUrl(
   return url.trim();
 }
 
-function AlertRow({
-  alert,
-  grouped,
-  groupBySet,
-  allowedActions,
-  columnDefs,
-  columnKeySet,
-  mappingsByKey,
-  runbookAnnotationKey,
-  showLabels,
-  hiddenLabelSet,
-  links,
-  variableState,
-  onSilence,
-  duplicateCount,
-  showDuplicates,
-}: {
-  alert: Alert;
-  grouped: boolean;
-  groupBySet: Set<string>;
-  allowedActions: AlertAction[];
-  columnDefs: ColumnDefinition[];
-  columnKeySet: Set<string>;
-  mappingsByKey: Map<string, LabelColorMapping>;
-  runbookAnnotationKey: string;
-  showLabels: boolean;
-  hiddenLabelSet: Set<string>;
-  links: AlertLink[];
-  variableState: VariableStateMap;
-  onSilence: (alert: Alert) => void;
-  duplicateCount?: number;
-  showDuplicates: boolean;
-}): ReactElement {
-  const [detailsOpen, setDetailsOpen] = useState(false);
-  const runbookUrl = getSafeActionUrl(allowedActions, 'runbook', alert.annotations?.[runbookAnnotationKey]);
-  const sourceUrl = getSafeActionUrl(allowedActions, 'source', alert.sourceURL);
-  const showActions = allowedActions.length > 0 || links.length > 0;
-  const totalColumns = 2 + columnDefs.length + (showDuplicates ? 1 : 0) + (showLabels ? 1 : 0) + (showActions ? 1 : 0);
-
-  const resolvedLinks = useMemo<ResolvedAlertLink[]>(() => {
-    const excluded = [runbookUrl, sourceUrl].filter((url): url is string => Boolean(url));
-    return resolveAlertLinks(links, alert, variableState, excluded);
-  }, [links, alert, variableState, runbookUrl, sourceUrl]);
-
-  const handleToggleDetails = (): void => {
-    setDetailsOpen((prev) => !prev);
-  };
-
-  const handleRowClick = (event: MouseEvent<HTMLTableRowElement>): void => {
-    if (shouldIgnoreRowClick(event)) return;
-    handleToggleDetails();
-  };
-
-  return (
-    <>
-      <TableRow
-        hover
-        sx={{ cursor: 'pointer', ...(detailsOpen && { '& > td': { borderBottom: 0 } }) }}
-        onClick={handleRowClick}
-      >
-        <AlertStatusCell
-          alert={alert}
-          grouped={grouped}
-          detailsOpen={detailsOpen}
-          onToggleDetails={handleToggleDetails}
-        />
-        <TableCell sx={{ overflowWrap: 'anywhere', fontWeight: detailsOpen ? 600 : undefined }}>{alert.name}</TableCell>
-        {columnDefs.map((col, colIdx) => (
-          <AlertColumnCell key={colIdx} value={alert.labels[col.name]} mapping={mappingsByKey.get(col.name)} />
-        ))}
-        {showDuplicates && (
-          <TableCell>
-            {duplicateCount !== undefined && (
-              <Chip label={`${duplicateCount}`} size="small" variant="outlined" color="info" />
-            )}
-          </TableCell>
-        )}
-        {showLabels && (
-          <AlertLabelsCell
-            labels={alert.labels}
-            columnKeySet={columnKeySet}
-            hiddenLabelSet={hiddenLabelSet}
-            groupBySet={groupBySet}
-            mappingsByKey={mappingsByKey}
-          />
-        )}
-        {showActions && (
-          <AlertActionsCell
-            alert={alert}
-            canSilence={allowedActions.includes('silence') && !alert.suppressed}
-            runbookUrl={runbookUrl}
-            sourceUrl={sourceUrl}
-            resolvedLinks={resolvedLinks}
-            onSilence={onSilence}
-          />
-        )}
-      </TableRow>
-      {detailsOpen && (
-        <AlertDetailsRow
-          alert={alert}
-          colSpan={totalColumns}
-          grouped={grouped}
-          mappingsByKey={mappingsByKey}
-          runbookAnnotationKey={runbookAnnotationKey}
-          sourceUrl={sourceUrl}
-          runbookUrl={runbookUrl}
-          resolvedLinks={resolvedLinks}
-        />
-      )}
-    </>
-  );
-}
-
-function AlertGroupRow({
-  group,
-  groupBy,
-  groupBySet,
-  expanded,
-  allowedActions,
-  columnDefs,
-  columnKeySet,
-  labelColorMappings,
-  mappingsByKey,
-  runbookAnnotationKey,
-  showLabels,
-  hiddenLabelSet,
-  links,
-  variableState,
-  onToggle,
-  onSilence,
-  duplicateCounts,
-  showDuplicates,
-}: {
-  group: AlertGroup;
+/**
+ * Values shared by every virtualized row, passed through TableVirtuoso's `context` so that the row components can
+ * live at module scope.
+ */
+interface AlertTableRowContext {
   groupBy: string[];
   groupBySet: Set<string>;
-  expanded: boolean;
   allowedActions: AlertAction[];
   columnDefs: ColumnDefinition[];
   columnKeySet: Set<string>;
@@ -768,107 +625,363 @@ function AlertGroupRow({
   mappingsByKey: Map<string, LabelColorMapping>;
   runbookAnnotationKey: string;
   showLabels: boolean;
+  showActions: boolean;
   hiddenLabelSet: Set<string>;
   links: AlertLink[];
   variableState: VariableStateMap;
-  onToggle: (groupKey: string) => void;
-  onSilence: (alert: Alert) => void;
   duplicateCounts: Map<Alert, number>;
   showDuplicates: boolean;
-}): ReactElement {
-  const showActions = allowedActions.length > 0 || links.length > 0;
+  totalColumns: number;
+  tableMinWidth: number;
+  onToggleGroup: (groupKey: string) => void;
+  onToggleDetails: (alertKey: string) => void;
+  onSilence: (alert: Alert) => void;
+}
+
+interface AlertActionLinks {
+  runbookUrl?: string;
+  sourceUrl?: string;
+  resolvedLinks: ResolvedAlertLink[];
+}
+
+function getAlertActionLinks(alert: Alert, context: AlertTableRowContext): AlertActionLinks {
+  const runbookUrl = getSafeActionUrl(
+    context.allowedActions,
+    'runbook',
+    alert.annotations?.[context.runbookAnnotationKey],
+  );
+  const sourceUrl = getSafeActionUrl(context.allowedActions, 'source', alert.sourceURL);
+  const excluded = [runbookUrl, sourceUrl].filter((url): url is string => Boolean(url));
+  return {
+    runbookUrl,
+    sourceUrl,
+    resolvedLinks: resolveAlertLinks(context.links, alert, context.variableState, excluded),
+  };
+}
+
+interface AlertRowCellsProps {
+  item: KeyedAlert;
+  grouped: boolean;
+  detailsOpen: boolean;
+  context: AlertTableRowContext;
+}
+
+function AlertRowCells({ item, grouped, detailsOpen, context }: AlertRowCellsProps): ReactElement {
+  const { alert, key } = item;
+  const { runbookUrl, sourceUrl, resolvedLinks } = getAlertActionLinks(alert, context);
+  const duplicateCount = context.duplicateCounts.get(alert);
+
+  return (
+    <>
+      <AlertStatusCell
+        alert={alert}
+        grouped={grouped}
+        detailsOpen={detailsOpen}
+        onToggleDetails={() => context.onToggleDetails(key)}
+      />
+      <TableCell sx={{ overflowWrap: 'anywhere', fontWeight: detailsOpen ? 600 : undefined }}>{alert.name}</TableCell>
+      {context.columnDefs.map((col, colIdx) => (
+        <AlertColumnCell key={colIdx} value={alert.labels[col.name]} mapping={context.mappingsByKey.get(col.name)} />
+      ))}
+      {context.showDuplicates && (
+        <TableCell>
+          {duplicateCount !== undefined && (
+            <Chip label={`${duplicateCount}`} size="small" variant="outlined" color="info" />
+          )}
+        </TableCell>
+      )}
+      {context.showLabels && (
+        <AlertLabelsCell
+          labels={alert.labels}
+          columnKeySet={context.columnKeySet}
+          hiddenLabelSet={context.hiddenLabelSet}
+          groupBySet={context.groupBySet}
+          mappingsByKey={context.mappingsByKey}
+        />
+      )}
+      {context.showActions && (
+        <AlertActionsCell
+          alert={alert}
+          canSilence={context.allowedActions.includes('silence') && !alert.suppressed}
+          runbookUrl={runbookUrl}
+          sourceUrl={sourceUrl}
+          resolvedLinks={resolvedLinks}
+          onSilence={context.onSilence}
+        />
+      )}
+    </>
+  );
+}
+
+interface AlertDetailsRowCellProps {
+  item: KeyedAlert;
+  grouped: boolean;
+  context: AlertTableRowContext;
+}
+
+function AlertDetailsRowCell({ item, grouped, context }: AlertDetailsRowCellProps): ReactElement {
+  const { runbookUrl, sourceUrl, resolvedLinks } = getAlertActionLinks(item.alert, context);
+  return (
+    <AlertDetailsCell
+      alert={item.alert}
+      colSpan={context.totalColumns}
+      grouped={grouped}
+      mappingsByKey={context.mappingsByKey}
+      runbookAnnotationKey={context.runbookAnnotationKey}
+      sourceUrl={sourceUrl}
+      runbookUrl={runbookUrl}
+      resolvedLinks={resolvedLinks}
+    />
+  );
+}
+
+interface AlertGroupCellsProps {
+  group: AlertGroup;
+  expanded: boolean;
+  context: AlertTableRowContext;
+}
+
+function AlertGroupCells({ group, expanded, context }: AlertGroupCellsProps): ReactElement {
+  const { columnDefs, mappingsByKey } = context;
   const groupAriaLabel = group.key || 'Ungrouped';
 
   return (
     <>
-      <TableRow
-        sx={{
-          cursor: 'pointer',
-          bgcolor: 'action.hover',
-          '&:hover': { bgcolor: 'action.selected' },
-        }}
-        onClick={() => onToggle(group.key)}
-      >
+      <TableCell>
+        <Stack direction="row" spacing={0.5} alignItems="center">
+          <IconButton
+            size="small"
+            aria-label={expanded ? `Collapse group ${groupAriaLabel}` : `Expand group ${groupAriaLabel}`}
+            aria-expanded={expanded}
+            onClick={(event) => {
+              event.stopPropagation();
+              context.onToggleGroup(group.key);
+            }}
+            sx={{ p: 0.25, flexShrink: 0 }}
+          >
+            {expanded ? <ChevronDownIcon fontSize="small" /> : <ChevronRightIcon fontSize="small" />}
+          </IconButton>
+          <GroupStatusSummary summary={group.summary} />
+        </Stack>
+      </TableCell>
+      <TableCell>
+        <GroupLabel groupBy={context.groupBy} sampleAlert={group.alerts[0]?.alert} />
+      </TableCell>
+      {columnDefs.map((col, colIdx) => {
+        const counts = group.summary.labelCounts?.[col.name];
+        const mapping = mappingsByKey.get(col.name);
+        if (counts && mapping) {
+          return (
+            <TableCell key={colIdx}>
+              <LabelValueSummary summary={group.summary} mapping={mapping} />
+            </TableCell>
+          );
+        }
+        if (counts) {
+          return (
+            <TableCell key={colIdx}>
+              <UnmappedColumnSummary counts={counts} total={group.summary.total} />
+            </TableCell>
+          );
+        }
+        return <TableCell key={colIdx} />;
+      })}
+      {context.showDuplicates && <TableCell />}
+      {context.showLabels && (
         <TableCell>
-          <Stack direction="row" spacing={0.5} alignItems="center">
-            <IconButton
-              size="small"
-              aria-label={expanded ? `Collapse group ${groupAriaLabel}` : `Expand group ${groupAriaLabel}`}
-              aria-expanded={expanded}
-              onClick={(event) => {
-                event.stopPropagation();
-                onToggle(group.key);
-              }}
-              sx={{ p: 0.25, flexShrink: 0 }}
-            >
-              {expanded ? <ChevronDownIcon fontSize="small" /> : <ChevronRightIcon fontSize="small" />}
-            </IconButton>
-            <GroupStatusSummary summary={group.summary} />
+          <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap" useFlexGap>
+            {context.labelColorMappings
+              .filter(
+                (mapping) =>
+                  !context.columnKeySet.has(mapping.labelKey) &&
+                  !context.hiddenLabelSet.has(mapping.labelKey) &&
+                  !context.groupBySet.has(mapping.labelKey),
+              )
+              .map((mapping) => (
+                <LabelValueSummary key={mapping.labelKey} summary={group.summary} mapping={mapping} showKey />
+              ))}
           </Stack>
         </TableCell>
-        <TableCell>
-          <GroupLabel groupBy={groupBy} sampleAlert={group.alerts[0]?.alert} />
-        </TableCell>
-        {columnDefs.map((col, colIdx) => {
-          const counts = group.summary.labelCounts?.[col.name];
-          const mapping = mappingsByKey.get(col.name);
-          if (counts && mapping) {
-            return (
-              <TableCell key={colIdx}>
-                <LabelValueSummary summary={group.summary} mapping={mapping} />
-              </TableCell>
-            );
-          }
-          if (counts) {
-            return (
-              <TableCell key={colIdx}>
-                <UnmappedColumnSummary counts={counts} total={group.summary.total} />
-              </TableCell>
-            );
-          }
-          return <TableCell key={colIdx} />;
-        })}
-        {showDuplicates && <TableCell />}
-        {showLabels && (
-          <TableCell>
-            <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap" useFlexGap>
-              {labelColorMappings
-                .filter(
-                  (mapping) =>
-                    !columnKeySet.has(mapping.labelKey) &&
-                    !hiddenLabelSet.has(mapping.labelKey) &&
-                    !groupBySet.has(mapping.labelKey),
-                )
-                .map((mapping) => (
-                  <LabelValueSummary key={mapping.labelKey} summary={group.summary} mapping={mapping} showKey />
-                ))}
-            </Stack>
-          </TableCell>
-        )}
-        {showActions && <TableCell />}
-      </TableRow>
-      {expanded &&
-        group.alerts.map(({ alert, key }) => (
-          <AlertRow
-            key={key}
-            alert={alert}
-            grouped
-            groupBySet={groupBySet}
-            allowedActions={allowedActions}
-            columnDefs={columnDefs}
-            columnKeySet={columnKeySet}
-            mappingsByKey={mappingsByKey}
-            runbookAnnotationKey={runbookAnnotationKey}
-            showLabels={showLabels}
-            hiddenLabelSet={hiddenLabelSet}
-            links={links}
-            variableState={variableState}
-            onSilence={onSilence}
-            duplicateCount={duplicateCounts.get(alert)}
-            showDuplicates={showDuplicates}
-          />
-        ))}
+      )}
+      {context.showActions && <TableCell />}
     </>
+  );
+}
+
+function renderAlertTableRowCells(_index: number, row: AlertTableRow, context: AlertTableRowContext): ReactElement {
+  switch (row.kind) {
+    case 'group':
+      return <AlertGroupCells group={row.group} expanded={row.expanded} context={context} />;
+    case 'alert':
+      return <AlertRowCells item={row.item} grouped={row.grouped} detailsOpen={row.detailsOpen} context={context} />;
+    case 'details':
+      return <AlertDetailsRowCell item={row.item} grouped={row.grouped} context={context} />;
+    case 'empty':
+      return (
+        <TableCell colSpan={context.totalColumns} align="center" sx={{ py: 4 }}>
+          <Typography color="text.secondary">No matching alerts</Typography>
+        </TableCell>
+      );
+  }
+}
+
+function getAlertTableRowKey(_index: number, row: AlertTableRow): string {
+  return row.key;
+}
+
+const GROUP_ROW_SX: SxProps<Theme> = {
+  cursor: 'pointer',
+  bgcolor: 'action.hover',
+  '&:hover': { bgcolor: 'action.selected' },
+};
+const ALERT_ROW_SX: SxProps<Theme> = { cursor: 'pointer' };
+const OPEN_ALERT_ROW_SX: SxProps<Theme> = { cursor: 'pointer', '& > td': { borderBottom: 0 } };
+
+type AlertTableVirtuosoRowProps = ItemProps<AlertTableRow> & ContextProp<AlertTableRowContext>;
+
+function AlertTableVirtuosoRow({ item: row, context, ...props }: AlertTableVirtuosoRowProps): ReactElement {
+  switch (row.kind) {
+    case 'group':
+      return <TableRow {...props} sx={GROUP_ROW_SX} onClick={() => context.onToggleGroup(row.group.key)} />;
+    case 'alert':
+      return (
+        <TableRow
+          {...props}
+          hover
+          sx={row.detailsOpen ? OPEN_ALERT_ROW_SX : ALERT_ROW_SX}
+          onClick={(event) => {
+            if (shouldIgnoreRowClick(event)) return;
+            context.onToggleDetails(row.item.key);
+          }}
+        />
+      );
+    default:
+      return <TableRow {...props} />;
+  }
+}
+
+const AlertTableScroller = forwardRef<HTMLDivElement, ScrollerProps & ContextProp<AlertTableRowContext>>(
+  function AlertTableScroller({ context: _context, ...props }, ref) {
+    return <TableContainer {...props} ref={ref} sx={{ scrollbarGutter: 'stable' }} />;
+  },
+);
+
+function AlertTableElement({
+  context,
+  ...props
+}: VirtuosoTableProps & ContextProp<AlertTableRowContext>): ReactElement {
+  return (
+    <Table
+      {...props}
+      size="small"
+      stickyHeader
+      sx={(theme) => ({
+        tableLayout: 'fixed',
+        minWidth: context.tableMinWidth,
+        '& .MuiTableCell-root:not([colspan])': {
+          fontSize: theme.typography.body1.fontSize,
+          lineHeight: theme.typography.body1.lineHeight,
+          py: 1,
+        },
+      })}
+    />
+  );
+}
+
+type AlertTableHeadProps = Pick<ComponentProps<'thead'>, 'children' | 'style'> & ContextProp<AlertTableRowContext>;
+
+const AlertTableHead = forwardRef<HTMLTableSectionElement, AlertTableHeadProps>(function AlertTableHead(
+  { context: _context, ...props },
+  ref,
+) {
+  return <TableHead {...props} ref={ref} />;
+});
+
+const AlertTableBody = forwardRef<HTMLTableSectionElement, VirtuosoTableBodyProps & ContextProp<AlertTableRowContext>>(
+  function AlertTableBody({ context: _context, ...props }, ref) {
+    return <TableBody {...props} ref={ref} />;
+  },
+);
+
+const ALERT_TABLE_COMPONENTS: TableComponents<AlertTableRow, AlertTableRowContext> = {
+  Scroller: AlertTableScroller,
+  Table: AlertTableElement,
+  TableHead: AlertTableHead,
+  TableBody: AlertTableBody,
+  TableRow: AlertTableVirtuosoRow,
+};
+
+/** Rows rendered beyond the visible viewport, so that fast scrolling does not reveal blank space. */
+const OVERSCAN_PX = 400;
+
+interface AlertTableHeaderRowProps {
+  sortState: SortState | null;
+  columnDefs: ColumnDefinition[];
+  statusColumnWidth: number;
+  alertNameColumnWidth?: string;
+  actionsColumnWidth: number;
+  hasDuplicates: boolean;
+  showLabels: boolean;
+  showActionsColumn: boolean;
+  onSortClick: (columnName: string, sortMode?: ColumnSortMode) => void;
+}
+
+function AlertTableHeaderRow({
+  sortState,
+  columnDefs,
+  statusColumnWidth,
+  alertNameColumnWidth,
+  actionsColumnWidth,
+  hasDuplicates,
+  showLabels,
+  showActionsColumn,
+  onSortClick,
+}: AlertTableHeaderRowProps): ReactElement {
+  return (
+    <TableRow>
+      <TableCell
+        sx={{ width: statusColumnWidth }}
+        sortDirection={sortState?.columnName === SORT_COL_STATUS ? sortState.direction : false}
+      >
+        <TableSortLabel
+          active={sortState?.columnName === SORT_COL_STATUS}
+          direction={sortState?.columnName === SORT_COL_STATUS ? sortState.direction : 'asc'}
+          onClick={() => onSortClick(SORT_COL_STATUS, 'status')}
+        >
+          Status
+        </TableSortLabel>
+      </TableCell>
+      <TableCell
+        sx={alertNameColumnWidth ? { width: alertNameColumnWidth } : undefined}
+        sortDirection={sortState?.columnName === SORT_COL_ALERTNAME ? sortState.direction : false}
+      >
+        <TableSortLabel
+          active={sortState?.columnName === SORT_COL_ALERTNAME}
+          direction={sortState?.columnName === SORT_COL_ALERTNAME ? sortState.direction : 'asc'}
+          onClick={() => onSortClick(SORT_COL_ALERTNAME, 'alphabetical')}
+        >
+          Alert Name
+        </TableSortLabel>
+      </TableCell>
+      {columnDefs.map((col, colIdx) => (
+        <TableCell key={colIdx} sortDirection={sortState?.columnName === col.name ? sortState.direction : false}>
+          {col.enableSorting !== false ? (
+            <TableSortLabel
+              active={sortState?.columnName === col.name}
+              direction={sortState?.columnName === col.name ? sortState.direction : 'asc'}
+              onClick={() => onSortClick(col.name, col.sortMode)}
+            >
+              {col.header ?? col.name}
+            </TableSortLabel>
+          ) : (
+            (col.header ?? col.name)
+          )}
+        </TableCell>
+      ))}
+      {hasDuplicates && <TableCell sx={{ width: 100 }}>Duplicates</TableCell>}
+      {showLabels && <TableCell sx={columnDefs.length > 0 ? { width: '18%' } : undefined}>Labels</TableCell>}
+      {showActionsColumn && <TableCell sx={{ width: actionsColumnWidth }}>Actions</TableCell>}
+    </TableRow>
   );
 }
 
@@ -891,6 +1004,7 @@ export function AlertTablePanel({ spec, queryResults, contentDimensions }: Alert
   }, []);
   const [search, setSearch] = useState('');
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
+  const [openDetailsKeys, setOpenDetailsKeys] = useState<Set<string>>(new Set());
   const { successSnackbar, exceptionSnackbar } = useSnackbar();
 
   const handleSilenceSubmit = useCallback(
@@ -1106,6 +1220,7 @@ export function AlertTablePanel({ spec, queryResults, contentDimensions }: Alert
     previousGroupState.hasData !== hasData
   ) {
     setPreviousGroupState({ groupByKey, hasData });
+    setOpenDetailsKeys(new Set());
     if (hasData && groups.length === 1) {
       setExpandedGroups(new Set(groups.map((g) => g.key)));
     } else {
@@ -1134,6 +1249,18 @@ export function AlertTablePanel({ spec, queryResults, contentDimensions }: Alert
     });
   }, []);
 
+  const handleToggleDetails = useCallback((alertKey: string) => {
+    setOpenDetailsKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(alertKey)) {
+        next.delete(alertKey);
+      } else {
+        next.add(alertKey);
+      }
+      return next;
+    });
+  }, []);
+
   const handleExpandAll = useCallback(() => {
     setExpandedGroups(new Set(groups.map((g) => g.key)));
   }, [groups]);
@@ -1141,6 +1268,86 @@ export function AlertTablePanel({ spec, queryResults, contentDimensions }: Alert
   const handleCollapseAll = useCallback(() => {
     setExpandedGroups(new Set());
   }, []);
+
+  const tableMinWidth =
+    statusColumnWidth +
+    alertNameMinWidth +
+    columnDefs.length * 100 +
+    (hasDuplicates ? 100 : 0) +
+    (showLabels ? 180 : 0) +
+    (showActionsColumn ? actionsColumnWidth : 0);
+
+  const tableRows = useMemo(
+    () =>
+      buildAlertTableRows({
+        groups: isGrouped ? groups : undefined,
+        ungroupedAlerts: ungroupedKeyedAlerts,
+        expandedGroupKeys: expandedGroups,
+        openDetailsKeys,
+      }),
+    [isGrouped, groups, ungroupedKeyedAlerts, expandedGroups, openDetailsKeys],
+  );
+
+  const rowContext = useMemo<AlertTableRowContext>(
+    () => ({
+      groupBy,
+      groupBySet,
+      allowedActions: effectiveActions,
+      columnDefs,
+      columnKeySet,
+      labelColorMappings,
+      mappingsByKey,
+      runbookAnnotationKey,
+      showLabels,
+      showActions: showActionsColumn,
+      hiddenLabelSet,
+      links: configuredLinks,
+      variableState,
+      duplicateCounts,
+      showDuplicates: hasDuplicates,
+      totalColumns,
+      tableMinWidth,
+      onToggleGroup: handleToggleGroup,
+      onToggleDetails: handleToggleDetails,
+      onSilence: handleSetSilenceTarget,
+    }),
+    [
+      groupBy,
+      groupBySet,
+      effectiveActions,
+      columnDefs,
+      columnKeySet,
+      labelColorMappings,
+      mappingsByKey,
+      runbookAnnotationKey,
+      showLabels,
+      showActionsColumn,
+      hiddenLabelSet,
+      configuredLinks,
+      variableState,
+      duplicateCounts,
+      hasDuplicates,
+      totalColumns,
+      tableMinWidth,
+      handleToggleGroup,
+      handleToggleDetails,
+      handleSetSilenceTarget,
+    ],
+  );
+
+  const renderTableHeader = (): ReactElement => (
+    <AlertTableHeaderRow
+      sortState={sortState}
+      columnDefs={columnDefs}
+      statusColumnWidth={statusColumnWidth}
+      alertNameColumnWidth={alertNameColumnWidth}
+      actionsColumnWidth={actionsColumnWidth}
+      hasDuplicates={hasDuplicates}
+      showLabels={showLabels}
+      showActionsColumn={showActionsColumn}
+      onSortClick={handleSortClick}
+    />
+  );
 
   const handleGroupByChange = (event: SelectChangeEvent<string[]>): void => {
     const value = event.target.value;
@@ -1160,62 +1367,6 @@ export function AlertTablePanel({ spec, queryResults, contentDimensions }: Alert
         <Typography>No alerts to display</Typography>
       </Box>
     );
-  }
-
-  let tableBodyRows: ReactElement | ReactElement[];
-  if (alerts.length === 0) {
-    tableBodyRows = (
-      <TableRow>
-        <TableCell colSpan={totalColumns} align="center" sx={{ py: 4 }}>
-          <Typography color="text.secondary">No matching alerts</Typography>
-        </TableCell>
-      </TableRow>
-    );
-  } else if (isGrouped) {
-    tableBodyRows = groups.map((group) => (
-      <AlertGroupRow
-        key={group.key}
-        group={group}
-        groupBy={groupBy}
-        groupBySet={groupBySet}
-        expanded={expandedGroups.has(group.key)}
-        allowedActions={effectiveActions}
-        columnDefs={columnDefs}
-        columnKeySet={columnKeySet}
-        labelColorMappings={labelColorMappings}
-        mappingsByKey={mappingsByKey}
-        runbookAnnotationKey={runbookAnnotationKey}
-        showLabels={showLabels}
-        hiddenLabelSet={hiddenLabelSet}
-        links={configuredLinks}
-        variableState={variableState}
-        onToggle={handleToggleGroup}
-        onSilence={handleSetSilenceTarget}
-        duplicateCounts={duplicateCounts}
-        showDuplicates={hasDuplicates}
-      />
-    ));
-  } else {
-    tableBodyRows = ungroupedKeyedAlerts.map(({ alert, key }) => (
-      <AlertRow
-        key={key}
-        alert={alert}
-        grouped={false}
-        groupBySet={groupBySet}
-        allowedActions={effectiveActions}
-        columnDefs={columnDefs}
-        columnKeySet={columnKeySet}
-        mappingsByKey={mappingsByKey}
-        runbookAnnotationKey={runbookAnnotationKey}
-        showLabels={showLabels}
-        hiddenLabelSet={hiddenLabelSet}
-        links={configuredLinks}
-        variableState={variableState}
-        onSilence={handleSetSilenceTarget}
-        duplicateCount={duplicateCounts.get(alert)}
-        showDuplicates={hasDuplicates}
-      />
-    ));
   }
 
   return (
@@ -1274,78 +1425,16 @@ export function AlertTablePanel({ spec, queryResults, contentDimensions }: Alert
           </Stack>
         )}
       </Stack>
-      <TableContainer sx={{ flex: 1, minHeight: 0, overflow: 'auto', scrollbarGutter: 'stable' }}>
-        <Table
-          size="small"
-          stickyHeader
-          sx={(theme) => ({
-            tableLayout: 'fixed',
-            minWidth:
-              statusColumnWidth +
-              alertNameMinWidth +
-              columnDefs.length * 100 +
-              (hasDuplicates ? 100 : 0) +
-              (showLabels ? 180 : 0) +
-              (showActionsColumn ? actionsColumnWidth : 0),
-            '& .MuiTableCell-root:not([colspan])': {
-              fontSize: theme.typography.body1.fontSize,
-              lineHeight: theme.typography.body1.lineHeight,
-              py: 1,
-            },
-          })}
-        >
-          <TableHead>
-            <TableRow>
-              <TableCell
-                sx={{ width: statusColumnWidth }}
-                sortDirection={sortState?.columnName === SORT_COL_STATUS ? sortState.direction : false}
-              >
-                <TableSortLabel
-                  active={sortState?.columnName === SORT_COL_STATUS}
-                  direction={sortState?.columnName === SORT_COL_STATUS ? sortState.direction : 'asc'}
-                  onClick={() => handleSortClick(SORT_COL_STATUS, 'status')}
-                >
-                  Status
-                </TableSortLabel>
-              </TableCell>
-              <TableCell
-                sx={alertNameColumnWidth ? { width: alertNameColumnWidth } : undefined}
-                sortDirection={sortState?.columnName === SORT_COL_ALERTNAME ? sortState.direction : false}
-              >
-                <TableSortLabel
-                  active={sortState?.columnName === SORT_COL_ALERTNAME}
-                  direction={sortState?.columnName === SORT_COL_ALERTNAME ? sortState.direction : 'asc'}
-                  onClick={() => handleSortClick(SORT_COL_ALERTNAME, 'alphabetical')}
-                >
-                  Alert Name
-                </TableSortLabel>
-              </TableCell>
-              {columnDefs.map((col, colIdx) => (
-                <TableCell
-                  key={colIdx}
-                  sortDirection={sortState?.columnName === col.name ? sortState.direction : false}
-                >
-                  {col.enableSorting !== false ? (
-                    <TableSortLabel
-                      active={sortState?.columnName === col.name}
-                      direction={sortState?.columnName === col.name ? sortState.direction : 'asc'}
-                      onClick={() => handleSortClick(col.name, col.sortMode)}
-                    >
-                      {col.header ?? col.name}
-                    </TableSortLabel>
-                  ) : (
-                    (col.header ?? col.name)
-                  )}
-                </TableCell>
-              ))}
-              {hasDuplicates && <TableCell sx={{ width: 100 }}>Duplicates</TableCell>}
-              {showLabels && <TableCell sx={columnDefs.length > 0 ? { width: '18%' } : undefined}>Labels</TableCell>}
-              {showActionsColumn && <TableCell sx={{ width: actionsColumnWidth }}>Actions</TableCell>}
-            </TableRow>
-          </TableHead>
-          <TableBody>{tableBodyRows}</TableBody>
-        </Table>
-      </TableContainer>
+      <TableVirtuoso
+        style={{ flex: 1, minHeight: 0 }}
+        data={tableRows}
+        context={rowContext}
+        components={ALERT_TABLE_COMPONENTS}
+        computeItemKey={getAlertTableRowKey}
+        itemContent={renderAlertTableRowCells}
+        increaseViewportBy={OVERSCAN_PX}
+        fixedHeaderContent={renderTableHeader}
+      />
       <SilenceForm
         key={silenceKey}
         open={!!silenceTarget}

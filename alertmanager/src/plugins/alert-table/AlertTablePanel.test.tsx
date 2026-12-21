@@ -18,6 +18,8 @@ import type { Alert, AlertsData } from '@perses-dev/spec';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactElement, ReactNode } from 'react';
+import { VirtuosoMockContext } from 'react-virtuoso';
 
 import type { AlertTableOptions } from './alert-table-model';
 import { AlertTablePanel } from './AlertTablePanel';
@@ -38,6 +40,13 @@ vi.mock('@perses-dev/plugin-system', async (importOriginal) => {
 
 const SPEC: AlertTableOptions = { defaultGroupBy: [] };
 const CONTENT_DIMENSIONS = { width: 800, height: 600 };
+
+// jsdom has no layout, so give the virtualized table a viewport large enough to render every test row.
+const VIRTUOSO_MOCK = { viewportHeight: 10_000, itemHeight: 40 };
+
+function VirtuosoTestWrapper({ children }: { children: ReactNode }): ReactElement {
+  return <VirtuosoMockContext.Provider value={VIRTUOSO_MOCK}>{children}</VirtuosoMockContext.Provider>;
+}
 
 const makeAlert = (id: string, overrides: Partial<Alert> = {}): Alert => ({
   id,
@@ -75,6 +84,7 @@ const renderPanel = (
         <AlertTablePanel spec={spec} queryResults={queryResults} contentDimensions={CONTENT_DIMENSIONS} />
       </SnackbarProvider>
     </QueryClientProvider>,
+    { wrapper: VirtuosoTestWrapper },
   );
   if (expandAll) {
     const expandAllButton = screen.queryByRole('button', { name: 'Expand all groups' });
@@ -555,6 +565,7 @@ describe('AlertTablePanel expandable inline details', () => {
           />
         </SnackbarProvider>
       </QueryClientProvider>,
+      { wrapper: VirtuosoTestWrapper },
     );
 
     // Two groups start collapsed
@@ -603,5 +614,63 @@ describe('AlertTablePanel expandable inline details', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+const makeAlerts = (count: number): Alert[] =>
+  Array.from({ length: count }, (_, i) => {
+    const id = String(i).padStart(4, '0');
+    return makeAlert(id, { labels: { alertname: `Alert-${id}`, severity: 'critical' } });
+  });
+
+const SMALL_VIEWPORT_MOCK = { viewportHeight: 400, itemHeight: 40 };
+
+function SmallViewportWrapper({ children }: { children: ReactNode }): ReactElement {
+  return <VirtuosoMockContext.Provider value={SMALL_VIEWPORT_MOCK}>{children}</VirtuosoMockContext.Provider>;
+}
+
+describe('AlertTablePanel virtualization', () => {
+  it('mounts only the rows within the viewport of a large flat table', () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SnackbarProvider>
+          <AlertTablePanel
+            spec={{ defaultGroupBy: [] }}
+            queryResults={makeQueryResults(makeAlerts(1000))}
+            contentDimensions={CONTENT_DIMENSIONS}
+          />
+        </SnackbarProvider>
+      </QueryClientProvider>,
+      { wrapper: SmallViewportWrapper },
+    );
+
+    expect(screen.getByText('1000 alerts')).toBeInTheDocument();
+    expect(screen.getByText('Alert-0000')).toBeInTheDocument();
+    expect(screen.queryByText('Alert-0999')).not.toBeInTheDocument();
+    const mountedAlertRows = screen.getAllByRole('button', { name: /^Expand Alert-\d+ details$/ });
+    expect(mountedAlertRows.length).toBeGreaterThan(0);
+    expect(mountedAlertRows.length).toBeLessThan(100);
+  });
+
+  it('keeps alert details open when sorting moves the alert to another row', () => {
+    renderPanel(
+      [
+        makeAlert('a', { labels: { alertname: 'Alert-a' }, annotations: { summary: 'Summary A' } }),
+        makeAlert('b', { labels: { alertname: 'Alert-b' }, annotations: { summary: 'Summary B' } }),
+      ],
+      { defaultGroupBy: [] },
+    );
+
+    userEvent.click(screen.getByText('Alert-a'));
+    expect(screen.getByText('Summary A')).toBeInTheDocument();
+
+    userEvent.click(screen.getByRole('button', { name: 'Alert Name' }));
+    userEvent.click(screen.getByRole('button', { name: 'Alert Name' }));
+
+    const rowTexts = screen.getAllByRole('row').map((row) => row.textContent ?? '');
+    const alertARow = rowTexts.findIndex((text) => text.includes('Alert-a') && !text.includes('Summary A'));
+    expect(alertARow).toBeGreaterThan(rowTexts.findIndex((text) => text.includes('Alert-b')));
+    expect(screen.getByText('Summary A')).toBeInTheDocument();
+    expect(screen.queryByText('Summary B')).not.toBeInTheDocument();
   });
 });
