@@ -20,12 +20,40 @@ import (
 
 const PluginKind = "GaugeChart"
 
+// GaugeMode represents the visualization mode of the gauge chart.
+type GaugeMode string
+
+const (
+	ModeClassic GaugeMode = "classic"
+	ModeRing    GaugeMode = "ring"
+)
+
+// RingLayout represents the layout mode for ring visualization.
+type RingLayout string
+
+const (
+	RingLayoutStack      RingLayout = "stack"
+	RingLayoutConcentric RingLayout = "concentric"
+)
+
+// RingSpec contains configuration for ring mode visualization.
+type RingSpec struct {
+	Layout         RingLayout `json:"layout,omitempty" yaml:"layout,omitempty"`
+	ShowThresholds *bool      `json:"showThresholds,omitempty" yaml:"showThresholds,omitempty"`
+	StartAngle     *float64   `json:"startAngle,omitempty" yaml:"startAngle,omitempty"`
+	EndAngle       *float64   `json:"endAngle,omitempty" yaml:"endAngle,omitempty"`
+	Thickness      *float64   `json:"thickness,omitempty" yaml:"thickness,omitempty"`
+	RoundCap       *bool      `json:"roundCap,omitempty" yaml:"roundCap,omitempty"`
+}
+
 type PluginSpec struct {
 	Calculation common.Calculation `json:"calculation" yaml:"calculation"`
 	Format      *common.Format     `json:"format,omitempty" yaml:"format,omitempty"`
 	Thresholds  *common.Thresholds `json:"thresholds,omitempty" yaml:"thresholds,omitempty"`
 	Max         float64            `json:"max,omitempty" yaml:"max,omitempty"`
 	Legend      *LegendSpec        `json:"legend,omitempty" yaml:"legend,omitempty"`
+	Mode        GaugeMode          `json:"mode,omitempty" yaml:"mode,omitempty"`
+	Ring        *RingSpec          `json:"ring,omitempty" yaml:"ring,omitempty"`
 }
 
 type LegendSpec struct {

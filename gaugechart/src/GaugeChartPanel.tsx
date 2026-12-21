@@ -59,7 +59,14 @@ function getResponsiveValueFontSize(
 ): string {
   const MIN_SIZE = 8;
   const MAX_SIZE = 64;
-  const formattedValue = typeof value === 'number' ? formatValue(value, format) : `${value}`;
+  let formattedValue: string;
+  if (typeof value === 'number' && !Number.isNaN(value)) {
+    formattedValue = formatValue(value, format);
+  } else if (typeof value === 'number' && Number.isNaN(value)) {
+    formattedValue = 'Invalid numeric value';
+  } else {
+    formattedValue = `${value}`;
+  }
 
   const valueTextLength = Math.max(formattedValue.length, 6); // Ensure a minimum length to avoid overly large text for short values
   const availableSpace = Math.min(width, height);
@@ -86,7 +93,7 @@ export type GaugeChartPanelProps = PanelProps<GaugeChartOptions, TimeSeriesData>
 
 export function GaugeChartPanel(props: GaugeChartPanelProps): ReactElement | null {
   const { spec: pluginSpec, contentDimensions, queryResults } = props;
-  const { calculation, max, legend } = pluginSpec;
+  const { calculation, max, legend, mode = 'classic', ring } = pluginSpec;
 
   const { thresholds: thresholdsColors } = useChartsTheme();
 
@@ -121,6 +128,8 @@ export function GaugeChartPanel(props: GaugeChartPanelProps): ReactElement | nul
     return seriesData;
   }, [queryResults, calculation, showLegend]);
 
+  const isConcentricMode = mode === 'ring' && ring?.layout === 'concentric';
+
   if (!contentDimensions) return null;
 
   // needed for end value of last threshold color segment
@@ -130,9 +139,11 @@ export function GaugeChartPanel(props: GaugeChartPanelProps): ReactElement | nul
   }
   const axisLineColors = convertThresholds(thresholds, format, thresholdMax, thresholdsColors);
 
-  // accounts for showing a separate chart for each time series
-  let chartWidth = contentDimensions.width / gaugeData.length - PANEL_PADDING_OFFSET;
-  if (chartWidth < GAUGE_MIN_WIDTH && gaugeData.length > 1) {
+  // For concentric mode, use full width; for stack/classic, divide by series count
+  let chartWidth = isConcentricMode
+    ? contentDimensions.width
+    : contentDimensions.width / gaugeData.length - PANEL_PADDING_OFFSET;
+  if (!isConcentricMode && chartWidth < GAUGE_MIN_WIDTH && gaugeData.length > 1) {
     // enables horizontal scroll when charts overflow outside of panel
     chartWidth = GAUGE_MIN_WIDTH;
   }
@@ -172,10 +183,37 @@ export function GaugeChartPanel(props: GaugeChartPanelProps): ReactElement | nul
         valueFontSize={emptyValueFontSize}
         progressWidth={emptyProgressWidth}
         titleFontSize={emptyTitleFontSize}
+        mode={mode}
+        ring={ring}
       />
     );
   }
 
+  // Concentric mode: single chart with all series
+  if (isConcentricMode) {
+    return (
+      <GaugeChartBase
+        width={contentDimensions.width}
+        height={contentDimensions.height}
+        data={gaugeData}
+        format={format}
+        axisLine={axisLine}
+        max={thresholdMax}
+        valueFontSize={getResponsiveValueFontSize(
+          gaugeData[0]?.value ?? null,
+          format,
+          contentDimensions.width,
+          contentDimensions.height,
+        )}
+        progressWidth={progressWidth}
+        titleFontSize={titleFontSize}
+        mode={mode}
+        ring={ring}
+      />
+    );
+  }
+
+  // Classic or ring+stack mode: horizontal stack of individual charts
   const hasMultipleCharts = gaugeData.length > 1;
 
   return (
@@ -223,6 +261,8 @@ export function GaugeChartPanel(props: GaugeChartPanelProps): ReactElement | nul
                 )}
                 progressWidth={progressWidth}
                 titleFontSize={titleFontSize}
+                mode={mode}
+                ring={ring}
               />
             )}
           </Box>

@@ -120,4 +120,254 @@ describe('GaugeChartOptionsEditorSettings', () => {
     expect(onChange).toHaveBeenCalledTimes(2);
     expect(maxValue).toBe(5);
   });
+
+  it('ring controls are hidden when mode is omitted or classic', () => {
+    renderGaugeChartOptionsEditorSettings({
+      calculation: 'last-number',
+      format: { unit: 'decimal' },
+    });
+    expect(screen.queryByRole('group', { name: 'Ring layout' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: 'Show threshold ring' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('spinbutton', { name: /Start angle/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('spinbutton', { name: /End angle/ })).not.toBeInTheDocument();
+  });
+
+  it('ring controls are hidden when mode is explicitly classic', () => {
+    renderGaugeChartOptionsEditorSettings({
+      calculation: 'last-number',
+      format: { unit: 'decimal' },
+      mode: 'classic',
+    });
+    expect(screen.queryByRole('group', { name: 'Ring layout' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: 'Show threshold ring' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('spinbutton', { name: /Start angle/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('spinbutton', { name: /End angle/ })).not.toBeInTheDocument();
+  });
+
+  it('switching to ring mode reveals ring controls and updates spec.mode', async () => {
+    const onChange = vi.fn();
+    renderGaugeChartOptionsEditorSettings(
+      {
+        calculation: 'last-number',
+        format: { unit: 'decimal' },
+      },
+      onChange,
+    );
+    // Initially ring controls should not be visible
+    expect(screen.queryByRole('group', { name: 'Ring layout' })).not.toBeInTheDocument();
+
+    // Click on Ring button
+    const modeButtons = screen.getAllByRole('button');
+    const ringButton = modeButtons.find((btn) => btn.textContent === 'Ring');
+    expect(ringButton).toBeInTheDocument();
+    await userEvent.click(ringButton!);
+
+    // Should have called onChange with mode: 'ring'
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mode: 'ring',
+      }),
+    );
+
+    // Wait for ring controls to appear
+    const ringLayoutControls = await screen.findByRole('group', { name: 'Ring layout' });
+    expect(ringLayoutControls).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Show threshold ring' })).toBeInTheDocument();
+    expect(screen.getByRole('spinbutton', { name: /Start angle/ })).toBeInTheDocument();
+    expect(screen.getByRole('spinbutton', { name: /End angle/ })).toBeInTheDocument();
+  });
+
+  it('ring layout can be changed from stack to concentric', async () => {
+    const onChange = vi.fn();
+    renderGaugeChartOptionsEditorSettings(
+      {
+        calculation: 'last-number',
+        format: { unit: 'decimal' },
+        mode: 'ring',
+        ring: { layout: 'stack' },
+      },
+      onChange,
+    );
+
+    const ringLayoutButtons = screen.getByRole('group', { name: 'Ring layout' });
+    const concentricButton = Array.from(ringLayoutButtons.querySelectorAll('button')).find(
+      (btn) => btn.textContent === 'Concentric',
+    );
+    expect(concentricButton).toBeInTheDocument();
+    await userEvent.click(concentricButton!);
+
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ring: expect.objectContaining({
+          layout: 'concentric',
+        }),
+      }),
+    );
+  });
+
+  it('show threshold ring switch can be toggled', async () => {
+    const onChange = vi.fn();
+    renderGaugeChartOptionsEditorSettings(
+      {
+        calculation: 'last-number',
+        format: { unit: 'decimal' },
+        mode: 'ring',
+        ring: { showThresholds: false },
+      },
+      onChange,
+    );
+
+    const thresholdSwitch = screen.getByRole('checkbox', { name: 'Show threshold ring' });
+    expect(thresholdSwitch).toBeInTheDocument();
+    await userEvent.click(thresholdSwitch);
+
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ring: expect.objectContaining({
+          showThresholds: true,
+        }),
+      }),
+    );
+  });
+
+  it('start angle can be modified', async () => {
+    let startAngleValue: number | undefined = undefined;
+    const onChange = vi.fn((e) => {
+      startAngleValue = e.ring?.startAngle;
+    });
+    renderGaugeChartOptionsEditorSettings(
+      {
+        calculation: 'last-number',
+        format: { unit: 'decimal' },
+        mode: 'ring',
+        ring: { startAngle: 90 },
+      },
+      onChange,
+    );
+
+    const startAngleInput = screen.getByRole('spinbutton', { name: /Start angle/ });
+    expect(startAngleInput).toBeInTheDocument();
+    await userEvent.clear(startAngleInput);
+    await userEvent.type(startAngleInput, '180');
+
+    expect(onChange).toHaveBeenCalled();
+    expect(startAngleValue).toBe(180);
+  });
+
+  it('end angle can be modified', async () => {
+    let endAngleValue: number | undefined = undefined;
+    const onChange = vi.fn((e) => {
+      endAngleValue = e.ring?.endAngle;
+    });
+    renderGaugeChartOptionsEditorSettings(
+      {
+        calculation: 'last-number',
+        format: { unit: 'decimal' },
+        mode: 'ring',
+        ring: { endAngle: -270 },
+      },
+      onChange,
+    );
+
+    const endAngleInput = screen.getByRole('spinbutton', { name: /End angle/ });
+    expect(endAngleInput).toBeInTheDocument();
+    await userEvent.clear(endAngleInput);
+    await userEvent.type(endAngleInput, '-180');
+
+    expect(onChange).toHaveBeenCalled();
+    expect(endAngleValue).toBe(-180);
+  });
+
+  it('empty start angle resets to undefined', async () => {
+    let startAngleValue: number | undefined = 90;
+    const onChange = vi.fn((e) => {
+      startAngleValue = e.ring?.startAngle;
+    });
+    renderGaugeChartOptionsEditorSettings(
+      {
+        calculation: 'last-number',
+        format: { unit: 'decimal' },
+        mode: 'ring',
+        ring: { startAngle: 90 },
+      },
+      onChange,
+    );
+
+    const startAngleInput = screen.getByRole('spinbutton', { name: /Start angle/ });
+    await userEvent.clear(startAngleInput);
+
+    expect(onChange).toHaveBeenCalled();
+    expect(startAngleValue).toBeUndefined();
+  });
+
+  it('empty end angle resets to undefined', async () => {
+    let endAngleValue: number | undefined = -270;
+    const onChange = vi.fn((e) => {
+      endAngleValue = e.ring?.endAngle;
+    });
+    renderGaugeChartOptionsEditorSettings(
+      {
+        calculation: 'last-number',
+        format: { unit: 'decimal' },
+        mode: 'ring',
+        ring: { endAngle: -270 },
+      },
+      onChange,
+    );
+
+    const endAngleInput = screen.getByRole('spinbutton', { name: /End angle/ });
+    await userEvent.clear(endAngleInput);
+
+    expect(onChange).toHaveBeenCalled();
+    expect(endAngleValue).toBeUndefined();
+  });
+
+  it('thickness can be modified and cleared', async () => {
+    let thicknessValue: number | undefined = undefined;
+    const onChange = vi.fn((e) => {
+      thicknessValue = e.ring?.thickness;
+    });
+    renderGaugeChartOptionsEditorSettings(
+      {
+        calculation: 'last-number',
+        format: { unit: 'decimal' },
+        mode: 'ring',
+      },
+      onChange,
+    );
+
+    const thicknessInput = screen.getByRole('spinbutton', { name: /Thickness/ });
+    expect(thicknessInput).toBeInTheDocument();
+    await userEvent.type(thicknessInput, '14');
+
+    expect(onChange).toHaveBeenCalled();
+    expect(thicknessValue).toBe(14);
+
+    await userEvent.clear(thicknessInput);
+    expect(thicknessValue).toBeUndefined();
+  });
+
+  it('round cap switch defaults to true and can be toggled', async () => {
+    const onChange = vi.fn();
+    renderGaugeChartOptionsEditorSettings(
+      {
+        calculation: 'last-number',
+        format: { unit: 'decimal' },
+        mode: 'ring',
+      },
+      onChange,
+    );
+
+    const roundCapSwitch = screen.getByRole('checkbox', { name: 'Round cap' });
+    expect(roundCapSwitch).toBeChecked();
+    await userEvent.click(roundCapSwitch);
+
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ring: expect.objectContaining({
+          roundCap: false,
+        }),
+      }),
+    );
+  });
 });
