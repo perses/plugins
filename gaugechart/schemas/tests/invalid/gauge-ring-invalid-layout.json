@@ -1,0 +1,8 @@
+{
+  "kind": "GaugeChart",
+  "spec": {
+    "calculation": "last-number",
+    "mode": "ring",
+    "ring": { "layout": "spiral" }
+  }
+}

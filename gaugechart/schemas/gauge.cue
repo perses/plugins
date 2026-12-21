@@ -37,6 +37,11 @@ spec: close({
 	showThresholds?: bool
 	startAngle?:     number
 	endAngle?:       number
-	thickness?:      number & >0
+	thickness?:      number & >0 // width of each ring, in pixels
 	roundCap?:       bool
+
+	// equal angles would draw an empty arc
+	if startAngle != _|_ && endAngle != _|_ {
+		_angles: startAngle & !=endAngle
+	}
 })

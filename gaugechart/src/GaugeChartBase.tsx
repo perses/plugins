@@ -190,7 +190,7 @@ function generateRingModeOption(
     const hasTitle = Boolean(data.label);
     const stackTitleOffsetY = Math.max(12, Math.round(stackValuePx * 0.65 + 4));
     const valueHalfW = (formattedText.length * stackValuePx * 0.65) / 2;
-    const titleHalfW = hasTitle ? (Math.min(data.label.length, 16) * titleFontSize * 0.6) / 2 : 0;
+    const titleHalfW = hasTitle ? Math.min(data.label.length * titleFontSize * 0.6, width * 0.8) / 2 : 0;
     const labelHalfW = Math.max(valueHalfW, titleHalfW);
     const labelHalfH = hasTitle
       ? Math.round(stackValuePx * 0.5 + stackTitleOffsetY + titleFontSize * 0.5) / 2
@@ -286,8 +286,10 @@ function generateRingModeOption(
       text = 'Invalid numeric value';
     } else if (item.value === null) {
       text = 'null';
+    } else if (item.value === undefined) {
+      text = 'N/A';
     } else {
-      text = formatValue((item.value ?? 0) as number, format) ?? 'N/A';
+      text = formatValue(item.value, format) ?? 'N/A';
     }
     return Math.max(maxLen, text.length);
   }, 1);
@@ -309,7 +311,14 @@ function generateRingModeOption(
     ? titleOffsetFromDetail + Math.round(concentricTitlePx * 0.5 + concentricValuePx * 0.5) + itemGap
     : concentricValuePx + itemGap;
   const startY = -Math.round(((visibleCount - 1) * blockStep + titleOffsetFromDetail) / 2);
-  const concentricLabelHalfW = (longestVisibleTextLen * concentricValuePx * 0.65) / 2;
+  const longestVisibleTitleLen = hasTitles
+    ? seriesArray.slice(0, visibleCount).reduce((maxLen, item) => Math.max(maxLen, item.label.length), 0)
+    : 0;
+  const concentricValueHalfW = (longestVisibleTextLen * concentricValuePx * 0.65) / 2;
+  const concentricTitleHalfW = hasTitles
+    ? Math.min(longestVisibleTitleLen * concentricTitlePx * 0.6, width * 0.8) / 2
+    : 0;
+  const concentricLabelHalfW = Math.max(concentricValueHalfW, concentricTitleHalfW);
   const concentricLabelHalfH = Math.abs(startY) + concentricValuePx * 0.6;
   const concentricCenter = getArcCenter(startAngle, endAngle, width, height, concentricLabelHalfW, concentricLabelHalfH);
 
@@ -322,7 +331,7 @@ function generateRingModeOption(
         show: true,
         overlap: false,
         roundCap,
-        ...(ring?.thickness !== undefined ? { width: ring.thickness } : {}),
+        width: effectiveProgressWidth,
         itemStyle: {
           borderRadius: 0,
         },
@@ -331,7 +340,7 @@ function generateRingModeOption(
         roundCap,
         lineStyle: {
           color: [[1, trackColor]],
-          ...(ring?.thickness !== undefined ? { width: ring.thickness } : {}),
+          width: effectiveProgressWidth,
         },
       },
       pointer: { show: false },
@@ -360,12 +369,15 @@ function generateRingModeOption(
         const itemColor = colorStops.find(([stop]) => fraction <= stop)?.[1] ?? colorStops.at(-1)?.[1];
         const isNaN = Number.isNaN(item.value);
         const isNull = item.value === null;
+        const isUndefined = item.value === undefined;
 
         let detailFormatter: ConcentricDetailFormatter;
         if (isNaN) {
           detailFormatter = (): string => 'Invalid numeric value';
         } else if (isNull) {
           detailFormatter = (): string => 'null';
+        } else if (isUndefined) {
+          detailFormatter = (): string => 'N/A';
         } else {
           detailFormatter = (value: number): string => formatValue(value, format) ?? 'N/A';
         }
@@ -374,10 +386,10 @@ function generateRingModeOption(
         const titleY = detailY + titleOffsetFromDetail;
 
         return {
-          value: isNaN || isNull ? 0 : itemValueNum,
+          value: isNaN || isNull || isUndefined ? 0 : itemValueNum,
           name: item.label,
           itemStyle: {
-            color: isNaN || isNull ? trackColor : itemColor,
+            color: isNaN || isNull || isUndefined ? trackColor : itemColor,
           },
           detail:
             index < MAX_CONCENTRIC_CENTER_LABELS
@@ -433,7 +445,7 @@ function generateRingModeOption(
 
   return {
     title: { show: false },
-    tooltip: { show: true },
+    tooltip: { show: true, renderMode: 'richText' },
     series,
   };
 }

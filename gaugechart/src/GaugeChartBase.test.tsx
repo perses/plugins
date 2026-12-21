@@ -714,4 +714,126 @@ describe('ring mode', () => {
     expect(centerPctX).toBeGreaterThan(55);
     expect(centerPctX).toBeLessThan(75);
   });
+
+  it('uses richText tooltip, responsive progressWidth, and formats undefined values as N/A in concentric mode', () => {
+    const setOption = vi.fn();
+    vi.mocked(init).mockReturnValue({
+      setOption,
+      resize: vi.fn(),
+      dispose: vi.fn(),
+    } as unknown as ReturnType<typeof init>);
+
+    render(
+      <ChartsProvider chartsTheme={testChartsTheme}>
+        <GaugeChartBase
+          width={300}
+          height={300}
+          data={[
+            { value: 25, label: 'CPU' },
+            { value: undefined, label: 'Memory' },
+          ]}
+          format={{ unit: 'percent' }}
+          axisLine={{ lineStyle: { color: [[1, 'green']] } }}
+          max={100}
+          valueFontSize="24px"
+          progressWidth={22}
+          titleFontSize={14}
+          mode="ring"
+          ring={{ layout: 'concentric' }}
+        />
+      </ChartsProvider>,
+    );
+
+    const option = setOption.mock.calls[0]?.[0];
+    expect(option.tooltip).toEqual({ show: true, renderMode: 'richText' });
+    expect(option.series[0].progress.width).toBe(22);
+    expect(option.series[0].axisLine.lineStyle.width).toBe(22);
+
+    const undefinedEntry = option.series[0].data[1];
+    expect(undefinedEntry.value).toBe(0);
+    expect(undefinedEntry.itemStyle.color).toBe('rgba(127,127,127,0.35)');
+    expect(undefinedEntry.detail.formatter(0)).toBe('N/A');
+  });
+
+  it('accounts for long titles when centering side-facing arcs in stack and concentric modes', () => {
+    const setOption = vi.fn();
+    vi.mocked(init).mockReturnValue({
+      setOption,
+      resize: vi.fn(),
+      dispose: vi.fn(),
+    } as unknown as ReturnType<typeof init>);
+
+    const longLabel = 'Very Long Datasource Series Label Beyond Sixteen Chars';
+
+    render(
+      <ChartsProvider chartsTheme={testChartsTheme}>
+        <GaugeChartBase
+          width={300}
+          height={300}
+          data={{ value: 50, label: 'Short' }}
+          format={{ unit: 'percent' }}
+          axisLine={{ lineStyle: { color: [[1, 'green']] } }}
+          max={100}
+          valueFontSize="24px"
+          progressWidth={18}
+          titleFontSize={14}
+          mode="ring"
+          ring={{ layout: 'stack', startAngle: 90, endAngle: -90 }}
+        />
+        <GaugeChartBase
+          width={300}
+          height={300}
+          data={{ value: 50, label: longLabel }}
+          format={{ unit: 'percent' }}
+          axisLine={{ lineStyle: { color: [[1, 'green']] } }}
+          max={100}
+          valueFontSize="24px"
+          progressWidth={18}
+          titleFontSize={14}
+          mode="ring"
+          ring={{ layout: 'stack', startAngle: 90, endAngle: -90 }}
+        />
+        <GaugeChartBase
+          width={300}
+          height={300}
+          data={[
+            { value: 50, label: 'Short' },
+            { value: 75, label: 'Short 2' },
+          ]}
+          format={{ unit: 'percent' }}
+          axisLine={{ lineStyle: { color: [[1, 'green']] } }}
+          max={100}
+          valueFontSize="24px"
+          progressWidth={18}
+          titleFontSize={14}
+          mode="ring"
+          ring={{ layout: 'concentric', startAngle: 90, endAngle: -90 }}
+        />
+        <GaugeChartBase
+          width={300}
+          height={300}
+          data={[
+            { value: 50, label: longLabel },
+            { value: 75, label: 'Short 2' },
+          ]}
+          format={{ unit: 'percent' }}
+          axisLine={{ lineStyle: { color: [[1, 'green']] } }}
+          max={100}
+          valueFontSize="24px"
+          progressWidth={18}
+          titleFontSize={14}
+          mode="ring"
+          ring={{ layout: 'concentric', startAngle: 90, endAngle: -90 }}
+        />
+      </ChartsProvider>,
+    );
+
+    const shortStackX = Number.parseFloat(setOption.mock.calls[0]?.[0].series[0].center[0]);
+    const longStackX = Number.parseFloat(setOption.mock.calls[1]?.[0].series[0].center[0]);
+    expect(longStackX).toBeGreaterThan(shortStackX);
+
+    const shortConcentricX = Number.parseFloat(setOption.mock.calls[2]?.[0].series[0].center[0]);
+    const longConcentricX = Number.parseFloat(setOption.mock.calls[3]?.[0].series[0].center[0]);
+    expect(longConcentricX).toBeGreaterThan(shortConcentricX);
+  });
 });
