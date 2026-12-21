@@ -27,6 +27,6 @@ export function isDefaultJsonDatasourceSelector(datasourceSelectValue: Datasourc
 
 export function isJsonDatasourceSelector(
   datasourceSelectValue: DatasourceSelectValue,
-): datasourceSelectValue is JsonDatasourceSelector {
+): datasourceSelectValue is DatasourceSelectValue<JsonDatasourceSelector> {
   return isVariableDatasource(datasourceSelectValue) || datasourceSelectValue.kind === DATASOURCE_KIND;
 }

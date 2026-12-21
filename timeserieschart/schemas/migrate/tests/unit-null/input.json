@@ -1,1 +1,1 @@
-{"type":"timeseries","fieldConfig":{"defaults":{"unit":null}}}
+{ "type": "timeseries", "fieldConfig": { "defaults": { "unit": null } } }

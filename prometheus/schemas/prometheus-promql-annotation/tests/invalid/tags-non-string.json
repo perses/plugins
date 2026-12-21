@@ -2,9 +2,6 @@
   "kind": "PrometheusPromQLAnnotation",
   "spec": {
     "expr": "up",
-    "tags": [
-      "service",
-      42
-    ]
+    "tags": ["service", 42]
   }
 }

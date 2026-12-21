@@ -1,1 +1,1 @@
-{"kind":"StatChart","spec":{"calculation":"last","format":{"unit":"decimal","decimalPlaces":0}}}
+{ "kind": "StatChart", "spec": { "calculation": "last", "format": { "unit": "decimal", "decimalPlaces": 0 } } }

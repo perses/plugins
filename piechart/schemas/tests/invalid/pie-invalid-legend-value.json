@@ -4,9 +4,7 @@
     "calculation": "last",
     "legend": {
       "position": "bottom",
-      "values": [
-        "last"
-      ]
+      "values": ["last"]
     }
   }
 }

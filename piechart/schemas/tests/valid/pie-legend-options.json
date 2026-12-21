@@ -6,10 +6,7 @@
       "position": "right",
       "mode": "table",
       "size": "small",
-      "values": [
-        "abs",
-        "relative"
-      ]
+      "values": ["abs", "relative"]
     }
   }
 }

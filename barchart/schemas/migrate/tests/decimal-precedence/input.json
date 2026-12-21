@@ -1,1 +1,1 @@
-{"type":"bargauge","fieldConfig":{"defaults":{"decimals":0,"decimal":2}}}
+{ "type": "bargauge", "fieldConfig": { "defaults": { "decimals": 0, "decimal": 2 } } }

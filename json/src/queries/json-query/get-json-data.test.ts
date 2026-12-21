@@ -11,16 +11,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { vi, describe, it, expect, beforeEach } from 'vitest';
-
-const mockReplaceVariables = vi.hoisted(() => vi.fn((text: string, _variables: unknown) => text));
-vi.mock('@perses-dev/plugin-system', () => ({
-  replaceVariables: (text: string, variables: unknown): string => mockReplaceVariables(text, variables),
-}));
+import { describe, expect, it, vi } from 'vitest';
 
 import type { JsonDatasourceClient } from '../../datasources/json-datasource/json-datasource-types';
 import { getJsonData } from './get-json-data';
 import type { JsonQuerySpec } from './json-query-types';
+import { JsonQuery } from './JsonQuery';
 
 const makeClient = (): JsonDatasourceClient => ({
   options: { datasourceUrl: 'http://api.example' },
@@ -32,27 +28,60 @@ function createContext(client: JsonDatasourceClient): Parameters<typeof getJsonD
     variableState: {},
     datasourceStore: {
       getDatasource: vi.fn(),
-      getDatasourceClient: vi.fn(() => Promise.resolve(client)),
+      getDatasourceClient: vi.fn().mockResolvedValue(client),
       listDatasourceSelectItems: vi.fn(async () => []),
       getLocalDatasources: vi.fn(),
       setLocalDatasources: vi.fn(),
       getSavedDatasources: vi.fn(),
       setSavedDatasources: vi.fn(),
     },
-  } as unknown as Parameters<typeof getJsonData>[1];
+  };
 }
 
 describe('getJsonData', () => {
-  beforeEach(() => {
-    mockReplaceVariables.mockImplementation((text: string) => text);
+  it.each(['$source', '${source}'])('uses the datasource selected by %s', async (datasource) => {
+    const context = createContext(makeClient());
+    const selector = { kind: 'JsonDatasource', name: 'project-json' };
+    context.variableState = { source: { value: 'Project JSON', loading: false } };
+    vi.mocked(context.datasourceStore.listDatasourceSelectItems).mockResolvedValue([
+      { items: [{ name: 'Project JSON', selector }] },
+    ]);
+
+    await getJsonData({ endpointUrl: '/data', datasource }, context);
+
+    expect(context.datasourceStore.listDatasourceSelectItems).toHaveBeenCalledWith('JsonDatasource');
+    expect(context.datasourceStore.getDatasourceClient).toHaveBeenCalledWith(selector);
+  });
+
+  it('does not query the default datasource when a variable cannot be resolved', async () => {
+    const context = createContext(makeClient());
+    context.variableState = { source: { value: 'Unavailable JSON', loading: false } };
+
+    await expect(getJsonData({ endpointUrl: '/data', datasource: '$source' }, context)).rejects.toThrow(
+      'JSON datasource variable "$source" did not resolve to a JSON datasource.',
+    );
+    expect(context.datasourceStore.getDatasourceClient).not.toHaveBeenCalled();
+  });
+
+  it('tracks datasource variables with the other query dependencies', () => {
+    const context = createContext(makeClient());
+    const spec = { endpointUrl: '/$env', queryParams: { source: '$source' }, datasource: '${source}' };
+
+    expect(JsonQuery.dependsOn?.(spec, context)).toEqual({ variables: ['env', 'source'] });
+    expect(JsonQuery.dependsOn?.({ endpointUrl: '/data', datasource: '$source' }, context)).toEqual({
+      variables: ['source'],
+    });
   });
 
   it('calls client.query with the correct parameters', async () => {
     const client = makeClient();
     const spec: JsonQuerySpec = { endpointUrl: '/data', method: 'GET' };
 
-    await getJsonData(spec, createContext(client));
+    const context = createContext(client);
+    await getJsonData(spec, context);
 
+    expect(context.datasourceStore.listDatasourceSelectItems).not.toHaveBeenCalled();
+    expect(context.datasourceStore.getDatasourceClient).toHaveBeenCalledWith({ kind: 'JsonDatasource' });
     expect(client.query).toHaveBeenCalledWith({
       endpointUrl: '/data',
       method: 'GET',
@@ -98,42 +127,36 @@ describe('getJsonData', () => {
     expect(client.query).toHaveBeenCalledWith(expect.objectContaining({ method: 'POST', body }));
   });
 
-  it('passes variableState to replaceVariables for endpointUrl interpolation', async () => {
+  it('interpolates variables in the endpoint URL', async () => {
     const client = makeClient();
     const variableState = { env: { value: 'prod', loading: false } };
-    mockReplaceVariables.mockImplementation((text: string) => (text === '/api/$env/data' ? '/api/prod/data' : text));
     const spec: JsonQuerySpec = { endpointUrl: '/api/$env/data', method: 'GET' };
     const context = { ...createContext(client), variableState };
 
-    await getJsonData(spec, context as unknown as Parameters<typeof getJsonData>[1]);
+    await getJsonData(spec, context);
 
-    expect(mockReplaceVariables).toHaveBeenCalledWith('/api/$env/data', variableState);
     expect(client.query).toHaveBeenCalledWith(expect.objectContaining({ endpointUrl: '/api/prod/data' }));
   });
 
-  it('passes variableState to replaceVariables for each query param value', async () => {
+  it('interpolates variables in query parameter values', async () => {
     const client = makeClient();
     const variableState = { team: { value: 'ops', loading: false } };
-    mockReplaceVariables.mockImplementation((text: string) => (text === '$team' ? 'ops' : text));
     const spec: JsonQuerySpec = { endpointUrl: '/data', method: 'GET', queryParams: { team: '$team', env: 'prod' } };
     const context = { ...createContext(client), variableState };
 
-    await getJsonData(spec, context as unknown as Parameters<typeof getJsonData>[1]);
+    await getJsonData(spec, context);
 
-    expect(mockReplaceVariables).toHaveBeenCalledWith('$team', variableState);
     expect(client.query).toHaveBeenCalledWith(expect.objectContaining({ queryParams: { team: 'ops', env: 'prod' } }));
   });
 
-  it('passes variableState to replaceVariables for body interpolation', async () => {
+  it('interpolates variables in the body', async () => {
     const client = makeClient();
     const variableState = { env: { value: 'staging', loading: false } };
-    mockReplaceVariables.mockImplementation((text: string) => (text === '{"env":"$env"}' ? '{"env":"staging"}' : text));
     const spec: JsonQuerySpec = { endpointUrl: '/query', method: 'POST', body: '{"env":"$env"}' };
     const context = { ...createContext(client), variableState };
 
-    await getJsonData(spec, context as unknown as Parameters<typeof getJsonData>[1]);
+    await getJsonData(spec, context);
 
-    expect(mockReplaceVariables).toHaveBeenCalledWith('{"env":"$env"}', variableState);
     expect(client.query).toHaveBeenCalledWith(expect.objectContaining({ body: '{"env":"staging"}' }));
   });
 
