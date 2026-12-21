@@ -215,12 +215,7 @@ export function GaugeChartOptionsEditorSettings(props: GaugeChartOptionsEditorPr
               />
               <OptionsEditorControl
                 label="Show threshold ring"
-                control={
-                  <Switch
-                    onChange={handleShowThresholdsChange}
-                    checked={value.ring?.showThresholds ?? false}
-                  />
-                }
+                control={<Switch onChange={handleShowThresholdsChange} checked={value.ring?.showThresholds ?? false} />}
               />
               <OptionsEditorControl
                 label="Start angle"
@@ -258,12 +253,7 @@ export function GaugeChartOptionsEditorSettings(props: GaugeChartOptionsEditorPr
               />
               <OptionsEditorControl
                 label="Round cap"
-                control={
-                  <Switch
-                    onChange={handleRoundCapChange}
-                    checked={value.ring?.roundCap ?? true}
-                  />
-                }
+                control={<Switch onChange={handleRoundCapChange} checked={value.ring?.roundCap ?? true} />}
               />
             </>
           )}

@@ -178,9 +178,7 @@ function generateRingModeOption(
 
     type StackDetailFormatter = (value: number) => string;
     const detailFormatter: StackDetailFormatter =
-      data.value === null
-        ? (): string => 'null'
-        : (value: number): string => formatValue(value, format) ?? 'N/A';
+      data.value === null ? (): string => 'null' : (value: number): string => formatValue(value, format) ?? 'N/A';
 
     const formattedText = data.value === null ? 'null' : (formatValue(data.value as number, format) ?? 'N/A');
     const outerDiameter = Math.min(width, height) * (showThresholds ? 0.9 : 1);
@@ -301,12 +299,15 @@ function generateRingModeOption(
   const baseGap = hasTitles ? Math.max(8, Math.round(baseTitlePx * 0.7)) : Math.max(8, Math.round(baseValuePx * 0.35));
   const baseBlockStep = baseValuePx + baseTitlePx + baseGap;
   const totalBaseHeight = visibleCount * baseBlockStep;
-  const scale = visibleCount > 1 && totalBaseHeight > maxCenterHeight ? Math.max(0.45, maxCenterHeight / totalBaseHeight) : 1;
+  const scale =
+    visibleCount > 1 && totalBaseHeight > maxCenterHeight ? Math.max(0.45, maxCenterHeight / totalBaseHeight) : 1;
 
   const concentricValuePx = Math.max(8, Math.round(baseValuePx * scale));
   const concentricTitlePx = hasTitles ? Math.max(8, Math.round(baseTitlePx * scale)) : 0;
   const titleOffsetFromDetail = hasTitles ? Math.round(concentricValuePx * 0.6 + concentricTitlePx * 0.5 + 3) : 0;
-  const itemGap = hasTitles ? Math.max(6, Math.round(concentricTitlePx * 0.5)) : Math.max(6, Math.round(concentricValuePx * 0.35));
+  const itemGap = hasTitles
+    ? Math.max(6, Math.round(concentricTitlePx * 0.5))
+    : Math.max(6, Math.round(concentricValuePx * 0.35));
   const blockStep = hasTitles
     ? titleOffsetFromDetail + Math.round(concentricTitlePx * 0.5 + concentricValuePx * 0.5) + itemGap
     : concentricValuePx + itemGap;
@@ -320,7 +321,14 @@ function generateRingModeOption(
     : 0;
   const concentricLabelHalfW = Math.max(concentricValueHalfW, concentricTitleHalfW);
   const concentricLabelHalfH = Math.abs(startY) + concentricValuePx * 0.6;
-  const concentricCenter = getArcCenter(startAngle, endAngle, width, height, concentricLabelHalfW, concentricLabelHalfH);
+  const concentricCenter = getArcCenter(
+    startAngle,
+    endAngle,
+    width,
+    height,
+    concentricLabelHalfW,
+    concentricLabelHalfH,
+  );
 
   const series: GaugeSeriesOption[] = [
     {
@@ -451,7 +459,19 @@ function generateRingModeOption(
 }
 
 export function GaugeChartBase(props: GaugeChartBaseProps): ReactElement {
-  const { width, height, data, format, axisLine, max, valueFontSize, progressWidth, titleFontSize, mode = 'classic', ring } = props;
+  const {
+    width,
+    height,
+    data,
+    format,
+    axisLine,
+    max,
+    valueFontSize,
+    progressWidth,
+    titleFontSize,
+    mode = 'classic',
+    ring,
+  } = props;
   const chartsTheme = useChartsTheme();
   const theme = useTheme();
   const trackColor = theme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.12)' : 'rgba(127,127,127,0.35)';
@@ -515,9 +535,7 @@ export function GaugeChartBase(props: GaugeChartBaseProps): ReactElement {
     type DetailFormatter = (value: number) => string;
 
     const detailFormatter: DetailFormatter =
-      singleData.value === null
-        ? (): string => 'null'
-        : (value: number): string => formatValue(value, format) ?? 'N/A';
+      singleData.value === null ? (): string => 'null' : (value: number): string => formatValue(value, format) ?? 'N/A';
 
     return {
       title: {

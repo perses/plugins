@@ -590,7 +590,10 @@ describe('ring mode', () => {
     expect(option.series[1].tooltip).toEqual({ show: false });
 
     // Concentric tooltip formats NaN/null using raw series values instead of normalized 0
-    const tooltipFormatter = option.series[0].tooltip.formatter as (params: { dataIndex: number; name: string }) => string;
+    const tooltipFormatter = option.series[0].tooltip.formatter as (params: {
+      dataIndex: number;
+      name: string;
+    }) => string;
     expect(tooltipFormatter({ dataIndex: 1, name: 'S2' })).toBe('S2: null');
     expect(tooltipFormatter({ dataIndex: 0, name: 'S1' })).toBe('S1: 25%');
   });
