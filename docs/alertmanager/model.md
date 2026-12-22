@@ -146,6 +146,11 @@ spec:
   # All alert labels remain visible in the expanded alert details.
   showLabels: <boolean> # Optional
 
+  # Label keys to show in the Labels column, in this order. Defaults to all labels.
+  # `hiddenLabels` still applies. All labels remain visible in the expanded alert details.
+  visibleLabels:
+    - <string> # Optional
+
   # Label keys to omit from the Labels column. All labels remain visible in the expanded alert details.
   hiddenLabels:
     - <string> # Optional

@@ -101,6 +101,17 @@ amPanel.ShowLabels(false)
 
 Show or hide the `Labels` column in the table. All labels remain visible in the expanded alert details.
 
+#### Visible labels
+
+```golang
+import amPanel "github.com/perses/plugins/alertmanager/sdk/go/panel"
+
+amPanel.VisibleLabels("cluster", "region")
+```
+
+Define the label keys to show in the `Labels` column, in the given order. All labels are shown by default. Hidden labels
+are still omitted.
+
 #### Hidden labels
 
 ```golang

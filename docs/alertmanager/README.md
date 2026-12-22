@@ -62,7 +62,7 @@ The Alert Table panel displays the results of alerts queries in a table, with a 
 - **Deduplication**: alerts returned by several queries are deduplicated by fingerprint by default, or by the values of a list of labels. The number of duplicates is shown next to each alert.
 - **Search**: a search field filters the alerts on their state, labels and annotations.
 - **Sorting and label colors**: each label column can be sorted alphabetically, numerically or by severity, and the values of a label can be colored automatically, by severity or with manual overrides.
-- **Label visibility**: the `Labels` column can be hidden entirely (`showLabels: false`) or filtered to omit noisy label keys (`hiddenLabels`), while keeping every label available in expanded alert details.
+- **Label visibility**: the `Labels` column can be hidden entirely (`showLabels: false`) limited to an ordered list of label keys (`visibleLabels`), or filtered to omit noisy label keys (`hiddenLabels`), while keeping every label available in expanded alert details.
 - **Expandable alert details**: clicking an alert row expands an inline detail section showing timestamps, annotations, all labels, links, receivers, suppression rules, and toggleable/copyable raw JSON.
 - **Actions and alert links**: an alert that is not suppressed can be silenced from the panel with a silence prefilled with its labels, and rows can link to the alert's runbook (`runbook_url` annotation by default) and source (`generatorURL`). Custom per-alert `links` support `${sourceURL}`, `${alertname}`, `${labels.<key>}`, `${annotations.<key>}`, and dashboard `$variables`. Only `http`, `https`, and relative URLs are linked.
 

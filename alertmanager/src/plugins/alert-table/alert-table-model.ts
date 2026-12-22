@@ -81,8 +81,22 @@ export interface AlertTableOptions {
   runbookAnnotationKey?: string;
   labelColorMappings?: LabelColorMapping[];
   showLabels?: boolean;
+  visibleLabels?: string[];
   hiddenLabels?: string[];
   links?: AlertLink[];
+}
+
+/**
+ * Selects the label keys to display in the Labels column. When `visibleLabels` is not empty, only its keys are
+ * selected, in its order. Keys in any of the `excluded` sets are never selected.
+ */
+export function selectLabelKeys(
+  labelKeys: string[],
+  visibleLabels: string[],
+  ...excluded: Array<ReadonlySet<string>>
+): string[] {
+  const candidates = visibleLabels.length > 0 ? visibleLabels.filter((key) => labelKeys.includes(key)) : labelKeys;
+  return candidates.filter((key) => !excluded.some((keys) => keys.has(key)));
 }
 
 /**

@@ -98,6 +98,7 @@ type PluginSpec struct {
 	RunbookAnnotationKey string               `json:"runbookAnnotationKey,omitempty" yaml:"runbookAnnotationKey,omitempty"`
 	LabelColorMappings   []LabelColorMapping  `json:"labelColorMappings,omitempty" yaml:"labelColorMappings,omitempty"`
 	ShowLabels           *bool                `json:"showLabels,omitempty" yaml:"showLabels,omitempty"`
+	VisibleLabels        []string             `json:"visibleLabels,omitempty" yaml:"visibleLabels,omitempty"`
 	HiddenLabels         []string             `json:"hiddenLabels,omitempty" yaml:"hiddenLabels,omitempty"`
 	Links                []AlertLink          `json:"links,omitempty" yaml:"links,omitempty"`
 }

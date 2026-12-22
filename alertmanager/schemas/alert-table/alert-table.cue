@@ -44,8 +44,9 @@ spec: close({
 			color:   string
 		})]
 	})]
-	showLabels?:   bool
-	hiddenLabels?: [...strings.MinRunes(1)]
+	showLabels?:    bool
+	visibleLabels?: [...strings.MinRunes(1)]
+	hiddenLabels?:  [...strings.MinRunes(1)]
 	links?: [...close({
 		name:        string
 		url:         common.#linkURL & strings.MinRunes(1)

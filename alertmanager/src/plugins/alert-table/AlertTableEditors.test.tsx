@@ -98,6 +98,31 @@ describe('AlertTableLabelsEditor', () => {
   });
 });
 
+describe('AlertTableLabelsEditor visible labels', () => {
+  it('adds label keys in order without duplicates and unsets the option when cleared', () => {
+    let latest: AlertTableOptions = {};
+    render(
+      <StatefulAlertEditor
+        initialValue={{}}
+        Editor={AlertTableLabelsEditor}
+        onLatest={(v) => {
+          latest = v;
+        }}
+      />,
+    );
+
+    const input = screen.getByLabelText('Visible labels');
+    userEvent.type(input, 'region{enter}');
+    userEvent.type(input, ' cluster {enter}');
+    userEvent.type(input, 'region {enter}');
+    expect(latest.visibleLabels).toEqual(['region', 'cluster']);
+    expect(latest.hiddenLabels).toBeUndefined();
+
+    userEvent.type(input, '{backspace}{backspace}');
+    expect(latest.visibleLabels).toBeUndefined();
+  });
+});
+
 describe('AlertTableLinksEditor', () => {
   it('adds, updates, validates, and removes links without losing rapid controlled edits', () => {
     let latest: AlertTableOptions = {};

@@ -50,6 +50,7 @@ func TestAlertTableOptions(t *testing.T) {
 				},
 			}),
 			ShowLabels(false),
+			VisibleLabels("cluster", "region"),
 			HiddenLabels("prometheus", "replica"),
 			Links(
 				AlertLink{
@@ -84,6 +85,10 @@ func TestAlertTableOptions(t *testing.T) {
 
 	if spec.ShowLabels == nil || *spec.ShowLabels {
 		t.Fatalf("expected ShowLabels to be false, got %v", spec.ShowLabels)
+	}
+
+	if len(spec.VisibleLabels) != 2 || spec.VisibleLabels[0] != "cluster" || spec.VisibleLabels[1] != "region" {
+		t.Fatalf("unexpected VisibleLabels: %v", spec.VisibleLabels)
 	}
 
 	if len(spec.HiddenLabels) != 2 || spec.HiddenLabels[0] != "prometheus" || spec.HiddenLabels[1] != "replica" {
