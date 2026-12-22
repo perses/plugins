@@ -176,10 +176,47 @@ function LabelMappingEntry({
   );
 }
 
+interface LabelKeysInputProps {
+  label: string;
+  helperText: string;
+  value: string[];
+  onChange: (labelKeys: string[]) => void;
+}
+
+function LabelKeysInput({ label, helperText, value, onChange }: LabelKeysInputProps): ReactElement {
+  return (
+    <Autocomplete<string, true, false, true>
+      multiple
+      freeSolo
+      options={[] as string[]}
+      value={value}
+      onChange={(_event: SyntheticEvent, newKeys: string[]) =>
+        onChange([...new Set(newKeys.map((key) => key.trim()).filter(Boolean))])
+      }
+      renderTags={(tagValues, getTagProps): ReactElement[] =>
+        tagValues.map((option, index) => {
+          const { key, ...rest } = getTagProps({ index });
+          return <Chip key={key} label={option} size="small" variant="outlined" {...rest} />;
+        })
+      }
+      renderInput={(params) => (
+        <TextField
+          {...params}
+          size="small"
+          label={label}
+          placeholder="Type a label key and press Enter"
+          helperText={helperText}
+        />
+      )}
+    />
+  );
+}
+
 export function AlertTableLabelsEditor(props: OptionsEditorProps<AlertTableOptions>): ReactElement {
   const { value, onChange } = props;
   const mappings = value.labelColorMappings ?? [];
   const showLabels = value.showLabels ?? true;
+  const visibleLabels = value.visibleLabels ?? [];
   const hiddenLabels = value.hiddenLabels ?? [];
 
   const handleShowLabelsChange = useCallback(
@@ -193,12 +230,22 @@ export function AlertTableLabelsEditor(props: OptionsEditorProps<AlertTableOptio
     [value, onChange],
   );
 
-  const handleHiddenLabelsChange = useCallback(
-    (_event: SyntheticEvent, newLabels: string[]): void => {
-      const sanitized = [...new Set(newLabels.map((label) => label.trim()).filter(Boolean))];
+  const handleVisibleLabelsChange = useCallback(
+    (labelKeys: string[]): void => {
       onChange(
         produce(value, (draft) => {
-          draft.hiddenLabels = sanitized.length > 0 ? sanitized : undefined;
+          draft.visibleLabels = labelKeys.length > 0 ? labelKeys : undefined;
+        }),
+      );
+    },
+    [value, onChange],
+  );
+
+  const handleHiddenLabelsChange = useCallback(
+    (labelKeys: string[]): void => {
+      onChange(
+        produce(value, (draft) => {
+          draft.hiddenLabels = labelKeys.length > 0 ? labelKeys : undefined;
         }),
       );
     },
@@ -248,28 +295,20 @@ export function AlertTableLabelsEditor(props: OptionsEditorProps<AlertTableOptio
             label="Show labels column"
           />
           {showLabels && (
-            <Autocomplete<string, true, false, true>
-              multiple
-              freeSolo
-              options={[] as string[]}
-              value={hiddenLabels}
-              onChange={handleHiddenLabelsChange}
-              renderTags={(tagValues, getTagProps): ReactElement[] =>
-                tagValues.map((option, index) => {
-                  const { key, ...rest } = getTagProps({ index });
-                  return <Chip key={key} label={option} size="small" variant="outlined" {...rest} />;
-                })
-              }
-              renderInput={(params) => (
-                <TextField
-                  {...params}
-                  size="small"
-                  label="Hidden labels"
-                  placeholder="Type a label key and press Enter"
-                  helperText="Label keys to omit from the Labels column. All labels remain visible in the expanded alert details."
-                />
-              )}
-            />
+            <>
+              <LabelKeysInput
+                label="Visible labels"
+                helperText="Label keys to show in the Labels column, in this order. Leave empty to show all labels."
+                value={visibleLabels}
+                onChange={handleVisibleLabelsChange}
+              />
+              <LabelKeysInput
+                label="Hidden labels"
+                helperText="Label keys to omit from the Labels column. All labels remain visible in the expanded alert details."
+                value={hiddenLabels}
+                onChange={handleHiddenLabelsChange}
+              />
+            </>
           )}
         </Stack>
       </OptionsEditorGroup>

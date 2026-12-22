@@ -90,6 +90,7 @@ import {
   getGroupSummary,
   isSafeUrl,
   resolveAlertLinks,
+  selectLabelKeys,
   stripAlertLinkPlaceholders,
 } from './alert-table-model';
 import type { AlertGroup, AlertTableRow, KeyedAlert } from './alert-table-rows';
@@ -495,25 +496,32 @@ function AlertColumnCell({
 function AlertLabelsCell({
   labels,
   columnKeySet,
+  visibleLabels,
   hiddenLabelSet,
   groupBySet,
   mappingsByKey,
 }: {
   labels: Record<string, string>;
   columnKeySet: Set<string>;
+  visibleLabels: string[];
   hiddenLabelSet: Set<string>;
   groupBySet: Set<string>;
   mappingsByKey: Map<string, LabelColorMapping>;
 }): ReactElement {
   const theme = useTheme();
-  const visibleEntries = Object.entries(labels).filter(
-    ([key]) => key !== 'alertname' && !columnKeySet.has(key) && !hiddenLabelSet.has(key) && !groupBySet.has(key),
+  const labelKeys = selectLabelKeys(
+    Object.keys(labels).filter((key) => key !== 'alertname'),
+    visibleLabels,
+    columnKeySet,
+    hiddenLabelSet,
+    groupBySet,
   );
 
   return (
     <TableCell>
       <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
-        {visibleEntries.map(([key, value]) => {
+        {labelKeys.map((key) => {
+          const value = labels[key] ?? '';
           const mapping = mappingsByKey.get(key);
           if (mapping) {
             const bgColor = getLabelColor(value, mapping);
@@ -627,11 +635,11 @@ interface AlertTableRowContext {
   allowedActions: AlertAction[];
   columnDefs: ColumnDefinition[];
   columnKeySet: Set<string>;
-  labelColorMappings: LabelColorMapping[];
   mappingsByKey: Map<string, LabelColorMapping>;
   runbookAnnotationKey: string;
   showLabels: boolean;
   showActions: boolean;
+  visibleLabels: string[];
   hiddenLabelSet: Set<string>;
   links: AlertLink[];
   variableState: VariableStateMap;
@@ -706,6 +714,7 @@ const AlertRowCells = memo(function AlertRowCells({
         <AlertLabelsCell
           labels={alert.labels}
           columnKeySet={context.columnKeySet}
+          visibleLabels={context.visibleLabels}
           hiddenLabelSet={context.hiddenLabelSet}
           groupBySet={context.groupBySet}
           mappingsByKey={context.mappingsByKey}
@@ -814,16 +823,16 @@ const AlertGroupCells = memo(function AlertGroupCells({
       {context.showLabels && (
         <TableCell>
           <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap" useFlexGap>
-            {context.labelColorMappings
-              .filter(
-                (mapping) =>
-                  !context.columnKeySet.has(mapping.labelKey) &&
-                  !context.hiddenLabelSet.has(mapping.labelKey) &&
-                  !context.groupBySet.has(mapping.labelKey),
-              )
-              .map((mapping) => (
-                <LabelValueSummary key={mapping.labelKey} summary={group.summary} mapping={mapping} showKey />
-              ))}
+            {selectLabelKeys(
+              [...mappingsByKey.keys()],
+              context.visibleLabels,
+              context.columnKeySet,
+              context.hiddenLabelSet,
+              context.groupBySet,
+            ).map((key) => {
+              const mapping = mappingsByKey.get(key);
+              return mapping && <LabelValueSummary key={key} summary={group.summary} mapping={mapping} showKey />;
+            })}
           </Stack>
         </TableCell>
       )}
@@ -1137,6 +1146,7 @@ export function AlertTablePanel({ spec, queryResults, contentDimensions }: Alert
   const alertNameMinWidth = 190;
   const runbookAnnotationKey = spec.runbookAnnotationKey || 'runbook_url';
   const showLabels = spec.showLabels ?? true;
+  const visibleLabels = useMemo(() => [...new Set(spec.visibleLabels ?? [])], [spec.visibleLabels]);
   const hiddenLabelSet = useMemo(() => new Set(spec.hiddenLabels ?? []), [spec.hiddenLabels]);
   const columnDefs = useMemo(() => spec.columns ?? [], [spec.columns]);
   const columnKeySet = useMemo(() => new Set(columnDefs.map((c) => c.name)), [columnDefs]);
@@ -1325,11 +1335,11 @@ export function AlertTablePanel({ spec, queryResults, contentDimensions }: Alert
       allowedActions: effectiveActions,
       columnDefs,
       columnKeySet,
-      labelColorMappings,
       mappingsByKey,
       runbookAnnotationKey,
       showLabels,
       showActions: showActionsColumn,
+      visibleLabels,
       hiddenLabelSet,
       links: configuredLinks,
       variableState,
@@ -1348,11 +1358,11 @@ export function AlertTablePanel({ spec, queryResults, contentDimensions }: Alert
       effectiveActions,
       columnDefs,
       columnKeySet,
-      labelColorMappings,
       mappingsByKey,
       runbookAnnotationKey,
       showLabels,
       showActionsColumn,
+      visibleLabels,
       hiddenLabelSet,
       configuredLinks,
       variableState,

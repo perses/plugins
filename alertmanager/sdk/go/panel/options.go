@@ -68,6 +68,14 @@ func ShowLabels(show bool) Option {
 	}
 }
 
+// VisibleLabels defines the label keys to show in the Labels column, in the given order. All labels are shown by default.
+func VisibleLabels(labels ...string) Option {
+	return func(builder *Builder) error {
+		builder.VisibleLabels = labels
+		return nil
+	}
+}
+
 func HiddenLabels(labels ...string) Option {
 	return func(builder *Builder) error {
 		builder.HiddenLabels = labels

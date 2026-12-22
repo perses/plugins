@@ -209,6 +209,44 @@ describe('AlertTablePanel label visibility', () => {
     expect(screen.queryByText('noisy=hide-me')).not.toBeInTheDocument();
   });
 
+  it('shows only visibleLabels in their order, without hiddenLabels, and keeps all labels in the details', () => {
+    const labels = { alertname: 'Alert-a', cluster: 'c1', namespace: 'prod', noisy: 'x', region: 'eu' };
+    renderPanel([makeAlert('a', { labels })], {
+      defaultGroupBy: [],
+      visibleLabels: ['region', 'missing', 'noisy', 'cluster'],
+      hiddenLabels: ['noisy'],
+    });
+
+    const row = screen.getByText('Alert-a').closest('tr')!;
+    const getChips = (): Array<string | null> =>
+      [...row.querySelectorAll('.MuiChip-root')].map((chip) => chip.textContent).filter((text) => text?.includes('='));
+    expect(getChips()).toEqual(['region=eu', 'cluster=c1']);
+
+    userEvent.click(screen.getByText('Alert-a'));
+    expect(screen.getByText('namespace=prod')).toBeInTheDocument();
+    expect(screen.getByText('noisy=x')).toBeInTheDocument();
+  });
+
+  it('applies visibleLabels to the label summaries of group rows', () => {
+    const labels = { alertname: 'HighCPU', team: 'core', tier: 'gold' };
+    renderPanel(
+      [makeAlert('a', { labels })],
+      {
+        defaultGroupBy: ['alertname'],
+        visibleLabels: ['tier'],
+        labelColorMappings: [
+          { labelKey: 'team', mode: 'auto' },
+          { labelKey: 'tier', mode: 'auto' },
+        ],
+      },
+      false,
+    );
+
+    const groupRow = screen.getByRole('button', { name: /^(Collapse|Expand) group / }).closest('tr')!;
+    expect(groupRow).toHaveTextContent('tier:');
+    expect(groupRow).not.toHaveTextContent('team:');
+  });
+
   it('omits Labels column when showLabels is false and aligns group status and name with table columns', () => {
     const alerts = [
       makeAlert('a', { labels: { alertname: 'HighCPU', severity: 'critical' } }),
