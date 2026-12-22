@@ -19,6 +19,7 @@ import type { ReactElement } from 'react';
 import React, { useCallback } from 'react';
 
 import type { CanvasSpec } from '../../model';
+import { resolveEdgeFormat } from '../../utils/panelUtils';
 
 const STROKE_SLOT_PROPS = {
   htmlInput: { min: 1, step: 1 },
@@ -134,7 +135,7 @@ export function EdgeThicknessSettings({ value, onChange }: EdgeThicknessSettings
               key={step.value}
               step={step}
               strokeWidth={value.edgeThresholdWidths?.find((w) => w.value === step.value)?.strokeWidth}
-              format={value.format}
+              format={resolveEdgeFormat(value)}
               onThresholdWidthChange={onThresholdWidthChange}
             />
           ))}

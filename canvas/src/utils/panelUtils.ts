@@ -15,7 +15,7 @@ import type { FormatOptions, ThresholdOptions } from '@perses-dev/components';
 import { formatValue } from '@perses-dev/components';
 import type { TimeSeries } from '@perses-dev/spec';
 
-import type { BackgroundSpec, NodeThresholdStep } from '../model';
+import type { BackgroundSpec, CanvasSpec, NodeThresholdStep } from '../model';
 
 export function isSafeImageUrl(url: string): boolean {
   try {
@@ -49,6 +49,25 @@ export function imageFitToPreserveAspectRatio(imageFit: BackgroundSpec['imageFit
     default:
       return 'xMidYMid slice';
   }
+}
+
+/**
+ * Format for edge values: `edgeFormat` when set, otherwise `format`, so dashboards without
+ * `edgeFormat` render unchanged.
+ */
+export function resolveEdgeFormat(spec: Pick<CanvasSpec, 'format' | 'edgeFormat'>): FormatOptions | undefined {
+  return spec.edgeFormat ?? spec.format;
+}
+
+/**
+ * Thresholds for the separate Edges legend, or `undefined` when one shared legend describes both.
+ * Edges need their own legend when they have their own thresholds or their own format: with
+ * `edgeFormat` set, a shared breakpoint of 0.25 reads 25% for nodes but 250ms for edges.
+ */
+export function edgeLegendThresholds(
+  spec: Pick<CanvasSpec, 'thresholds' | 'edgeThresholds' | 'edgeFormat'>,
+): ThresholdOptions | undefined {
+  return spec.edgeThresholds ?? (spec.edgeFormat !== undefined ? spec.thresholds : undefined);
 }
 
 export function interpolateLabel(template: string, series: TimeSeries, format: FormatOptions | undefined): string {

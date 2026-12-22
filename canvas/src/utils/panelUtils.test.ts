@@ -11,9 +11,20 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import type { FormatOptions } from '@perses-dev/components';
 import type { TimeSeries } from '@perses-dev/spec';
 
-import { colorFromThresholds, interpolateLabel, isSafeImageUrl, scaleFromThresholds } from './panelUtils';
+import {
+  colorFromThresholds,
+  edgeLegendThresholds,
+  interpolateLabel,
+  isSafeImageUrl,
+  resolveEdgeFormat,
+  scaleFromThresholds,
+} from './panelUtils';
+
+const percent: FormatOptions = { unit: 'percent-decimal' };
+const seconds: FormatOptions = { unit: 'seconds' };
 
 function makeSeries(labels: Record<string, string>, values: Array<[number, number | null]>): TimeSeries {
   return { labels, values } as unknown as TimeSeries;
@@ -124,6 +135,30 @@ describe('scaleFromThresholds', () => {
     ];
     expect(scaleFromThresholds(0.95, unsorted)).toBe(1.7);
     expect(scaleFromThresholds(0.6, unsorted)).toBe(1.3);
+  });
+});
+
+describe('resolveEdgeFormat', () => {
+  it('uses edgeFormat when set, and falls back to format otherwise', () => {
+    expect(resolveEdgeFormat({ format: percent, edgeFormat: seconds })).toBe(seconds);
+    expect(resolveEdgeFormat({ format: percent })).toBe(percent);
+  });
+});
+
+describe('edgeLegendThresholds', () => {
+  const thresholds = { steps: [{ value: 0.25 }] };
+  const edgeThresholds = { steps: [{ value: 0.5 }] };
+
+  it('uses the edge thresholds when set', () => {
+    expect(edgeLegendThresholds({ thresholds, edgeThresholds })).toBe(edgeThresholds);
+  });
+
+  it('uses the node thresholds when only the edge format differs', () => {
+    expect(edgeLegendThresholds({ thresholds, edgeFormat: seconds })).toBe(thresholds);
+  });
+
+  it('returns undefined when edges share both thresholds and format with nodes', () => {
+    expect(edgeLegendThresholds({ thresholds })).toBeUndefined();
   });
 });
 

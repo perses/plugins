@@ -11,7 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { Box, IconButton, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
+import { Box, FormControlLabel, IconButton, Switch, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
 import type { FormatOptions, ThresholdOptions } from '@perses-dev/components';
 import {
   FormatControls,
@@ -23,7 +23,7 @@ import {
 } from '@perses-dev/components';
 import type { OptionsEditorProps } from '@perses-dev/plugin-system';
 import InformationOutlineIcon from 'mdi-material-ui/InformationOutline';
-import type { MouseEvent, ReactElement } from 'react';
+import type { ChangeEvent, MouseEvent, ReactElement } from 'react';
 import React, { useCallback } from 'react';
 
 import { EditorStateProvider } from '../../contexts/EditorContext';
@@ -64,6 +64,7 @@ interface StylingSettingsProps {
   onFormatChange: (format: FormatOptions) => void;
   onThresholdsChange: (thresholds: ThresholdOptions | undefined) => void;
   onEdgeThresholdsChange: (thresholds: ThresholdOptions | undefined) => void;
+  onEdgeFormatChange: (format: FormatOptions | undefined) => void;
   /** Whether the data-driven ("From data") mode is active. */
   isDataMode: boolean;
 }
@@ -77,8 +78,17 @@ function StylingSettings({
   onFormatChange,
   onThresholdsChange,
   onEdgeThresholdsChange,
+  onEdgeFormatChange,
   isDataMode,
 }: StylingSettingsProps): ReactElement {
+  // Turning the switch on copies the panel format, so edge values look the same until the user changes it.
+  const onEdgeFormatToggle = useCallback(
+    (event: ChangeEvent<HTMLInputElement>): void => {
+      onEdgeFormatChange(event.target.checked ? (value.format ?? DEFAULT_FORMAT) : undefined);
+    },
+    [value.format, onEdgeFormatChange],
+  );
+
   return (
     <OptionsEditorGrid>
       <OptionsEditorColumn>
@@ -87,6 +97,15 @@ function StylingSettings({
         </OptionsEditorGroup>
         <OptionsEditorGroup title="Format">
           <FormatControls value={value.format ?? DEFAULT_FORMAT} onChange={onFormatChange} />
+        </OptionsEditorGroup>
+        <OptionsEditorGroup title="Edge format">
+          <FormControlLabel
+            control={<Switch checked={value.edgeFormat !== undefined} onChange={onEdgeFormatToggle} />}
+            label="Separate edge format"
+          />
+          {value.edgeFormat !== undefined ? (
+            <FormatControls value={value.edgeFormat} onChange={onEdgeFormatChange} />
+          ) : null}
         </OptionsEditorGroup>
       </OptionsEditorColumn>
       <OptionsEditorColumn>
@@ -118,6 +137,13 @@ export function GlobalSettingsEditor({ value, onChange }: GlobalSettingsEditorPr
   const onFormatChange = useCallback(
     (format: FormatOptions): void => {
       onChange({ ...value, format });
+    },
+    [value, onChange],
+  );
+
+  const onEdgeFormatChange = useCallback(
+    (edgeFormat: FormatOptions | undefined): void => {
+      onChange({ ...value, edgeFormat });
     },
     [value, onChange],
   );
@@ -199,6 +225,7 @@ export function GlobalSettingsEditor({ value, onChange }: GlobalSettingsEditorPr
         onFormatChange={onFormatChange}
         onThresholdsChange={onThresholdsChange}
         onEdgeThresholdsChange={onEdgeThresholdsChange}
+        onEdgeFormatChange={onEdgeFormatChange}
         isDataMode={mode === 'auto'}
       />
 
