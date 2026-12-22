@@ -11,7 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { InputAdornment, Switch, TextField, ToggleButton, ToggleButtonGroup } from '@mui/material';
+import { InputAdornment, MenuItem, Select, Switch, TextField, ToggleButton, ToggleButtonGroup } from '@mui/material';
 import type { FormatControlsProps, ThresholdOptions } from '@perses-dev/components';
 import {
   FormatControls,
@@ -38,6 +38,27 @@ import {
 
 type RingOptions = NonNullable<GaugeChartOptions['ring']>;
 type GaugeOptionsChange = GaugeChartOptionsEditorProps['onChange'];
+type ArcPresetId = 'full' | 'top' | 'bottom' | 'left' | 'right' | 'leftQuarter' | 'gauge' | 'custom';
+
+const ARC_PRESETS: ReadonlyArray<{ id: Exclude<ArcPresetId, 'custom'>; label: string; startAngle: number; endAngle: number }> = [
+  { id: 'full', label: 'Full circle', startAngle: 90, endAngle: -270 },
+  { id: 'top', label: 'Top semicircle', startAngle: 180, endAngle: 0 },
+  { id: 'bottom', label: 'Bottom semicircle', startAngle: 0, endAngle: -180 },
+  { id: 'left', label: 'Left semicircle', startAngle: -90, endAngle: -270 },
+  { id: 'right', label: 'Right semicircle', startAngle: 90, endAngle: -90 },
+  { id: 'leftQuarter', label: 'Left quarter circle', startAngle: -180, endAngle: -270 },
+  { id: 'gauge', label: '270° gauge', startAngle: 225, endAngle: -45 },
+];
+
+function getArcPreset(startAngle: number | undefined, endAngle: number | undefined): ArcPresetId {
+  const resolvedStartAngle = startAngle ?? DEFAULT_RING_START_ANGLE;
+  const resolvedEndAngle = endAngle ?? DEFAULT_RING_END_ANGLE;
+  return (
+    ARC_PRESETS.find(
+      (preset) => preset.startAngle === resolvedStartAngle && preset.endAngle === resolvedEndAngle,
+    )?.id ?? 'custom'
+  );
+}
 
 function updateRingOptions(value: GaugeChartOptions, onChange: GaugeOptionsChange, update: (ring: RingOptions) => void): void {
   onChange(
@@ -56,6 +77,7 @@ function RingOptionsEditorSettings({
   const resolvedEndAngle = value.ring?.endAngle ?? DEFAULT_RING_END_ANGLE;
   const hasEqualAngles = resolvedStartAngle === resolvedEndAngle;
   const angleErrorText = hasEqualAngles ? 'Start and end angles must differ' : undefined;
+  const arcPreset = getArcPreset(value.ring?.startAngle, value.ring?.endAngle);
 
   const handleNumberChange = (key: 'startAngle' | 'endAngle', inputValue: string): void => {
     updateRingOptions(value, onChange, (ring) => {
@@ -98,15 +120,43 @@ function RingOptionsEditorSettings({
         }
       />
       <OptionsEditorControl
+        label="Arc preset"
+        control={
+          <Select<ArcPresetId>
+            size="small"
+            inputProps={{ 'aria-label': 'Arc preset' }}
+            value={arcPreset}
+            onChange={(event) => {
+              const preset = ARC_PRESETS.find((item) => item.id === event.target.value);
+              if (!preset) return;
+              updateRingOptions(value, onChange, (ring) => {
+                ring.startAngle = preset.startAngle;
+                ring.endAngle = preset.endAngle;
+              });
+            }}
+          >
+            <MenuItem value="custom">Custom</MenuItem>
+            {ARC_PRESETS.map((preset) => (
+              <MenuItem key={preset.id} value={preset.id}>
+                {preset.label}
+              </MenuItem>
+            ))}
+          </Select>
+        }
+      />
+      <OptionsEditorControl
         label="Start angle"
         control={
           <TextField
             type="number"
+            slotProps={{
+              input: { endAdornment: <InputAdornment position="end">°</InputAdornment> },
+            }}
             value={value.ring?.startAngle ?? ''}
             onChange={(event) => handleNumberChange('startAngle', event.target.value)}
             placeholder={DEFAULT_RING_START_ANGLE.toString()}
             error={hasEqualAngles}
-            helperText={angleErrorText}
+            helperText={angleErrorText ?? '90° top · 0° right · -90° bottom · 180° left'}
           />
         }
       />
@@ -115,11 +165,14 @@ function RingOptionsEditorSettings({
         control={
           <TextField
             type="number"
+            slotProps={{
+              input: { endAdornment: <InputAdornment position="end">°</InputAdornment> },
+            }}
             value={value.ring?.endAngle ?? ''}
             onChange={(event) => handleNumberChange('endAngle', event.target.value)}
             placeholder={DEFAULT_RING_END_ANGLE.toString()}
             error={hasEqualAngles}
-            helperText={angleErrorText}
+            helperText={angleErrorText ?? 'Choose where the arc sweep ends'}
           />
         }
       />
@@ -242,12 +295,14 @@ export function GaugeChartOptionsEditorSettings(props: GaugeChartOptionsEditorPr
             }
           />
         </OptionsEditorGroup>
-        {mode === 'ring' && (
+
+      </OptionsEditorColumn>
+      {mode === 'ring' && (<OptionsEditorColumn>
           <OptionsEditorGroup title="Ring">
             <RingOptionsEditorSettings value={value} onChange={onChange} />
           </OptionsEditorGroup>
-        )}
-      </OptionsEditorColumn>
+        </OptionsEditorColumn>
+      )}
       <OptionsEditorColumn>
         <ThresholdsEditor thresholds={value.thresholds} onChange={handleThresholdsChange} />
         <OptionsEditorControl

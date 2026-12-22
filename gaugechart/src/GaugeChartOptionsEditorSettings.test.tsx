@@ -265,6 +265,88 @@ describe('GaugeChartOptionsEditorSettings', () => {
     );
   });
 
+  it('provides human-readable arc presets and preserves ring options', async () => {
+    const onChange = vi.fn();
+    renderGaugeChartOptionsEditorSettings(
+      {
+        calculation: 'last-number',
+        format: { unit: 'decimal' },
+        mode: 'ring',
+        ring: { thickness: 14 },
+      },
+      onChange,
+    );
+
+    const preset = screen.getByRole('combobox', { name: 'Arc preset' });
+    expect(preset).toHaveTextContent('Full circle');
+    await userEvent.click(preset);
+    await userEvent.click(screen.getByRole('option', { name: 'Right semicircle' }));
+
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ring: {
+          thickness: 14,
+          startAngle: 90,
+          endAngle: -90,
+        },
+      }),
+    );
+  });
+
+  it('provides a left quarter-circle arc preset', async () => {
+    const onChange = vi.fn();
+    renderGaugeChartOptionsEditorSettings(
+      {
+        calculation: 'last-number',
+        format: { unit: 'decimal' },
+        mode: 'ring',
+      },
+      onChange,
+    );
+
+    await userEvent.click(screen.getByRole('combobox', { name: 'Arc preset' }));
+    await userEvent.click(screen.getByRole('option', { name: 'Left quarter circle' }));
+
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ring: {
+          startAngle: -180,
+          endAngle: -270,
+        },
+      }),
+    );
+  });
+
+  it('switches from a matching preset to custom after numeric angle edits', async () => {
+    const onChange = vi.fn();
+    renderGaugeChartOptionsEditorSettings(
+      {
+        calculation: 'last-number',
+        format: { unit: 'decimal' },
+        mode: 'ring',
+        ring: { startAngle: 180, endAngle: 0 },
+      },
+      onChange,
+    );
+
+    expect(screen.getByRole('combobox', { name: 'Arc preset' })).toHaveTextContent('Top semicircle');
+    const startAngleInput = screen.getByRole('spinbutton', { name: /Start angle/ });
+    await userEvent.clear(startAngleInput);
+    await userEvent.type(startAngleInput, '170');
+
+    expect(screen.getByRole('combobox', { name: 'Arc preset' })).toHaveTextContent('Custom');
+  });
+
+  it('shows degree indicators for angle inputs', () => {
+    renderGaugeChartOptionsEditorSettings({
+      calculation: 'last-number',
+      format: { unit: 'decimal' },
+      mode: 'ring',
+    });
+
+    expect(screen.getAllByText('°')).toHaveLength(2);
+  });
+
   it('start angle can be modified', async () => {
     let startAngleValue: number | undefined = undefined;
     const onChange = vi.fn((e) => {
