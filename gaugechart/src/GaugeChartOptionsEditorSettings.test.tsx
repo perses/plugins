@@ -370,4 +370,19 @@ describe('GaugeChartOptionsEditorSettings', () => {
       }),
     );
   });
+
+  it('shows validation error when resolved start and end angles are equal', () => {
+    renderGaugeChartOptionsEditorSettings({
+      calculation: 'last-number',
+      format: { unit: 'decimal' },
+      mode: 'ring',
+      ring: { endAngle: 90 },
+    });
+
+    const startAngleInput = screen.getByRole('spinbutton', { name: /Start angle/ });
+    const endAngleInput = screen.getByRole('spinbutton', { name: /End angle/ });
+    expect(startAngleInput).toBeInvalid();
+    expect(endAngleInput).toBeInvalid();
+    expect(screen.getAllByText('Start and end angles must differ')).toHaveLength(2);
+  });
 });

@@ -30,7 +30,15 @@ registerECharts([EChartsGaugeChart, GridComponent, TitleComponent, TooltipCompon
 
 // adjusts when to show pointer icon
 const GAUGE_SMALL_BREAKPOINT = 170;
+const CONCENTRIC_PROGRESS_WIDTH_MULTIPLIER = 0.35;
+const MIN_CONCENTRIC_PROGRESS_WIDTH = 8;
+const MAX_CONCENTRIC_PROGRESS_WIDTH = 17;
 const MAX_CONCENTRIC_CENTER_LABELS = 4;
+
+function getResponsiveConcentricProgressWidth(progressWidth: number): number {
+  const scaledWidth = Math.round(progressWidth * CONCENTRIC_PROGRESS_WIDTH_MULTIPLIER);
+  return Math.max(MIN_CONCENTRIC_PROGRESS_WIDTH, Math.min(MAX_CONCENTRIC_PROGRESS_WIDTH, scaledWidth));
+}
 
 function parseFontSizePx(fontSize: string | number, fallback = 16): number {
   if (typeof fontSize === 'number') {
@@ -129,6 +137,7 @@ export interface GaugeChartBaseProps {
   titleFontSize: number;
   mode?: GaugeChartMode;
   ring?: GaugeRingOptions;
+  showLegend?: boolean;
 }
 
 function generateRingModeOption(
@@ -145,13 +154,19 @@ function generateRingModeOption(
   chartsTheme: ReturnType<typeof useChartsTheme>,
   trackColor: string,
   errorColor: string,
+  showLegend: boolean,
 ): EChartsCoreOption {
-  const startAngle = ring?.startAngle ?? DEFAULT_RING_START_ANGLE;
-  const endAngle = ring?.endAngle ?? DEFAULT_RING_END_ANGLE;
+  const resolvedStartAngle = ring?.startAngle ?? DEFAULT_RING_START_ANGLE;
+  const resolvedEndAngle = ring?.endAngle ?? DEFAULT_RING_END_ANGLE;
+  const anglesEqual = resolvedStartAngle === resolvedEndAngle;
+  const startAngle = anglesEqual ? DEFAULT_RING_START_ANGLE : resolvedStartAngle;
+  const endAngle = anglesEqual ? DEFAULT_RING_END_ANGLE : resolvedEndAngle;
   const showThresholds = ring?.showThresholds ?? false;
   const layout = ring?.layout ?? 'stack';
   const roundCap = ring?.roundCap ?? true;
-  const effectiveProgressWidth = ring?.thickness ?? progressWidth;
+  const effectiveProgressWidth =
+    ring?.thickness ??
+    (layout === 'concentric' ? getResponsiveConcentricProgressWidth(progressWidth) : progressWidth);
 
   if (layout === 'stack') {
     if (seriesArray.length !== 1) {
@@ -185,7 +200,7 @@ function generateRingModeOption(
     const innerDiameter = Math.max(24, outerDiameter - effectiveProgressWidth * 2 - 12);
     const maxFittingFontPx = Math.max(8, Math.floor(innerDiameter / (Math.max(formattedText.length, 1) * 0.65)));
     const stackValuePx = Math.min(parseFontSizePx(valueFontSize, 16), maxFittingFontPx);
-    const hasTitle = Boolean(data.label);
+    const hasTitle = showLegend && Boolean(data.label);
     const stackTitleOffsetY = Math.max(12, Math.round(stackValuePx * 0.65 + 4));
     const valueHalfW = (formattedText.length * stackValuePx * 0.65) / 2;
     const titleHalfW = hasTitle ? Math.min(data.label.length * titleFontSize * 0.6, width * 0.8) / 2 : 0;
@@ -221,7 +236,7 @@ function generateRingModeOption(
         detail: {
           show: true,
           offsetCenter: [0, hasTitle ? -Math.round(titleFontSize * 0.6) : 0],
-          color: 'inherit',
+          color: progressColor ?? 'inherit',
           fontSize: stackValuePx,
           formatter: detailFormatter,
         },
@@ -277,7 +292,7 @@ function generateRingModeOption(
   type ConcentricDetailFormatter = (value: number) => string;
 
   const visibleCount = Math.min(seriesArray.length, MAX_CONCENTRIC_CENTER_LABELS);
-  const hasTitles = seriesArray.slice(0, visibleCount).some((item) => Boolean(item.label));
+  const hasTitles = showLegend && seriesArray.slice(0, visibleCount).some((item) => Boolean(item.label));
   const longestVisibleTextLen = seriesArray.slice(0, visibleCount).reduce((maxLen, item) => {
     let text: string;
     if (Number.isNaN(item.value)) {
@@ -330,6 +345,14 @@ function generateRingModeOption(
     concentricLabelHalfH,
   );
 
+  const containerPadding = chartsTheme.container.padding.default;
+  const drawableWidth = Math.max(1, width - containerPadding * 2);
+  const drawableHeight = Math.max(1, height - containerPadding * 2);
+  const outerRadiusFactor = showThresholds ? 0.9 : 1;
+  const outerRadiusPx = (Math.min(drawableWidth, drawableHeight) / 2) * outerRadiusFactor;
+  const maxConcentricBandWidth = Math.max(1, Math.round(outerRadiusPx * 0.45));
+  const concentricBandWidth = Math.min(effectiveProgressWidth * seriesArray.length, maxConcentricBandWidth);
+
   const series: GaugeSeriesOption[] = [
     {
       ...baseGaugeConfig,
@@ -339,7 +362,6 @@ function generateRingModeOption(
         show: true,
         overlap: false,
         roundCap,
-        width: effectiveProgressWidth,
         itemStyle: {
           borderRadius: 0,
         },
@@ -348,7 +370,7 @@ function generateRingModeOption(
         roundCap,
         lineStyle: {
           color: [[1, trackColor]],
-          width: effectiveProgressWidth,
+          width: concentricBandWidth,
         },
       },
       pointer: { show: false },
@@ -412,7 +434,7 @@ function generateRingModeOption(
                 }
               : { show: false },
           title:
-            index < MAX_CONCENTRIC_CENTER_LABELS && Boolean(item.label)
+            showLegend && index < MAX_CONCENTRIC_CENTER_LABELS && Boolean(item.label)
               ? {
                   show: true,
                   offsetCenter: [0, titleY],
@@ -471,6 +493,7 @@ export function GaugeChartBase(props: GaugeChartBaseProps): ReactElement {
     titleFontSize,
     mode = 'classic',
     ring,
+    showLegend = true,
   } = props;
   const chartsTheme = useChartsTheme();
   const theme = useTheme();
@@ -496,6 +519,7 @@ export function GaugeChartBase(props: GaugeChartBaseProps): ReactElement {
         chartsTheme,
         trackColor,
         errorColor,
+        showLegend,
       );
     }
 
@@ -609,7 +633,7 @@ export function GaugeChartBase(props: GaugeChartBaseProps): ReactElement {
               // TODO: new UX for series names, create separate React component or reuse ListLegendItem
               // https://echarts.apache.org/en/option.html#series-gauge.data.title
               title: {
-                show: true,
+                show: showLegend,
                 color: chartsTheme.echartsTheme.textStyle?.color ?? 'inherit', // series name font color
                 offsetCenter: [0, '55%'],
                 overflow: 'truncate',
@@ -637,6 +661,7 @@ export function GaugeChartBase(props: GaugeChartBaseProps): ReactElement {
     height,
     trackColor,
     errorColor,
+    showLegend,
   ]);
 
   return (

@@ -92,7 +92,6 @@ function getResponsiveTitleFontSize(width: number, height: number): number {
 function useGaugeSeriesData(
   queryResults: GaugeChartPanelProps['queryResults'],
   calculation: CalculationType,
-  showLegend: boolean,
 ): GaugeSeries[] {
   return useMemo((): GaugeSeries[] => {
     const seriesData: GaugeSeries[] = [];
@@ -107,12 +106,12 @@ function useGaugeSeriesData(
       for (const timeSeries of result.data.series) {
         seriesData.push({
           value: calculate(timeSeries.values),
-          label: showLegend ? (timeSeries.formattedName ?? '') : '',
+          label: timeSeries.formattedName ?? '',
         });
       }
     }
     return seriesData;
-  }, [queryResults, calculation, showLegend]);
+  }, [queryResults, calculation]);
 }
 
 interface GaugeLayoutConfig {
@@ -172,6 +171,7 @@ interface GaugeSeriesItemProps {
   titleFontSize: number;
   mode: GaugeChartMode;
   ring?: GaugeRingOptions;
+  showLegend: boolean;
 }
 
 function GaugeSeriesItem({
@@ -185,12 +185,13 @@ function GaugeSeriesItem({
   titleFontSize,
   mode,
   ring,
+  showLegend,
 }: GaugeSeriesItemProps): ReactElement {
   if (Number.isNaN(series.value)) {
     return (
       <Stack width={chartWidth} height={height} justifyContent="center" spacing={1} sx={INVALID_VALUE_SX}>
         <ErrorAlert error={new Error('Invalid numeric value')} />
-        {series.label && (
+        {showLegend && series.label && (
           <Typography align="center" variant="body2">
             {series.label}
           </Typography>
@@ -212,6 +213,7 @@ function GaugeSeriesItem({
       titleFontSize={titleFontSize}
       mode={mode}
       ring={ring}
+      showLegend={showLegend}
     />
   );
 }
@@ -261,7 +263,7 @@ export function GaugeChartPanel(props: GaugeChartPanelProps): ReactElement | nul
   const format = merge({}, DEFAULT_FORMAT, pluginSpec.format);
 
   const thresholds = pluginSpec.thresholds ?? defaultThresholdInput;
-  const gaugeData = useGaugeSeriesData(queryResults, calculation, showLegend);
+  const gaugeData = useGaugeSeriesData(queryResults, calculation);
   const isConcentricMode = mode === 'ring' && ring?.layout === 'concentric';
 
   if (!contentDimensions) return null;
@@ -292,6 +294,7 @@ export function GaugeChartPanel(props: GaugeChartPanelProps): ReactElement | nul
         titleFontSize={titleFontSize}
         mode={mode}
         ring={ring}
+        showLegend={showLegend}
       />
     );
   }
@@ -316,6 +319,7 @@ export function GaugeChartPanel(props: GaugeChartPanelProps): ReactElement | nul
         titleFontSize={titleFontSize}
         mode={mode}
         ring={ring}
+        showLegend={showLegend}
       />
     );
   }
@@ -333,6 +337,7 @@ export function GaugeChartPanel(props: GaugeChartPanelProps): ReactElement | nul
       titleFontSize={titleFontSize}
       mode={mode}
       ring={ring}
+      showLegend={showLegend}
     />
   );
 }

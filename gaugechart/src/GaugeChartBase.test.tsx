@@ -538,8 +538,7 @@ describe('ring mode', () => {
     expect(stackOption.series[0].axisLine.lineStyle.width).toBe(12);
 
     const concentricOption = setOption.mock.calls[1]?.[0];
-    expect(concentricOption.series[0].progress.width).toBe(8);
-    expect(concentricOption.series[0].axisLine.lineStyle.width).toBe(8);
+    expect(concentricOption.series[0].axisLine.lineStyle.width).toBe(16);
   });
 
   it('caps concentric center labels to 4, formats null as null, and keeps outer threshold ring silent', () => {
@@ -718,7 +717,7 @@ describe('ring mode', () => {
     expect(centerPctX).toBeLessThan(75);
   });
 
-  it('uses richText tooltip, responsive progressWidth, and formats undefined values as N/A in concentric mode', () => {
+  it('uses richText tooltip and formats undefined values as N/A in concentric mode', () => {
     const setOption = vi.fn();
     vi.mocked(init).mockReturnValue({
       setOption,
@@ -749,14 +748,55 @@ describe('ring mode', () => {
 
     const option = setOption.mock.calls[0]?.[0];
     expect(option.tooltip).toEqual({ show: true, renderMode: 'richText' });
-    expect(option.series[0].progress.width).toBe(22);
-    expect(option.series[0].axisLine.lineStyle.width).toBe(22);
+    expect(option.series[0].axisLine.lineStyle.width).toBe(16);
 
     const undefinedEntry = option.series[0].data[1];
     expect(undefinedEntry.value).toBe(0);
     expect(undefinedEntry.itemStyle.color).toBe('rgba(127,127,127,0.35)');
     expect(undefinedEntry.detail.formatter(0)).toBe('N/A');
   });
+
+  it.each([
+    [10, 16],
+    [22, 16],
+    [40, 28],
+    [48, 34],
+  ])(
+    'scales and clamps omitted concentric thickness to preserve label space (progressWidth=%s)',
+    (progressWidth, expectedBandWidth) => {
+      const setOption = vi.fn();
+      vi.mocked(init).mockReturnValue({
+        setOption,
+        resize: vi.fn(),
+        dispose: vi.fn(),
+      } as unknown as ReturnType<typeof init>);
+
+      render(
+        <ChartsProvider chartsTheme={testChartsTheme}>
+          <GaugeChartBase
+            width={300}
+            height={300}
+            data={[
+              { value: 25, label: 'CPU' },
+              { value: 50, label: 'Memory' },
+            ]}
+            format={{ unit: 'percent' }}
+            axisLine={{ lineStyle: { color: [[1, 'green']] } }}
+            max={100}
+            valueFontSize="24px"
+            progressWidth={progressWidth}
+            titleFontSize={14}
+            mode="ring"
+            ring={{ layout: 'concentric' }}
+          />
+        </ChartsProvider>,
+      );
+
+      const option = setOption.mock.calls[0]?.[0];
+      expect(option.series[0].axisLine.lineStyle.width).toBe(expectedBandWidth);
+      expect(option.series[0].progress.width).toBeUndefined();
+    },
+  );
 
   it('accounts for long titles when centering side-facing arcs in stack and concentric modes', () => {
     const setOption = vi.fn();
@@ -838,5 +878,149 @@ describe('ring mode', () => {
     const shortConcentricX = Number.parseFloat(setOption.mock.calls[2]?.[0].series[0].center[0]);
     const longConcentricX = Number.parseFloat(setOption.mock.calls[3]?.[0].series[0].center[0]);
     expect(longConcentricX).toBeGreaterThan(shortConcentricX);
+  });
+
+  it('falls back to default angles when resolved startAngle and endAngle are equal', () => {
+    const setOption = vi.fn();
+    vi.mocked(init).mockReturnValue({
+      setOption,
+      resize: vi.fn(),
+      dispose: vi.fn(),
+    } as unknown as ReturnType<typeof init>);
+
+    render(
+      <ChartsProvider chartsTheme={testChartsTheme}>
+        <GaugeChartBase
+          width={300}
+          height={300}
+          data={{ value: 50, label: 'Equal' }}
+          format={{ unit: 'percent' }}
+          axisLine={{ lineStyle: { color: [[1, 'green']] } }}
+          max={100}
+          valueFontSize="24px"
+          progressWidth={18}
+          titleFontSize={14}
+          mode="ring"
+          ring={{ layout: 'stack', endAngle: 90 }}
+        />
+      </ChartsProvider>,
+    );
+
+    const option = setOption.mock.calls[0]?.[0];
+    expect(option.series[0].startAngle).toBe(90);
+    expect(option.series[0].endAngle).toBe(-270);
+  });
+
+  it('uses threshold progressColor for stack-mode detail label', () => {
+    const setOption = vi.fn();
+    vi.mocked(init).mockReturnValue({
+      setOption,
+      resize: vi.fn(),
+      dispose: vi.fn(),
+    } as unknown as ReturnType<typeof init>);
+
+    render(
+      <ChartsProvider chartsTheme={testChartsTheme}>
+        <GaugeChartBase
+          width={300}
+          height={300}
+          data={{ value: 85, label: 'CPU' }}
+          format={{ unit: 'percent' }}
+          axisLine={{
+            lineStyle: {
+              color: [
+                [0.7, 'green'],
+                [0.9, 'orange'],
+                [1, 'red'],
+              ],
+            },
+          }}
+          max={100}
+          valueFontSize="24px"
+          progressWidth={18}
+          titleFontSize={14}
+          mode="ring"
+          ring={{ layout: 'stack' }}
+        />
+      </ChartsProvider>,
+    );
+
+    const option = setOption.mock.calls[0]?.[0];
+    expect(option.series[0].detail.color).toBe('orange');
+  });
+
+  it('caps concentric band width at 45% of chart radius', () => {
+    const setOption = vi.fn();
+    vi.mocked(init).mockReturnValue({
+      setOption,
+      resize: vi.fn(),
+      dispose: vi.fn(),
+    } as unknown as ReturnType<typeof init>);
+
+    render(
+      <ChartsProvider chartsTheme={testChartsTheme}>
+        <GaugeChartBase
+          width={300}
+          height={300}
+          data={[
+            { value: 25, label: 'S1' },
+            { value: 50, label: 'S2' },
+            { value: 75, label: 'S3' },
+            { value: 90, label: 'S4' },
+          ]}
+          format={{ unit: 'percent' }}
+          axisLine={{ lineStyle: { color: [[1, 'green']] } }}
+          max={100}
+          valueFontSize="24px"
+          progressWidth={18}
+          titleFontSize={14}
+          mode="ring"
+          ring={{ layout: 'concentric', thickness: 30 }}
+        />
+      </ChartsProvider>,
+    );
+
+    const option = setOption.mock.calls[0]?.[0];
+    // ECharts removes the theme's 12px padding from each side, so the drawable radius is 138px.
+    // 4 * 30 = 120, capped at round(138 * 0.45) = 62.
+    expect(option.series[0].axisLine.lineStyle.width).toBe(62);
+  });
+
+  it('hides center titles when showLegend is false while preserving concentric tooltip names', () => {
+    const setOption = vi.fn();
+    vi.mocked(init).mockReturnValue({
+      setOption,
+      resize: vi.fn(),
+      dispose: vi.fn(),
+    } as unknown as ReturnType<typeof init>);
+
+    render(
+      <ChartsProvider chartsTheme={testChartsTheme}>
+        <GaugeChartBase
+          width={300}
+          height={300}
+          data={[
+            { value: 25, label: 'CPU' },
+            { value: 50, label: 'Memory' },
+          ]}
+          format={{ unit: 'percent' }}
+          axisLine={{ lineStyle: { color: [[1, 'green']] } }}
+          max={100}
+          valueFontSize="24px"
+          progressWidth={18}
+          titleFontSize={14}
+          mode="ring"
+          ring={{ layout: 'concentric' }}
+          showLegend={false}
+        />
+      </ChartsProvider>,
+    );
+
+    const option = setOption.mock.calls[0]?.[0];
+    expect(option.series[0].data[0].title.show).toBe(false);
+    expect(option.series[0].data[1].title.show).toBe(false);
+    const tooltipFormatter = option.series[0].tooltip.formatter as (params: { dataIndex: number; name: string }) => string;
+    expect(tooltipFormatter({ dataIndex: 0, name: 'CPU' })).toBe('CPU: 25%');
+    expect(tooltipFormatter({ dataIndex: 1, name: 'Memory' })).toBe('Memory: 50%');
   });
 });

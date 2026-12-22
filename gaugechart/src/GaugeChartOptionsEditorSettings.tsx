@@ -43,6 +43,10 @@ export function GaugeChartOptionsEditorSettings(props: GaugeChartOptionsEditorPr
   */
   const showLegend = value?.legend?.show ?? true;
   const mode = value.mode ?? 'classic';
+  const resolvedStartAngle = value.ring?.startAngle ?? DEFAULT_RING_START_ANGLE;
+  const resolvedEndAngle = value.ring?.endAngle ?? DEFAULT_RING_END_ANGLE;
+  const hasEqualAngles = resolvedStartAngle === resolvedEndAngle;
+  const angleErrorText = hasEqualAngles ? 'Start and end angles must differ' : undefined;
 
   const handleCalculationChange: CalculationSelectorProps['onChange'] = (newCalculation) => {
     onChange(
@@ -225,6 +229,8 @@ export function GaugeChartOptionsEditorSettings(props: GaugeChartOptionsEditorPr
                     value={value.ring?.startAngle ?? ''}
                     onChange={handleStartAngleChange}
                     placeholder={DEFAULT_RING_START_ANGLE.toString()}
+                    error={hasEqualAngles}
+                    helperText={angleErrorText}
                   />
                 }
               />
@@ -236,6 +242,8 @@ export function GaugeChartOptionsEditorSettings(props: GaugeChartOptionsEditorPr
                     value={value.ring?.endAngle ?? ''}
                     onChange={handleEndAngleChange}
                     placeholder={DEFAULT_RING_END_ANGLE.toString()}
+                    error={hasEqualAngles}
+                    helperText={angleErrorText}
                   />
                 }
               />

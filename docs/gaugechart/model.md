@@ -41,11 +41,11 @@ layout: "stack" | "concentric" # Optional, defaults to "stack"
 showThresholds: <bool> # Optional, defaults to false
 startAngle: <number> # Optional, defaults to 90
 endAngle: <number> # Optional, defaults to -270
-thickness: <number> # Optional (> 0), width of each ring in pixels; responsive width when omitted
+thickness: <number> # Optional (> 0), width of each ring in pixels; responsive when omitted, scaled to 8–17px in concentric mode
 roundCap: <bool> # Optional, defaults to true
 ```
 
 - `layout: "stack"` renders each time series as an individual ring in a horizontal row.
 - `layout: "concentric"` renders all time series as non-overlapping concentric rings inside a single chart. Up to 4 center labels are shown; when there are more series, a "+N more" line is added below them and all series remain available via the hover tooltip, which shows the series name even when the legend is hidden. A series without data is drawn as an empty track labeled "No data".
 - `startAngle` and `endAngle` can be set (for example `200` and `-20`) to render the ring as an arc; the chart centers automatically around the combined arc and label bounds. They must differ, otherwise the arc would be empty: the schema rejects two explicitly equal angles, and the editor and the panel also compare an unset angle with its default: the editor shows an error and the panel falls back to the default angles.
-- `thickness` is the width of **each** ring, in pixels, in both layouts. In the `concentric` layout the rings are drawn next to each other, so the whole band is `thickness` times the number of series, and it is capped at 45% of the chart radius to leave room for the center labels (the rings get thinner when the cap is reached). When omitted, the width is responsive to the panel size.
+- `thickness` is the width of **each** ring, in pixels, in both layouts. An explicit value overrides the default in either layout. When omitted, stack rings use the panel-responsive width directly. Concentric rings use 35% of that responsive width, rounded and clamped to 8–17px per ring to leave space for the center labels. In the `concentric` layout the rings are drawn next to each other, so the whole band is `thickness` times the number of series, and it is capped at 45% of the chart radius to leave room for the center labels (the rings get thinner when the cap is reached).
