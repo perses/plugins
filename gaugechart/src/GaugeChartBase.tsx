@@ -165,8 +165,7 @@ function generateRingModeOption(
   const layout = ring?.layout ?? 'stack';
   const roundCap = ring?.roundCap ?? true;
   const effectiveProgressWidth =
-    ring?.thickness ??
-    (layout === 'concentric' ? getResponsiveConcentricProgressWidth(progressWidth) : progressWidth);
+    ring?.thickness ?? (layout === 'concentric' ? getResponsiveConcentricProgressWidth(progressWidth) : progressWidth);
 
   if (layout === 'stack') {
     if (seriesArray.length !== 1) {

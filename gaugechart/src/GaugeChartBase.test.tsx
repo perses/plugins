@@ -1019,7 +1019,10 @@ describe('ring mode', () => {
     const option = setOption.mock.calls[0]?.[0];
     expect(option.series[0].data[0].title.show).toBe(false);
     expect(option.series[0].data[1].title.show).toBe(false);
-    const tooltipFormatter = option.series[0].tooltip.formatter as (params: { dataIndex: number; name: string }) => string;
+    const tooltipFormatter = option.series[0].tooltip.formatter as (params: {
+      dataIndex: number;
+      name: string;
+    }) => string;
     expect(tooltipFormatter({ dataIndex: 0, name: 'CPU' })).toBe('CPU: 25%');
     expect(tooltipFormatter({ dataIndex: 1, name: 'Memory' })).toBe('Memory: 50%');
   });

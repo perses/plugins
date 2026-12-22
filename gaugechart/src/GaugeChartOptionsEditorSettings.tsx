@@ -40,7 +40,12 @@ type RingOptions = NonNullable<GaugeChartOptions['ring']>;
 type GaugeOptionsChange = GaugeChartOptionsEditorProps['onChange'];
 type ArcPresetId = 'full' | 'top' | 'bottom' | 'left' | 'right' | 'leftQuarter' | 'gauge' | 'custom';
 
-const ARC_PRESETS: ReadonlyArray<{ id: Exclude<ArcPresetId, 'custom'>; label: string; startAngle: number; endAngle: number }> = [
+const ARC_PRESETS: ReadonlyArray<{
+  id: Exclude<ArcPresetId, 'custom'>;
+  label: string;
+  startAngle: number;
+  endAngle: number;
+}> = [
   { id: 'full', label: 'Full circle', startAngle: 90, endAngle: -270 },
   { id: 'top', label: 'Top semicircle', startAngle: 180, endAngle: 0 },
   { id: 'bottom', label: 'Bottom semicircle', startAngle: 0, endAngle: -180 },
@@ -54,13 +59,16 @@ function getArcPreset(startAngle: number | undefined, endAngle: number | undefin
   const resolvedStartAngle = startAngle ?? DEFAULT_RING_START_ANGLE;
   const resolvedEndAngle = endAngle ?? DEFAULT_RING_END_ANGLE;
   return (
-    ARC_PRESETS.find(
-      (preset) => preset.startAngle === resolvedStartAngle && preset.endAngle === resolvedEndAngle,
-    )?.id ?? 'custom'
+    ARC_PRESETS.find((preset) => preset.startAngle === resolvedStartAngle && preset.endAngle === resolvedEndAngle)
+      ?.id ?? 'custom'
   );
 }
 
-function updateRingOptions(value: GaugeChartOptions, onChange: GaugeOptionsChange, update: (ring: RingOptions) => void): void {
+function updateRingOptions(
+  value: GaugeChartOptions,
+  onChange: GaugeOptionsChange,
+  update: (ring: RingOptions) => void,
+): void {
   onChange(
     produce(value, (draft) => {
       draft.ring ??= {};
@@ -295,9 +303,9 @@ export function GaugeChartOptionsEditorSettings(props: GaugeChartOptionsEditorPr
             }
           />
         </OptionsEditorGroup>
-
       </OptionsEditorColumn>
-      {mode === 'ring' && (<OptionsEditorColumn>
+      {mode === 'ring' && (
+        <OptionsEditorColumn>
           <OptionsEditorGroup title="Ring">
             <RingOptionsEditorSettings value={value} onChange={onChange} />
           </OptionsEditorGroup>
