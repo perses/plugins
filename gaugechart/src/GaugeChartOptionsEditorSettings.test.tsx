@@ -144,6 +144,41 @@ describe('GaugeChartOptionsEditorSettings', () => {
     expect(screen.queryByRole('spinbutton', { name: /End angle/ })).not.toBeInTheDocument();
   });
 
+  it('renders ring controls in a dedicated Ring group', () => {
+    const { unmount } = render(
+      <StatefulGaugeChartOptionsEditorSettings
+        initialValue={{
+          calculation: 'last-number',
+          format: { unit: 'decimal' },
+          mode: 'ring',
+        }}
+        onChange={vi.fn()}
+      />,
+    );
+
+    const ringHeading = screen.getByRole('heading', { name: 'Ring' });
+    expect(ringHeading).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Ring layout' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Show threshold ring' })).toBeInTheDocument();
+    expect(screen.getByRole('spinbutton', { name: /Start angle/ })).toBeInTheDocument();
+    expect(screen.getByRole('spinbutton', { name: /End angle/ })).toBeInTheDocument();
+    expect(screen.getByRole('spinbutton', { name: /Thickness/ })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Round cap' })).toBeInTheDocument();
+
+    unmount();
+    render(
+      <StatefulGaugeChartOptionsEditorSettings
+        initialValue={{
+          calculation: 'last-number',
+          format: { unit: 'decimal' },
+          mode: 'classic',
+        }}
+        onChange={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole('heading', { name: 'Ring' })).not.toBeInTheDocument();
+  });
+
   it('switching to ring mode reveals ring controls and updates spec.mode', async () => {
     const onChange = vi.fn();
     renderGaugeChartOptionsEditorSettings(
@@ -338,6 +373,7 @@ describe('GaugeChartOptionsEditorSettings', () => {
 
     const thicknessInput = screen.getByRole('spinbutton', { name: /Thickness/ });
     expect(thicknessInput).toBeInTheDocument();
+    expect(screen.getByText('px')).toBeInTheDocument();
     await userEvent.type(thicknessInput, '14');
 
     expect(onChange).toHaveBeenCalled();

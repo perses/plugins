@@ -11,7 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { Switch, TextField, ToggleButton, ToggleButtonGroup } from '@mui/material';
+import { InputAdornment, Switch, TextField, ToggleButton, ToggleButtonGroup } from '@mui/material';
 import type { FormatControlsProps, ThresholdOptions } from '@perses-dev/components';
 import {
   FormatControls,
@@ -36,17 +36,141 @@ import {
   DEFAULT_RING_START_ANGLE,
 } from './gauge-chart-model';
 
-export function GaugeChartOptionsEditorSettings(props: GaugeChartOptionsEditorProps): ReactElement {
-  const { onChange, value } = props;
-  /* If legend setting doesn't exist (because it is optional), the legend should show by default
-     This is for the records before the legend option was added
-  */
-  const showLegend = value?.legend?.show ?? true;
-  const mode = value.mode ?? 'classic';
+type RingOptions = NonNullable<GaugeChartOptions['ring']>;
+type GaugeOptionsChange = GaugeChartOptionsEditorProps['onChange'];
+
+function updateRingOptions(value: GaugeChartOptions, onChange: GaugeOptionsChange, update: (ring: RingOptions) => void): void {
+  onChange(
+    produce(value, (draft) => {
+      draft.ring ??= {};
+      update(draft.ring);
+    }),
+  );
+}
+
+function RingOptionsEditorSettings({
+  value,
+  onChange,
+}: Pick<GaugeChartOptionsEditorProps, 'value' | 'onChange'>): ReactElement {
   const resolvedStartAngle = value.ring?.startAngle ?? DEFAULT_RING_START_ANGLE;
   const resolvedEndAngle = value.ring?.endAngle ?? DEFAULT_RING_END_ANGLE;
   const hasEqualAngles = resolvedStartAngle === resolvedEndAngle;
   const angleErrorText = hasEqualAngles ? 'Start and end angles must differ' : undefined;
+
+  const handleNumberChange = (key: 'startAngle' | 'endAngle', inputValue: string): void => {
+    updateRingOptions(value, onChange, (ring) => {
+      ring[key] = inputValue ? Number(inputValue) : undefined;
+    });
+  };
+
+  return (
+    <>
+      <OptionsEditorControl
+        label="Ring layout"
+        control={
+          <ToggleButtonGroup
+            exclusive
+            size="small"
+            value={value.ring?.layout ?? 'stack'}
+            onChange={(_, layout) =>
+              layout &&
+              updateRingOptions(value, onChange, (ring) => {
+                ring.layout = layout as RingOptions['layout'];
+              })
+            }
+          >
+            <ToggleButton value="stack">Stack</ToggleButton>
+            <ToggleButton value="concentric">Concentric</ToggleButton>
+          </ToggleButtonGroup>
+        }
+      />
+      <OptionsEditorControl
+        label="Show threshold ring"
+        control={
+          <Switch
+            onChange={(_, showThresholds) =>
+              updateRingOptions(value, onChange, (ring) => {
+                ring.showThresholds = showThresholds;
+              })
+            }
+            checked={value.ring?.showThresholds ?? false}
+          />
+        }
+      />
+      <OptionsEditorControl
+        label="Start angle"
+        control={
+          <TextField
+            type="number"
+            value={value.ring?.startAngle ?? ''}
+            onChange={(event) => handleNumberChange('startAngle', event.target.value)}
+            placeholder={DEFAULT_RING_START_ANGLE.toString()}
+            error={hasEqualAngles}
+            helperText={angleErrorText}
+          />
+        }
+      />
+      <OptionsEditorControl
+        label="End angle"
+        control={
+          <TextField
+            type="number"
+            value={value.ring?.endAngle ?? ''}
+            onChange={(event) => handleNumberChange('endAngle', event.target.value)}
+            placeholder={DEFAULT_RING_END_ANGLE.toString()}
+            error={hasEqualAngles}
+            helperText={angleErrorText}
+          />
+        }
+      />
+      <OptionsEditorControl
+        label="Thickness"
+        control={
+          <TextField
+            type="number"
+            slotProps={{
+              htmlInput: { min: 1 },
+              input: { endAdornment: <InputAdornment position="end">px</InputAdornment> },
+            }}
+            value={value.ring?.thickness ?? ''}
+            onChange={(event) => {
+              const parsed = event.target.value ? Number(event.target.value) : undefined;
+              updateRingOptions(value, onChange, (ring) => {
+                ring.thickness = parsed !== undefined && parsed > 0 ? parsed : undefined;
+              });
+            }}
+            placeholder="Auto"
+          />
+        }
+      />
+      <OptionsEditorControl
+        label="Round cap"
+        control={
+          <Switch
+            onChange={() =>
+              updateRingOptions(value, onChange, (ring) => {
+                ring.roundCap = !(value.ring?.roundCap ?? true);
+              })
+            }
+            checked={value.ring?.roundCap ?? true}
+          />
+        }
+      />
+    </>
+  );
+}
+
+export function GaugeChartOptionsEditorSettings(props: GaugeChartOptionsEditorProps): ReactElement {
+  const { onChange, value } = props;
+  const showLegend = value?.legend?.show ?? true;
+  const mode = value.mode ?? 'classic';
+  const format = merge({}, DEFAULT_FORMAT, value.format);
+  let maxPlaceholder = 'Enter value';
+  if (format.unit === 'percent') {
+    maxPlaceholder = DEFAULT_MAX_PERCENT.toString();
+  } else if (format.unit === 'percent-decimal') {
+    maxPlaceholder = DEFAULT_MAX_PERCENT_DECIMAL.toString();
+  }
 
   const handleCalculationChange: CalculationSelectorProps['onChange'] = (newCalculation) => {
     onChange(
@@ -64,100 +188,10 @@ export function GaugeChartOptionsEditorSettings(props: GaugeChartOptionsEditorPr
     );
   };
 
-  // ensures decimalPlaces defaults to correct value
-  const format = merge({}, DEFAULT_FORMAT, value.format);
-
-  // max only needs to be set explicitly for units other than percent and percent-decimal
-  let maxPlaceholder = 'Enter value';
-  if (format.unit === 'percent') {
-    maxPlaceholder = DEFAULT_MAX_PERCENT.toString();
-  } else if (format.unit === 'percent-decimal') {
-    maxPlaceholder = DEFAULT_MAX_PERCENT_DECIMAL.toString();
-  }
-
   const handleThresholdsChange = (thresholds: ThresholdOptions): void => {
     onChange(
       produce(value, (draft: GaugeChartOptions) => {
         draft.thresholds = thresholds;
-      }),
-    );
-  };
-
-  const handleModeChange = (newMode: 'classic' | 'ring'): void => {
-    onChange(
-      produce(value, (draft: GaugeChartOptions) => {
-        draft.mode = newMode;
-      }),
-    );
-  };
-
-  const handleRingLayoutChange = (newLayout: 'stack' | 'concentric'): void => {
-    onChange(
-      produce(value, (draft: GaugeChartOptions) => {
-        if (!draft.ring) {
-          draft.ring = {};
-        }
-        draft.ring.layout = newLayout;
-      }),
-    );
-  };
-
-  const handleShowThresholdsChange = (_: unknown, checked: boolean): void => {
-    onChange(
-      produce(value, (draft: GaugeChartOptions) => {
-        if (!draft.ring) {
-          draft.ring = {};
-        }
-        draft.ring.showThresholds = checked;
-      }),
-    );
-  };
-
-  const handleStartAngleChange = (e: React.ChangeEvent<HTMLInputElement>): void => {
-    const newValue = e.target.value ? Number(e.target.value) : undefined;
-    onChange(
-      produce(value, (draft: GaugeChartOptions) => {
-        if (!draft.ring) {
-          draft.ring = {};
-        }
-        draft.ring.startAngle = newValue;
-      }),
-    );
-  };
-
-  const handleEndAngleChange = (e: React.ChangeEvent<HTMLInputElement>): void => {
-    const newValue = e.target.value ? Number(e.target.value) : undefined;
-    onChange(
-      produce(value, (draft: GaugeChartOptions) => {
-        if (!draft.ring) {
-          draft.ring = {};
-        }
-        draft.ring.endAngle = newValue;
-      }),
-    );
-  };
-
-  const handleThicknessChange = (e: React.ChangeEvent<HTMLInputElement>): void => {
-    const parsed = e.target.value ? Number(e.target.value) : undefined;
-    const newValue = parsed !== undefined && parsed > 0 ? parsed : undefined;
-    onChange(
-      produce(value, (draft: GaugeChartOptions) => {
-        if (!draft.ring) {
-          draft.ring = {};
-        }
-        draft.ring.thickness = newValue;
-      }),
-    );
-  };
-
-  const handleRoundCapChange = (): void => {
-    const current = value.ring?.roundCap ?? true;
-    onChange(
-      produce(value, (draft: GaugeChartOptions) => {
-        if (!draft.ring) {
-          draft.ring = {};
-        }
-        draft.ring.roundCap = !current;
       }),
     );
   };
@@ -173,7 +207,14 @@ export function GaugeChartOptionsEditorSettings(props: GaugeChartOptionsEditorPr
                 exclusive
                 size="small"
                 value={mode}
-                onChange={(_, v) => v && handleModeChange(v as 'classic' | 'ring')}
+                onChange={(_, newMode) =>
+                  newMode &&
+                  onChange(
+                    produce(value, (draft: GaugeChartOptions) => {
+                      draft.mode = newMode as GaugeChartOptions['mode'];
+                    }),
+                  )
+                }
               >
                 <ToggleButton value="classic">Classic</ToggleButton>
                 <ToggleButton value="ring">Ring</ToggleButton>
@@ -188,12 +229,11 @@ export function GaugeChartOptionsEditorSettings(props: GaugeChartOptionsEditorPr
               <TextField
                 type="number"
                 value={value.max ?? ''}
-                onChange={(e) => {
-                  // ensure empty value resets to undef to allow chart to calculate max
-                  const newValue = e.target.value ? Number(e.target.value) : undefined;
+                onChange={(event) => {
+                  const max = event.target.value ? Number(event.target.value) : undefined;
                   onChange(
                     produce(value, (draft: GaugeChartOptions) => {
-                      draft.max = newValue;
+                      draft.max = max;
                     }),
                   );
                 }}
@@ -201,71 +241,12 @@ export function GaugeChartOptionsEditorSettings(props: GaugeChartOptionsEditorPr
               />
             }
           />
-          {mode === 'ring' && (
-            <>
-              <OptionsEditorControl
-                label="Ring layout"
-                control={
-                  <ToggleButtonGroup
-                    exclusive
-                    size="small"
-                    value={value.ring?.layout ?? 'stack'}
-                    onChange={(_, v) => v && handleRingLayoutChange(v as 'stack' | 'concentric')}
-                  >
-                    <ToggleButton value="stack">Stack</ToggleButton>
-                    <ToggleButton value="concentric">Concentric</ToggleButton>
-                  </ToggleButtonGroup>
-                }
-              />
-              <OptionsEditorControl
-                label="Show threshold ring"
-                control={<Switch onChange={handleShowThresholdsChange} checked={value.ring?.showThresholds ?? false} />}
-              />
-              <OptionsEditorControl
-                label="Start angle"
-                control={
-                  <TextField
-                    type="number"
-                    value={value.ring?.startAngle ?? ''}
-                    onChange={handleStartAngleChange}
-                    placeholder={DEFAULT_RING_START_ANGLE.toString()}
-                    error={hasEqualAngles}
-                    helperText={angleErrorText}
-                  />
-                }
-              />
-              <OptionsEditorControl
-                label="End angle"
-                control={
-                  <TextField
-                    type="number"
-                    value={value.ring?.endAngle ?? ''}
-                    onChange={handleEndAngleChange}
-                    placeholder={DEFAULT_RING_END_ANGLE.toString()}
-                    error={hasEqualAngles}
-                    helperText={angleErrorText}
-                  />
-                }
-              />
-              <OptionsEditorControl
-                label="Thickness"
-                control={
-                  <TextField
-                    type="number"
-                    slotProps={{ htmlInput: { min: 1 } }}
-                    value={value.ring?.thickness ?? ''}
-                    onChange={handleThicknessChange}
-                    placeholder="Auto"
-                  />
-                }
-              />
-              <OptionsEditorControl
-                label="Round cap"
-                control={<Switch onChange={handleRoundCapChange} checked={value.ring?.roundCap ?? true} />}
-              />
-            </>
-          )}
         </OptionsEditorGroup>
+        {mode === 'ring' && (
+          <OptionsEditorGroup title="Ring">
+            <RingOptionsEditorSettings value={value} onChange={onChange} />
+          </OptionsEditorGroup>
+        )}
       </OptionsEditorColumn>
       <OptionsEditorColumn>
         <ThresholdsEditor thresholds={value.thresholds} onChange={handleThresholdsChange} />
@@ -273,13 +254,13 @@ export function GaugeChartOptionsEditorSettings(props: GaugeChartOptionsEditorPr
           label="Show legend"
           control={
             <Switch
-              onChange={(): void => {
+              onChange={() =>
                 onChange(
                   produce(value, (draft: GaugeChartOptions) => {
                     draft.legend = { ...draft.legend, show: !showLegend };
                   }),
-                );
-              }}
+                )
+              }
               checked={showLegend}
             />
           }
