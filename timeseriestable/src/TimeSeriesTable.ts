@@ -13,7 +13,7 @@
 
 import type { PanelPlugin } from '@perses-dev/plugin-system';
 
-import { TimeSeriesTableItemSelectionActionsEditor } from './components';
+import { TimeSeriesTableItemSelectionActionsEditor, TimeSeriesTableSettingsEditor } from './components';
 import type { TimeSeriesTableOptions } from './model';
 import type { TimeSeriesTableProps } from './TimeSeriesTablePanel';
 import { TimeSeriesTablePanel } from './TimeSeriesTablePanel';
@@ -27,7 +27,10 @@ export const TimeSeriesTable: PanelPlugin<TimeSeriesTableOptions, TimeSeriesTabl
   queryOptions: {
     mode: 'instant',
   },
-  panelOptionsEditorComponents: [{ label: 'Item Actions', content: TimeSeriesTableItemSelectionActionsEditor }],
+  panelOptionsEditorComponents: [
+    { label: 'Settings', content: TimeSeriesTableSettingsEditor },
+    { label: 'Item Actions', content: TimeSeriesTableItemSelectionActionsEditor },
+  ],
   createInitialOptions: () => {
     return {};
   },
