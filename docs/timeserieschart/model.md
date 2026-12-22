@@ -32,8 +32,8 @@ enablePinning: <boolean | default = false> # Optional
 show: <boolean> # Optional
 label: <string> # Optional
 format: <Format specification> # Optional
-min: <int> # Optional
-max: <int> # Optional
+min: <number> # Optional. Ignored when <= 0 with logBase
+max: <number> # Optional, must be >= min. Ignored when <= 0 with logBase
 logBase: <enum = 2 | 10> # Optional
 # Symmetric bounds around zero on a linear axis. Ignored when min, max, or logBase is set.
 axisCenteredZero: <boolean> # Optional
