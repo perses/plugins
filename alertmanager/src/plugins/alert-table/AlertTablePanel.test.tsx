@@ -673,4 +673,23 @@ describe('AlertTablePanel virtualization', () => {
     expect(screen.getByText('Summary A')).toBeInTheDocument();
     expect(screen.queryByText('Summary B')).not.toBeInTheDocument();
   });
+
+  it('keeps the raw JSON shown when the details row is unmounted and mounted again', () => {
+    renderPanel([makeAlert('a'), makeAlert('b')], { defaultGroupBy: [] });
+
+    userEvent.click(screen.getByText('Alert-a'));
+    userEvent.click(screen.getByRole('button', { name: 'Show JSON' }));
+
+    // Filtering unmounts the row like scrolling it out of view does; jsdom has no layout to scroll.
+    const search = screen.getByRole('textbox', { name: 'Search alerts' });
+    fireEvent.change(search, { target: { value: 'no-such-alert' } });
+    expect(screen.queryByRole('button', { name: 'Hide JSON' })).not.toBeInTheDocument();
+    fireEvent.change(search, { target: { value: '' } });
+    expect(screen.getByRole('button', { name: 'Hide JSON' })).toBeInTheDocument();
+
+    // Closing the details hides the raw JSON again.
+    userEvent.click(screen.getByText('Alert-a'));
+    userEvent.click(screen.getByText('Alert-a'));
+    expect(screen.getByRole('button', { name: 'Show JSON' })).toBeInTheDocument();
+  });
 });

@@ -56,6 +56,7 @@ describe('buildAlertTableRows', () => {
       groups: [makeGroup('g1', ['a', 'b']), makeGroup('g2', ['c'])],
       expandedGroupKeys: NONE,
       openDetailsKeys: NONE,
+      rawJsonKeys: NONE,
     });
     expect(rowKeys(rows)).toEqual(['group:g1', 'group:g2']);
     expect(rows.every((row) => row.kind === 'group' && !row.expanded)).toBe(true);
@@ -66,6 +67,7 @@ describe('buildAlertTableRows', () => {
       groups: [makeGroup('g1', ['a', 'b']), makeGroup('g2', ['c'])],
       expandedGroupKeys: new Set(['g2']),
       openDetailsKeys: NONE,
+      rawJsonKeys: NONE,
     });
     expect(rowKeys(rows)).toEqual(['group:g1', 'group:g2', 'alert:c']);
     expect(rows[2]).toMatchObject({ kind: 'alert', grouped: true, detailsOpen: false });
@@ -76,10 +78,22 @@ describe('buildAlertTableRows', () => {
       groups: [makeGroup('g1', ['a', 'b'])],
       expandedGroupKeys: new Set(['g1']),
       openDetailsKeys: new Set(['a']),
+      rawJsonKeys: NONE,
     });
     expect(rowKeys(rows)).toEqual(['group:g1', 'alert:a', 'details:a', 'alert:b']);
     expect(rows[1]).toMatchObject({ kind: 'alert', detailsOpen: true });
     expect(rows[2]).toMatchObject({ kind: 'details', grouped: true });
+  });
+
+  it('marks which open details show the raw JSON', () => {
+    const rows = buildAlertTableRows({
+      ungroupedAlerts: buildKeyedAlerts([makeAlert('a'), makeAlert('b')]),
+      expandedGroupKeys: NONE,
+      openDetailsKeys: new Set(['a', 'b']),
+      rawJsonKeys: new Set(['b']),
+    });
+    expect(rows[1]).toMatchObject({ key: 'details:a', showRawJson: false });
+    expect(rows[3]).toMatchObject({ key: 'details:b', showRawJson: true });
   });
 
   it('keeps the details of alerts in collapsed groups out of the rows', () => {
@@ -87,6 +101,7 @@ describe('buildAlertTableRows', () => {
       groups: [makeGroup('g1', ['a'])],
       expandedGroupKeys: NONE,
       openDetailsKeys: new Set(['a']),
+      rawJsonKeys: NONE,
     });
     expect(rowKeys(rows)).toEqual(['group:g1']);
   });
@@ -96,6 +111,7 @@ describe('buildAlertTableRows', () => {
       ungroupedAlerts: buildKeyedAlerts([makeAlert('a'), makeAlert('b')]),
       expandedGroupKeys: NONE,
       openDetailsKeys: new Set(['b']),
+      rawJsonKeys: NONE,
     });
     expect(rowKeys(rows)).toEqual(['alert:a', 'alert:b', 'details:b']);
     expect(rows[0]).toMatchObject({ kind: 'alert', grouped: false });
@@ -105,7 +121,7 @@ describe('buildAlertTableRows', () => {
     ['grouped', { groups: [] }],
     ['ungrouped', { ungroupedAlerts: [] }],
   ])('returns a single empty row when there is nothing to render (%s)', (_mode, input) => {
-    const rows = buildAlertTableRows({ ...input, expandedGroupKeys: NONE, openDetailsKeys: NONE });
+    const rows = buildAlertTableRows({ ...input, expandedGroupKeys: NONE, openDetailsKeys: NONE, rawJsonKeys: NONE });
     expect(rows).toEqual([{ kind: 'empty', key: 'empty' }]);
   });
 });

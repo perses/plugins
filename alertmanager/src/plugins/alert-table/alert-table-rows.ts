@@ -47,6 +47,7 @@ export interface AlertTableDetailsRow {
   key: string;
   item: KeyedAlert;
   grouped: boolean;
+  showRawJson: boolean;
 }
 
 export interface AlertTableEmptyRow {
@@ -67,6 +68,8 @@ export interface BuildAlertTableRowsOptions {
   ungroupedAlerts?: KeyedAlert[];
   expandedGroupKeys: ReadonlySet<string>;
   openDetailsKeys: ReadonlySet<string>;
+  /** Alerts whose open details also show the raw JSON. */
+  rawJsonKeys: ReadonlySet<string>;
 }
 
 const EMPTY_ROW: AlertTableEmptyRow = { kind: 'empty', key: 'empty' };
@@ -93,11 +96,12 @@ function pushAlertRows(
   item: KeyedAlert,
   grouped: boolean,
   openDetailsKeys: ReadonlySet<string>,
+  rawJsonKeys: ReadonlySet<string>,
 ): void {
   const detailsOpen = openDetailsKeys.has(item.key);
   rows.push({ kind: 'alert', key: `alert:${item.key}`, item, grouped, detailsOpen });
   if (detailsOpen) {
-    rows.push({ kind: 'details', key: `details:${item.key}`, item, grouped });
+    rows.push({ kind: 'details', key: `details:${item.key}`, item, grouped, showRawJson: rawJsonKeys.has(item.key) });
   }
 }
 
@@ -110,6 +114,7 @@ export function buildAlertTableRows({
   ungroupedAlerts = [],
   expandedGroupKeys,
   openDetailsKeys,
+  rawJsonKeys,
 }: BuildAlertTableRowsOptions): AlertTableRow[] {
   const rows: AlertTableRow[] = [];
 
@@ -119,13 +124,13 @@ export function buildAlertTableRows({
       rows.push({ kind: 'group', key: `group:${group.key}`, group, expanded });
       if (expanded) {
         for (const item of group.alerts) {
-          pushAlertRows(rows, item, true, openDetailsKeys);
+          pushAlertRows(rows, item, true, openDetailsKeys, rawJsonKeys);
         }
       }
     }
   } else {
     for (const item of ungroupedAlerts) {
-      pushAlertRows(rows, item, false, openDetailsKeys);
+      pushAlertRows(rows, item, false, openDetailsKeys, rawJsonKeys);
     }
   }
 

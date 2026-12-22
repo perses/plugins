@@ -46,6 +46,9 @@ export interface AlertDetailsCellProps {
   sourceUrl?: string;
   runbookUrl?: string;
   resolvedLinks: ResolvedAlertLink[];
+  /** Controlled by the table, as this cell unmounts when it is scrolled out of view. */
+  showRawJson: boolean;
+  onToggleRawJson: () => void;
 }
 
 function formatTimestamp(isoTimestamp: string): string {
@@ -356,10 +359,11 @@ export function AlertDetailsCell({
   sourceUrl,
   runbookUrl,
   resolvedLinks,
+  showRawJson,
+  onToggleRawJson,
 }: AlertDetailsCellProps): ReactElement {
   const theme = useTheme();
   const { successSnackbar, exceptionSnackbar } = useSnackbar();
-  const [showRawJson, setShowRawJson] = useState(false);
 
   const rawJson = useMemo(() => (showRawJson ? JSON.stringify(alert, null, 2) : ''), [alert, showRawJson]);
 
@@ -409,7 +413,7 @@ export function AlertDetailsCell({
                 variant="text"
                 aria-expanded={showRawJson}
                 startIcon={<CodeJsonIcon fontSize="small" />}
-                onClick={() => setShowRawJson((prev) => !prev)}
+                onClick={onToggleRawJson}
               >
                 {showRawJson ? 'Hide JSON' : 'Show JSON'}
               </Button>

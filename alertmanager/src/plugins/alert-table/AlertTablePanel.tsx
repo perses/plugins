@@ -641,6 +641,7 @@ interface AlertTableRowContext {
   tableMinWidth: number;
   onToggleGroup: (groupKey: string) => void;
   onToggleDetails: (alertKey: string) => void;
+  onToggleRawJson: (alertKey: string) => void;
   onSilence: (alert: Alert) => void;
 }
 
@@ -727,12 +728,14 @@ const AlertRowCells = memo(function AlertRowCells({
 interface AlertDetailsRowCellProps {
   item: KeyedAlert;
   grouped: boolean;
+  showRawJson: boolean;
   context: AlertTableRowContext;
 }
 
 const AlertDetailsRowCell = memo(function AlertDetailsRowCell({
   item,
   grouped,
+  showRawJson,
   context,
 }: AlertDetailsRowCellProps): ReactElement {
   const { runbookUrl, sourceUrl, resolvedLinks } = getAlertActionLinks(item.alert, context);
@@ -746,6 +749,8 @@ const AlertDetailsRowCell = memo(function AlertDetailsRowCell({
       sourceUrl={sourceUrl}
       runbookUrl={runbookUrl}
       resolvedLinks={resolvedLinks}
+      showRawJson={showRawJson}
+      onToggleRawJson={() => context.onToggleRawJson(item.key)}
     />
   );
 });
@@ -834,7 +839,9 @@ function renderAlertTableRowCells(_index: number, row: AlertTableRow, context: A
     case 'alert':
       return <AlertRowCells item={row.item} grouped={row.grouped} detailsOpen={row.detailsOpen} context={context} />;
     case 'details':
-      return <AlertDetailsRowCell item={row.item} grouped={row.grouped} context={context} />;
+      return (
+        <AlertDetailsRowCell item={row.item} grouped={row.grouped} showRawJson={row.showRawJson} context={context} />
+      );
     case 'empty':
       return (
         <TableCell colSpan={context.totalColumns} align="center" sx={{ py: 4 }}>
@@ -842,6 +849,12 @@ function renderAlertTableRowCells(_index: number, row: AlertTableRow, context: A
         </TableCell>
       );
   }
+}
+
+function toggleSetItem(items: Set<string>, item: string): Set<string> {
+  const next = new Set(items);
+  if (!next.delete(item)) next.add(item);
+  return next;
 }
 
 function getAlertTableRowKey(_index: number, row: AlertTableRow): string {
@@ -1029,6 +1042,7 @@ export function AlertTablePanel({ spec, queryResults, contentDimensions }: Alert
   const [search, setSearch] = useState('');
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
   const [openDetailsKeys, setOpenDetailsKeys] = useState<Set<string>>(new Set());
+  const [rawJsonKeys, setRawJsonKeys] = useState<Set<string>>(new Set());
   const { successSnackbar, exceptionSnackbar } = useSnackbar();
 
   const handleSilenceSubmit = useCallback(
@@ -1245,6 +1259,7 @@ export function AlertTablePanel({ spec, queryResults, contentDimensions }: Alert
   ) {
     setPreviousGroupState({ groupByKey, hasData });
     setOpenDetailsKeys(new Set());
+    setRawJsonKeys(new Set());
     if (hasData && groups.length === 1) {
       setExpandedGroups(new Set(groups.map((g) => g.key)));
     } else {
@@ -1262,27 +1277,17 @@ export function AlertTablePanel({ spec, queryResults, contentDimensions }: Alert
   }
 
   const handleToggleGroup = useCallback((key: string) => {
-    setExpandedGroups((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) {
-        next.delete(key);
-      } else {
-        next.add(key);
-      }
-      return next;
-    });
+    setExpandedGroups((prev) => toggleSetItem(prev, key));
   }, []);
 
   const handleToggleDetails = useCallback((alertKey: string) => {
-    setOpenDetailsKeys((prev) => {
-      const next = new Set(prev);
-      if (next.has(alertKey)) {
-        next.delete(alertKey);
-      } else {
-        next.add(alertKey);
-      }
-      return next;
-    });
+    setOpenDetailsKeys((prev) => toggleSetItem(prev, alertKey));
+    // Details always open with the raw JSON hidden.
+    setRawJsonKeys((prev) => (prev.has(alertKey) ? toggleSetItem(prev, alertKey) : prev));
+  }, []);
+
+  const handleToggleRawJson = useCallback((alertKey: string) => {
+    setRawJsonKeys((prev) => toggleSetItem(prev, alertKey));
   }, []);
 
   const handleExpandAll = useCallback(() => {
@@ -1308,8 +1313,9 @@ export function AlertTablePanel({ spec, queryResults, contentDimensions }: Alert
         ungroupedAlerts: ungroupedKeyedAlerts,
         expandedGroupKeys: expandedGroups,
         openDetailsKeys,
+        rawJsonKeys,
       }),
-    [isGrouped, groups, ungroupedKeyedAlerts, expandedGroups, openDetailsKeys],
+    [isGrouped, groups, ungroupedKeyedAlerts, expandedGroups, openDetailsKeys, rawJsonKeys],
   );
 
   const rowContext = useMemo<AlertTableRowContext>(
@@ -1333,6 +1339,7 @@ export function AlertTablePanel({ spec, queryResults, contentDimensions }: Alert
       tableMinWidth,
       onToggleGroup: handleToggleGroup,
       onToggleDetails: handleToggleDetails,
+      onToggleRawJson: handleToggleRawJson,
       onSilence: handleSetSilenceTarget,
     }),
     [
@@ -1355,6 +1362,7 @@ export function AlertTablePanel({ spec, queryResults, contentDimensions }: Alert
       tableMinWidth,
       handleToggleGroup,
       handleToggleDetails,
+      handleToggleRawJson,
       handleSetSilenceTarget,
     ],
   );
