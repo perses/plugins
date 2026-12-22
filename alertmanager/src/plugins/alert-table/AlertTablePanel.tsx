@@ -56,7 +56,7 @@ import OpenInNewIcon from 'mdi-material-ui/OpenInNew';
 import UnfoldLessHorizontalIcon from 'mdi-material-ui/UnfoldLessHorizontal';
 import UnfoldMoreHorizontalIcon from 'mdi-material-ui/UnfoldMoreHorizontal';
 import type { ComponentProps, MouseEvent, ReactElement } from 'react';
-import { forwardRef, useCallback, useId, useMemo, useState } from 'react';
+import { forwardRef, memo, useCallback, useId, useMemo, useState } from 'react';
 import type {
   ContextProp,
   ItemProps,
@@ -404,12 +404,15 @@ function AlertStatusCell({
 
 function AlertLinksMenuButton({ links }: { links: ResolvedAlertLink[] }): ReactElement | null {
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
+  // Mount the menu on first use only: every alert row has this button, and a closed MUI Menu still costs a render.
+  const [menuMounted, setMenuMounted] = useState(false);
   const open = Boolean(anchorEl && anchorEl.isConnected && links.length > 0);
 
   if (links.length === 0) return null;
 
   const handleOpen = (event: MouseEvent<HTMLButtonElement>): void => {
     event.stopPropagation();
+    setMenuMounted(true);
     setAnchorEl(event.currentTarget);
   };
 
@@ -430,30 +433,32 @@ function AlertLinksMenuButton({ links }: { links: ResolvedAlertLink[] }): ReactE
           <LinkVariantIcon fontSize="small" />
         </IconButton>
       </Tooltip>
-      <Menu
-        anchorEl={anchorEl}
-        open={open}
-        onClose={handleClose}
-        onClick={(event) => event.stopPropagation()}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-        transformOrigin={{ vertical: 'top', horizontal: 'right' }}
-        slotProps={{ paper: { sx: { maxWidth: 360 } } }}
-      >
-        {links.map((resolved) => (
-          <MenuItem
-            key={resolved.url}
-            component="a"
-            href={resolved.url}
-            target={resolved.openNewTab ? '_blank' : undefined}
-            rel={resolved.openNewTab ? 'noopener noreferrer' : undefined}
-            onClick={handleClose}
-            sx={{ gap: 1.5 }}
-          >
-            <ListItemText primary={resolved.name} slotProps={{ primary: { noWrap: true, title: resolved.name } }} />
-            {resolved.openNewTab && <OpenInNewIcon fontSize="small" color="action" />}
-          </MenuItem>
-        ))}
-      </Menu>
+      {menuMounted && (
+        <Menu
+          anchorEl={anchorEl}
+          open={open}
+          onClose={handleClose}
+          onClick={(event) => event.stopPropagation()}
+          anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+          transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+          slotProps={{ paper: { sx: { maxWidth: 360 } } }}
+        >
+          {links.map((resolved) => (
+            <MenuItem
+              key={resolved.url}
+              component="a"
+              href={resolved.url}
+              target={resolved.openNewTab ? '_blank' : undefined}
+              rel={resolved.openNewTab ? 'noopener noreferrer' : undefined}
+              onClick={handleClose}
+              sx={{ gap: 1.5 }}
+            >
+              <ListItemText primary={resolved.name} slotProps={{ primary: { noWrap: true, title: resolved.name } }} />
+              {resolved.openNewTab && <OpenInNewIcon fontSize="small" color="action" />}
+            </MenuItem>
+          ))}
+        </Menu>
+      )}
     </>
   );
 }
@@ -613,7 +618,8 @@ function getSafeActionUrl(
 
 /**
  * Values shared by every virtualized row, passed through TableVirtuoso's `context` so that the row components can
- * live at module scope.
+ * live at module scope. The row cell components are wrapped in `memo`: react-virtuoso re-renders every mounted row on
+ * each scroll event and is not compiled by the React Compiler, so without it each scroll frame re-renders all rows.
  */
 interface AlertTableRowContext {
   groupBy: string[];
@@ -666,7 +672,12 @@ interface AlertRowCellsProps {
   context: AlertTableRowContext;
 }
 
-function AlertRowCells({ item, grouped, detailsOpen, context }: AlertRowCellsProps): ReactElement {
+const AlertRowCells = memo(function AlertRowCells({
+  item,
+  grouped,
+  detailsOpen,
+  context,
+}: AlertRowCellsProps): ReactElement {
   const { alert, key } = item;
   const { runbookUrl, sourceUrl, resolvedLinks } = getAlertActionLinks(alert, context);
   const duplicateCount = context.duplicateCounts.get(alert);
@@ -711,7 +722,7 @@ function AlertRowCells({ item, grouped, detailsOpen, context }: AlertRowCellsPro
       )}
     </>
   );
-}
+});
 
 interface AlertDetailsRowCellProps {
   item: KeyedAlert;
@@ -719,7 +730,11 @@ interface AlertDetailsRowCellProps {
   context: AlertTableRowContext;
 }
 
-function AlertDetailsRowCell({ item, grouped, context }: AlertDetailsRowCellProps): ReactElement {
+const AlertDetailsRowCell = memo(function AlertDetailsRowCell({
+  item,
+  grouped,
+  context,
+}: AlertDetailsRowCellProps): ReactElement {
   const { runbookUrl, sourceUrl, resolvedLinks } = getAlertActionLinks(item.alert, context);
   return (
     <AlertDetailsCell
@@ -733,7 +748,7 @@ function AlertDetailsRowCell({ item, grouped, context }: AlertDetailsRowCellProp
       resolvedLinks={resolvedLinks}
     />
   );
-}
+});
 
 interface AlertGroupCellsProps {
   group: AlertGroup;
@@ -741,7 +756,11 @@ interface AlertGroupCellsProps {
   context: AlertTableRowContext;
 }
 
-function AlertGroupCells({ group, expanded, context }: AlertGroupCellsProps): ReactElement {
+const AlertGroupCells = memo(function AlertGroupCells({
+  group,
+  expanded,
+  context,
+}: AlertGroupCellsProps): ReactElement {
   const { columnDefs, mappingsByKey } = context;
   const groupAriaLabel = group.key || 'Ungrouped';
 
@@ -806,7 +825,7 @@ function AlertGroupCells({ group, expanded, context }: AlertGroupCellsProps): Re
       {context.showActions && <TableCell />}
     </>
   );
-}
+});
 
 function renderAlertTableRowCells(_index: number, row: AlertTableRow, context: AlertTableRowContext): ReactElement {
   switch (row.kind) {
@@ -911,8 +930,13 @@ const ALERT_TABLE_COMPONENTS: TableComponents<AlertTableRow, AlertTableRowContex
   TableRow: AlertTableVirtuosoRow,
 };
 
-/** Rows rendered beyond the visible viewport, so that fast scrolling does not reveal blank space. */
-const OVERSCAN_PX = 400;
+/**
+ * Pixels rendered above and below the viewport, so that rows are ready before they scroll into view. Scrolling runs
+ * off the main thread, so the buffer must cover the distance scrolled while the next rows render. Alert rows (chips,
+ * action buttons, tooltips) are heavier than the rows of other virtualized Perses lists, and react-virtuoso's default
+ * buffer leaves blank space during fast scrolling, especially on slower machines.
+ */
+const RENDER_AHEAD_PX = 1000;
 
 interface AlertTableHeaderRowProps {
   sortState: SortState | null;
@@ -1432,7 +1456,7 @@ export function AlertTablePanel({ spec, queryResults, contentDimensions }: Alert
         components={ALERT_TABLE_COMPONENTS}
         computeItemKey={getAlertTableRowKey}
         itemContent={renderAlertTableRowCells}
-        increaseViewportBy={OVERSCAN_PX}
+        increaseViewportBy={RENDER_AHEAD_PX}
         fixedHeaderContent={renderTableHeader}
       />
       <SilenceForm
