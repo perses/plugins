@@ -756,7 +756,6 @@ function AlertGroupRow({
   allowedActions,
   columnDefs,
   columnKeySet,
-  labelColorMappings,
   mappingsByKey,
   runbookAnnotationKey,
   showLabels,
@@ -776,7 +775,6 @@ function AlertGroupRow({
   allowedActions: AlertAction[];
   columnDefs: ColumnDefinition[];
   columnKeySet: Set<string>;
-  labelColorMappings: LabelColorMapping[];
   mappingsByKey: Map<string, LabelColorMapping>;
   runbookAnnotationKey: string;
   showLabels: boolean;
@@ -1193,7 +1191,6 @@ export function AlertTablePanel({ spec, queryResults, contentDimensions }: Alert
         allowedActions={effectiveActions}
         columnDefs={columnDefs}
         columnKeySet={columnKeySet}
-        labelColorMappings={labelColorMappings}
         mappingsByKey={mappingsByKey}
         runbookAnnotationKey={runbookAnnotationKey}
         showLabels={showLabels}
