@@ -77,6 +77,11 @@ function DataTable({ queries }: { queries: QueryDefinition[] }): ReactElement {
   );
 }
 
+// The queries read back from the URL lack the keys which hold undefined in the editor, such as the default datasource
+function isSameAsInUrl(queries: QueryDefinition[], queriesOfUrl: QueryDefinition[]): boolean {
+  return isEqual(JSON.parse(JSON.stringify(queries)), queriesOfUrl);
+}
+
 export function SQLExplorer(): ReactElement {
   const {
     data: { tab = 'table', queries = [] },
@@ -90,7 +95,7 @@ export function SQLExplorer(): ReactElement {
   const handleQueryRun = (): void => {
     setData({ tab, queries: queryDefinitions });
     // Query keys are built from the query content, so running unchanged queries again would only hit the cache.
-    if (isEqual(queryDefinitions, queries)) {
+    if (isSameAsInUrl(queryDefinitions, queries)) {
       refresh();
     }
   };
