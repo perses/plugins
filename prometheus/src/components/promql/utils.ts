@@ -80,6 +80,27 @@ export const getNodeChildren = (node: ASTNode): ASTNode[] => {
 
 export const aggregatorsWithParam = ['topk', 'bottomk', 'quantile', 'count_values', 'limitk', 'limit_ratio'];
 
+const metricNameRe = /^[a-zA-Z_:][a-zA-Z0-9_:]*$/;
+const labelNameCharsetRe = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
+
+export const metricContainsExtendedCharset = (str: string): boolean => {
+  return str !== '' && !metricNameRe.test(str);
+};
+
+export const labelNameContainsExtendedCharset = (str: string): boolean => {
+  return !labelNameCharsetRe.test(str);
+};
+
+// Escapes a string for use inside a double-quoted PromQL string. Besides
+// backslashes and double quotes, line breaks have to be escaped as well, since
+// PromQL does not allow a raw newline inside a double-quoted string.
 export const escapeString = (str: string): string => {
-  return str.replace(/([\\"])/g, '\\$1');
+  return str
+    .replace(/([\\"])/g, '\\$1')
+    .replace(/\n/g, '\\n')
+    .replace(/\r/g, '\\r');
+};
+
+export const maybeQuoteLabelName = (str: string): string => {
+  return labelNameContainsExtendedCharset(str) ? `"${escapeString(str)}"` : str;
 };

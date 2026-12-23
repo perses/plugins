@@ -17,6 +17,9 @@ Before editing:
 - `<plugin>/src/`: plugin runtime and editor UI. `getPluginModule.ts` is normally the public registration boundary.
 - `<plugin>/schemas/`: CUE definitions for plugin configuration and data models.
 - `<plugin>/sdk/`: public Go builders and helpers for Dashboard-as-Code users.
+- `<plugin>/sdk/go/{client,mcptools}`: follow Prometheus and Loki for datasource MCP tools. Put the proxy client
+  in `client` and export `Toolset()` from `mcptools`. Use `github.com/perses/mcp-server/sdk`; never import the
+  server itself. Verify conformance with `toolsettest.Check` from `sdk/toolset/toolsettest`.
 - `<plugin>/cue.mod/`: CUE module metadata and dependencies.
 - `e2e/`: Playwright coverage for integrated plugin behavior.
 - `scripts/` and the root `Makefile`: plugin validation, generation, packaging, schema tests, and documentation checks.

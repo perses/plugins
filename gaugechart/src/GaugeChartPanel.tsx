@@ -14,7 +14,7 @@
 import { Box, Skeleton, Stack, Typography } from '@mui/material';
 import type { FormatOptions } from '@perses-dev/components';
 import { ErrorAlert, formatValue, useChartsTheme } from '@perses-dev/components';
-import type { PanelProps } from '@perses-dev/plugin-system';
+import type { CalculationType, PanelProps } from '@perses-dev/plugin-system';
 import { CalculationsMap, DEFAULT_CALCULATION } from '@perses-dev/plugin-system';
 import type { TimeSeriesData } from '@perses-dev/spec';
 import type { GaugeSeriesOption } from 'echarts';
@@ -22,7 +22,7 @@ import merge from 'lodash/merge';
 import type { ReactElement } from 'react';
 import { useMemo } from 'react';
 
-import type { GaugeChartOptions } from './gauge-chart-model';
+import type { GaugeChartMode, GaugeChartOptions, GaugeRingOptions } from './gauge-chart-model';
 import { DEFAULT_FORMAT, DEFAULT_MAX_PERCENT, DEFAULT_MAX_PERCENT_DECIMAL } from './gauge-chart-model';
 import type { GaugeSeries } from './GaugeChartBase';
 import { GaugeChartBase } from './GaugeChartBase';
@@ -59,7 +59,14 @@ function getResponsiveValueFontSize(
 ): string {
   const MIN_SIZE = 8;
   const MAX_SIZE = 64;
-  const formattedValue = typeof value === 'number' ? formatValue(value, format) : `${value}`;
+  let formattedValue: string;
+  if (typeof value === 'number' && !Number.isNaN(value)) {
+    formattedValue = formatValue(value, format);
+  } else if (typeof value === 'number' && Number.isNaN(value)) {
+    formattedValue = 'Invalid numeric value';
+  } else {
+    formattedValue = `${value}`;
+  }
 
   const valueTextLength = Math.max(formattedValue.length, 6); // Ensure a minimum length to avoid overly large text for short values
   const availableSpace = Math.min(width, height);
@@ -82,11 +89,167 @@ function getResponsiveTitleFontSize(width: number, height: number): number {
   return Math.max(MIN_SIZE, Math.min(MAX_SIZE, size));
 }
 
+function useGaugeSeriesData(
+  queryResults: GaugeChartPanelProps['queryResults'],
+  calculation: CalculationType,
+): GaugeSeries[] {
+  return useMemo((): GaugeSeries[] => {
+    const seriesData: GaugeSeries[] = [];
+
+    if (!CalculationsMap[calculation]) {
+      console.warn(`Invalid GaugeChart panel calculation ${calculation}, fallback to ${DEFAULT_CALCULATION}`);
+    }
+
+    const calculate = CalculationsMap[calculation] ?? CalculationsMap[DEFAULT_CALCULATION];
+
+    for (const result of queryResults) {
+      for (const timeSeries of result.data.series) {
+        seriesData.push({
+          value: calculate(timeSeries.values),
+          label: timeSeries.formattedName ?? '',
+        });
+      }
+    }
+    return seriesData;
+  }, [queryResults, calculation]);
+}
+
+interface GaugeLayoutConfig {
+  thresholdMax: number;
+  axisLine: GaugeSeriesOption['axisLine'];
+  chartWidth: number;
+  progressWidth: number;
+  titleFontSize: number;
+}
+
+function computeGaugeLayout(
+  width: number,
+  height: number,
+  seriesCount: number,
+  isConcentricMode: boolean,
+  format: FormatOptions,
+  max: number | undefined,
+  thresholds: NonNullable<GaugeChartOptions['thresholds']>,
+  thresholdsColors: ReturnType<typeof useChartsTheme>['thresholds'],
+): GaugeLayoutConfig {
+  const thresholdMax = max ?? (format.unit === 'percent' ? DEFAULT_MAX_PERCENT : DEFAULT_MAX_PERCENT_DECIMAL);
+  const axisLineColors = convertThresholds(thresholds, format, thresholdMax, thresholdsColors);
+
+  let chartWidth = isConcentricMode || seriesCount === 0 ? width : width / seriesCount - PANEL_PADDING_OFFSET;
+  if (!isConcentricMode && chartWidth < GAUGE_MIN_WIDTH && seriesCount > 1) {
+    // enables horizontal scroll when charts overflow outside of panel
+    chartWidth = GAUGE_MIN_WIDTH;
+  }
+
+  const progressWidth = getResponsiveProgressWidth(chartWidth, height);
+  const axisLineWidth = Math.round(progressWidth * 0.2); // Axis line width is 20% of progress width
+  const titleFontSize = getResponsiveTitleFontSize(chartWidth, height);
+
+  return {
+    thresholdMax,
+    axisLine: {
+      show: true,
+      lineStyle: {
+        width: axisLineWidth,
+        color: axisLineColors,
+      },
+    },
+    chartWidth,
+    progressWidth,
+    titleFontSize,
+  };
+}
+
+interface GaugeSeriesItemProps {
+  series: GaugeSeries;
+  chartWidth: number;
+  height: number;
+  format: FormatOptions;
+  axisLine: GaugeSeriesOption['axisLine'];
+  thresholdMax: number;
+  progressWidth: number;
+  titleFontSize: number;
+  mode: GaugeChartMode;
+  ring?: GaugeRingOptions;
+  showLegend: boolean;
+}
+
+function GaugeSeriesItem({
+  series,
+  chartWidth,
+  height,
+  format,
+  axisLine,
+  thresholdMax,
+  progressWidth,
+  titleFontSize,
+  mode,
+  ring,
+  showLegend,
+}: GaugeSeriesItemProps): ReactElement {
+  if (Number.isNaN(series.value)) {
+    return (
+      <Stack width={chartWidth} height={height} justifyContent="center" spacing={1} sx={INVALID_VALUE_SX}>
+        <ErrorAlert error={new Error('Invalid numeric value')} />
+        {showLegend && series.label && (
+          <Typography align="center" variant="body2">
+            {series.label}
+          </Typography>
+        )}
+      </Stack>
+    );
+  }
+
+  return (
+    <GaugeChartBase
+      width={chartWidth}
+      height={height}
+      data={series}
+      format={format}
+      axisLine={axisLine}
+      max={thresholdMax}
+      valueFontSize={getResponsiveValueFontSize(series.value ?? null, format, chartWidth, height)}
+      progressWidth={progressWidth}
+      titleFontSize={titleFontSize}
+      mode={mode}
+      ring={ring}
+      showLegend={showLegend}
+    />
+  );
+}
+
+interface GaugeChartStackProps extends Omit<GaugeSeriesItemProps, 'series'> {
+  gaugeData: GaugeSeries[];
+}
+
+function GaugeChartStack({ gaugeData, ...itemProps }: GaugeChartStackProps): ReactElement {
+  const hasMultipleCharts = gaugeData.length > 1;
+
+  return (
+    <Stack
+      direction="row"
+      spacing={hasMultipleCharts ? 2 : 0}
+      justifyContent={hasMultipleCharts ? 'left' : 'center'}
+      alignItems="center"
+      sx={{
+        // so scrollbar only shows when necessary
+        overflowX: hasMultipleCharts ? 'scroll' : 'auto',
+      }}
+    >
+      {gaugeData.map((series, seriesIndex) => (
+        <Box key={`gauge-series-${seriesIndex}`}>
+          <GaugeSeriesItem series={series} {...itemProps} />
+        </Box>
+      ))}
+    </Stack>
+  );
+}
+
 export type GaugeChartPanelProps = PanelProps<GaugeChartOptions, TimeSeriesData>;
 
 export function GaugeChartPanel(props: GaugeChartPanelProps): ReactElement | null {
   const { spec: pluginSpec, contentDimensions, queryResults } = props;
-  const { calculation, max, legend } = pluginSpec;
+  const { calculation, max, legend, mode = 'classic', ring } = pluginSpec;
 
   const { thresholds: thresholdsColors } = useChartsTheme();
 
@@ -100,67 +263,24 @@ export function GaugeChartPanel(props: GaugeChartPanelProps): ReactElement | nul
   const format = merge({}, DEFAULT_FORMAT, pluginSpec.format);
 
   const thresholds = pluginSpec.thresholds ?? defaultThresholdInput;
-
-  const gaugeData = useMemo((): GaugeSeries[] => {
-    const seriesData: GaugeSeries[] = [];
-
-    if (!CalculationsMap[calculation]) {
-      console.warn(`Invalid GaugeChart panel calculation ${calculation}, fallback to ${DEFAULT_CALCULATION}`);
-    }
-
-    const calculate = CalculationsMap[calculation] ?? CalculationsMap[DEFAULT_CALCULATION];
-
-    for (const result of queryResults) {
-      for (const timeSeries of result.data.series) {
-        seriesData.push({
-          value: calculate(timeSeries.values),
-          label: showLegend ? (timeSeries.formattedName ?? '') : '',
-        });
-      }
-    }
-    return seriesData;
-  }, [queryResults, calculation, showLegend]);
+  const gaugeData = useGaugeSeriesData(queryResults, calculation);
+  const isConcentricMode = mode === 'ring' && ring?.layout === 'concentric';
 
   if (!contentDimensions) return null;
 
-  // needed for end value of last threshold color segment
-  let thresholdMax = max;
-  if (thresholdMax === undefined) {
-    thresholdMax = format.unit === 'percent' ? DEFAULT_MAX_PERCENT : DEFAULT_MAX_PERCENT_DECIMAL;
-  }
-  const axisLineColors = convertThresholds(thresholds, format, thresholdMax, thresholdsColors);
-
-  // accounts for showing a separate chart for each time series
-  let chartWidth = contentDimensions.width / gaugeData.length - PANEL_PADDING_OFFSET;
-  if (chartWidth < GAUGE_MIN_WIDTH && gaugeData.length > 1) {
-    // enables horizontal scroll when charts overflow outside of panel
-    chartWidth = GAUGE_MIN_WIDTH;
-  }
-
-  // Calculate responsive values based on chart dimensions
-  const progressWidth = getResponsiveProgressWidth(chartWidth, contentDimensions.height);
-  const axisLineWidth = Math.round(progressWidth * 0.2); // Axis line width is 20% of progress width
-  const titleFontSize = getResponsiveTitleFontSize(chartWidth, contentDimensions.height);
-
-  const axisLine: GaugeSeriesOption['axisLine'] = {
-    show: true,
-    lineStyle: {
-      width: axisLineWidth,
-      color: axisLineColors,
-    },
-  };
+  const { thresholdMax, axisLine, chartWidth, progressWidth, titleFontSize } = computeGaugeLayout(
+    contentDimensions.width,
+    contentDimensions.height,
+    gaugeData.length,
+    isConcentricMode,
+    format,
+    max,
+    thresholds,
+    thresholdsColors,
+  );
 
   // no data message handled inside chart component
   if (!gaugeData.length) {
-    const emptyValueFontSize = getResponsiveValueFontSize(
-      null,
-      format,
-      contentDimensions.width,
-      contentDimensions.height,
-    );
-    const emptyProgressWidth = getResponsiveProgressWidth(contentDimensions.width, contentDimensions.height);
-    const emptyTitleFontSize = getResponsiveTitleFontSize(contentDimensions.width, contentDimensions.height);
-
     return (
       <GaugeChartBase
         width={contentDimensions.width}
@@ -169,66 +289,56 @@ export function GaugeChartPanel(props: GaugeChartPanelProps): ReactElement | nul
         format={format}
         axisLine={axisLine}
         max={thresholdMax}
-        valueFontSize={emptyValueFontSize}
-        progressWidth={emptyProgressWidth}
-        titleFontSize={emptyTitleFontSize}
+        valueFontSize={getResponsiveValueFontSize(null, format, contentDimensions.width, contentDimensions.height)}
+        progressWidth={progressWidth}
+        titleFontSize={titleFontSize}
+        mode={mode}
+        ring={ring}
+        showLegend={showLegend}
       />
     );
   }
 
-  const hasMultipleCharts = gaugeData.length > 1;
+  // Concentric mode: single chart with all series
+  if (isConcentricMode) {
+    return (
+      <GaugeChartBase
+        width={contentDimensions.width}
+        height={contentDimensions.height}
+        data={gaugeData}
+        format={format}
+        axisLine={axisLine}
+        max={thresholdMax}
+        valueFontSize={getResponsiveValueFontSize(
+          gaugeData[0]?.value ?? null,
+          format,
+          contentDimensions.width,
+          contentDimensions.height,
+        )}
+        progressWidth={progressWidth}
+        titleFontSize={titleFontSize}
+        mode={mode}
+        ring={ring}
+        showLegend={showLegend}
+      />
+    );
+  }
 
+  // Classic or ring+stack mode: horizontal stack of individual charts
   return (
-    <Stack
-      direction="row"
-      spacing={hasMultipleCharts ? 2 : 0}
-      justifyContent={hasMultipleCharts ? 'left' : 'center'}
-      alignItems="center"
-      sx={{
-        // so scrollbar only shows when necessary
-        overflowX: gaugeData.length > 1 ? 'scroll' : 'auto',
-      }}
-    >
-      {gaugeData.map((series, seriesIndex) => {
-        return (
-          <Box key={`gauge-series-${seriesIndex}`}>
-            {Number.isNaN(series.value) ? (
-              <Stack
-                width={chartWidth}
-                height={contentDimensions.height}
-                justifyContent="center"
-                spacing={1}
-                sx={INVALID_VALUE_SX}
-              >
-                <ErrorAlert error={new Error('Invalid numeric value')} />
-                {series.label && (
-                  <Typography align="center" variant="body2">
-                    {series.label}
-                  </Typography>
-                )}
-              </Stack>
-            ) : (
-              <GaugeChartBase
-                width={chartWidth}
-                height={contentDimensions.height}
-                data={series}
-                format={format}
-                axisLine={axisLine}
-                max={thresholdMax}
-                valueFontSize={getResponsiveValueFontSize(
-                  series.value ?? null,
-                  format,
-                  chartWidth,
-                  contentDimensions.height,
-                )}
-                progressWidth={progressWidth}
-                titleFontSize={titleFontSize}
-              />
-            )}
-          </Box>
-        );
-      })}
-    </Stack>
+    <GaugeChartStack
+      gaugeData={gaugeData}
+      chartWidth={chartWidth}
+      height={contentDimensions.height}
+      format={format}
+      axisLine={axisLine}
+      thresholdMax={thresholdMax}
+      progressWidth={progressWidth}
+      titleFontSize={titleFontSize}
+      mode={mode}
+      ring={ring}
+      showLegend={showLegend}
+    />
   );
 }
 
