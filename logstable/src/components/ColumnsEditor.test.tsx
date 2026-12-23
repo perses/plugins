@@ -19,8 +19,13 @@ import { ColumnsEditor } from './ColumnsEditor';
 
 type EditorProps = ComponentProps<typeof ColumnsEditor>;
 
-const defaultProps = (overrides: Partial<EditorProps> = {}): EditorProps => ({
-  columns: [],
+const defaultProps = ({
+  columns = [],
+  ...overrides
+}: Partial<Omit<EditorProps, 'columns'>> & {
+  columns?: LogsColumnDefinition[];
+} = {}): EditorProps => ({
+  columns: columns.map((column, id) => ({ column, id })),
   onAdd: vi.fn(),
   onRemove: vi.fn(),
   onUpdate: vi.fn(),

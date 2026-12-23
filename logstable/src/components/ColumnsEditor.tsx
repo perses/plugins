@@ -38,8 +38,13 @@ const SORT_MODE_LABELS: Record<LogsColumnSortMode, string> = {
   timestamp: 'Timestamp',
 };
 
+export interface ColumnEntry {
+  id: number;
+  column: LogsColumnDefinition;
+}
+
 interface ColumnsEditorProps {
-  columns: LogsColumnDefinition[];
+  columns: ColumnEntry[];
   onAdd: () => void;
   onRemove: (index: number) => void;
   onUpdate: (index: number, updater: (draft: LogsColumnDefinition) => void) => void;
@@ -62,9 +67,9 @@ export function ColumnsEditor({
         order.
       </Typography>
 
-      {columns.map((column, index) => {
+      {columns.map(({ id, column }, index) => {
         return (
-          <Box key={index}>
+          <Box key={id}>
             {index > 0 && <Divider sx={{ my: 1 }} />}
             <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1, p: 2 }}>
               {/* Header row: display name + action buttons */}

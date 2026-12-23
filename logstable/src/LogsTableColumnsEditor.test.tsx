@@ -11,7 +11,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import type { ReactElement } from 'react';
+import { useState } from 'react';
 import type { Mock } from 'vitest';
 
 import { LogsTableColumnsEditor } from './LogsTableColumnsEditor';
@@ -26,6 +28,11 @@ const createProps = (columns?: LogsColumnDefinition[]): { value: LogsTableOption
   const onChange = vi.fn();
   return { value, onChange };
 };
+
+function ControlledColumnsEditor({ columns }: { columns: LogsColumnDefinition[] }): ReactElement {
+  const [value, setValue] = useState<LogsTableOptions>({ columns });
+  return <LogsTableColumnsEditor value={value} onChange={(next) => setValue(structuredClone(next))} />;
+}
 
 describe('LogsTableColumnsEditor', () => {
   beforeEach(() => {
@@ -85,6 +92,34 @@ describe('LogsTableColumnsEditor', () => {
     const newValue = props.onChange.mock.calls[0];
     expect(newValue?.[0].columns).toHaveLength(1);
     expect(newValue?.[0].columns[0].name).toBe('second');
+  });
+
+  it('should keep the same input for a column when duplicate names are reordered', () => {
+    render(
+      <ControlledColumnsEditor
+        columns={[
+          { name: '', header: 'First' },
+          { name: '', header: 'Second' },
+        ]}
+      />,
+    );
+    const secondName = screen.getAllByRole('textbox', { name: 'Column name' })[1];
+
+    fireEvent.click(screen.getAllByLabelText('Move column up')[1]!);
+
+    expect(screen.getAllByRole('textbox', { name: 'Column name' })[0]).toBe(secondName);
+    expect(screen.getAllByRole('textbox', { name: 'Header' })[0]).toHaveValue('Second');
+  });
+
+  it('should keep the column name input focused as the name changes', () => {
+    render(<ControlledColumnsEditor columns={[{ name: '' }]} />);
+    const nameInput = screen.getByRole('textbox', { name: 'Column name' });
+    act(() => nameInput.focus());
+
+    fireEvent.change(nameInput, { target: { value: 'service' } });
+
+    expect(nameInput).toHaveFocus();
+    expect(nameInput).toHaveValue('service');
   });
 
   it('should call onChange with columns reordered when move up is clicked', () => {

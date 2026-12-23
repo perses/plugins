@@ -11,7 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { Box, Button, ButtonGroup, IconButton, Popover, useTheme } from '@mui/material';
+import { Box, IconButton, useTheme } from '@mui/material';
 import { useSelection } from '@perses-dev/components';
 import { formatForDisplay, useSelectionItemActions } from '@perses-dev/dashboards';
 import type { ActionOptions } from '@perses-dev/plugin-system';
@@ -29,16 +29,12 @@ import { buildGridTemplate, resolveColumns } from './column-resolution';
 import { LogRow } from './LogRow';
 import type { SortState } from './logs-table-sorting';
 import { compareLogsByColumn } from './logs-table-sorting';
+import type { CopyFormat } from './LogsCopyPopover';
+import { LogsCopyPopover } from './LogsCopyPopover';
 import { LogsTableHeader } from './LogsTableHeader';
 
 const PERSES_LOGSTABLE_HINTS_DISMISSED = 'PERSES_LOGSTABLE_HINTS_DISMISSED';
 const COPY_TOAST_DURATION_MS = 5000;
-type CopyFormat = 'full' | 'message' | 'json';
-const COPY_FORMAT_LABELS: Record<CopyFormat, string> = {
-  full: 'Full',
-  message: 'Message',
-  json: 'JSON',
-};
 
 // Platform-aware modifier key display using TanStack's formatForDisplay
 const modKeyDisplay = formatForDisplay('Mod');
@@ -58,25 +54,16 @@ function getInitialSortState(
   columns: LogsTableOptions['columns'],
   resolvedColumns: ResolvedColumn[],
 ): SortState | null {
-  // Check if any column definition has an explicit sort
-  if (columns) {
-    for (const col of columns) {
-      if (col.sort) {
-        const resolved = resolvedColumns.find((rc) => rc.name === col.name);
-        if (resolved) {
-          return {
-            columnName: col.name,
-            direction: col.sort,
-            mode: resolved.sortMode,
-          };
-        }
-      }
+  const sortedColumn = columns?.find((column) => Boolean(column.sort));
+  if (sortedColumn?.sort) {
+    const resolved = resolvedColumns.find((column) => column.name === sortedColumn.name);
+    if (resolved) {
+      return { columnName: resolved.name, direction: sortedColumn.sort, mode: resolved.sortMode };
     }
   }
 
   // Default: sort by timestamp descending if timestamp column exists
-  const timestampCol = resolvedColumns.find((rc) => rc.name === 'timestamp');
-  if (timestampCol) {
+  if (resolvedColumns.some((column) => column.name === 'timestamp')) {
     return {
       columnName: 'timestamp',
       direction: 'desc',
@@ -186,7 +173,7 @@ export const VirtualizedLogsList: React.FC<VirtualizedLogsListProps> = ({
     }
   }, []);
 
-  const showCopyPopover = useCallback((format: 'full' | 'message' | 'json' = 'full', count: number) => {
+  const showCopyPopover = useCallback((format: CopyFormat, count: number) => {
     // Show toast at bottom-right corner
     const x = window.innerWidth - 32;
     const y = window.innerHeight - 32;
@@ -213,7 +200,7 @@ export const VirtualizedLogsList: React.FC<VirtualizedLogsListProps> = ({
   }, []);
 
   const handleCopyInFormat = useCallback(
-    async (format: 'full' | 'message' | 'json') => {
+    async (format: CopyFormat) => {
       const selectedLogs = Array.from(selectedRowsRef.current)
         .toSorted((a, b) => a - b)
         .map((index) => sortedLogs[index])
@@ -479,97 +466,13 @@ export const VirtualizedLogsList: React.FC<VirtualizedLogsListProps> = ({
             />
           )}
         </Box>
-        <Popover
-          open={Boolean(copyPopoverAnchor)}
-          anchorReference="anchorPosition"
-          anchorPosition={copyPopoverAnchor ? { top: copyPopoverAnchor.y, left: copyPopoverAnchor.x } : undefined}
+        <LogsCopyPopover
+          anchor={copyPopoverAnchor}
+          format={lastCopiedFormat}
+          count={lastCopiedCount}
           onClose={handleCloseCopyPopover}
-          disableScrollLock
-          disableAutoFocus
-          disableRestoreFocus
-          disableEnforceFocus
-          anchorOrigin={{
-            vertical: 'bottom',
-            horizontal: 'right',
-          }}
-          transformOrigin={{
-            vertical: 'bottom',
-            horizontal: 'right',
-          }}
-          slotProps={{
-            paper: {
-              sx: {
-                px: 2,
-                py: 1.5,
-                boxShadow: theme.shadows[8],
-                borderRadius: 2,
-                pointerEvents: 'auto',
-              },
-            },
-          }}
-          sx={{
-            pointerEvents: 'none',
-          }}
-        >
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-            <Box
-              sx={{
-                fontSize: '14px',
-                color: theme.palette.text.primary,
-                fontWeight: 500,
-                display: 'flex',
-                alignItems: 'center',
-                gap: 0.5,
-              }}
-            >
-              ✓ Copied {lastCopiedCount} {lastCopiedCount === 1 ? 'log' : 'logs'} as{' '}
-              <Box
-                component="span"
-                sx={{ color: theme.palette.primary.main, minWidth: '60px', display: 'inline-block' }}
-              >
-                {COPY_FORMAT_LABELS[lastCopiedFormat]}
-              </Box>
-            </Box>
-            <ButtonGroup size="small" variant="outlined">
-              <Button
-                onClick={() => handleCopyInFormat('full')}
-                sx={{
-                  fontSize: '12px',
-                  textTransform: 'none',
-                  minWidth: '52px',
-                  fontWeight: lastCopiedFormat === 'full' ? 600 : 400,
-                  bgcolor: lastCopiedFormat === 'full' ? theme.palette.action.selected : 'transparent',
-                }}
-              >
-                Full
-              </Button>
-              <Button
-                onClick={() => handleCopyInFormat('message')}
-                sx={{
-                  fontSize: '12px',
-                  textTransform: 'none',
-                  minWidth: '74px',
-                  fontWeight: lastCopiedFormat === 'message' ? 600 : 400,
-                  bgcolor: lastCopiedFormat === 'message' ? theme.palette.action.selected : 'transparent',
-                }}
-              >
-                Message
-              </Button>
-              <Button
-                onClick={() => handleCopyInFormat('json')}
-                sx={{
-                  fontSize: '12px',
-                  textTransform: 'none',
-                  minWidth: '52px',
-                  fontWeight: lastCopiedFormat === 'json' ? 600 : 400,
-                  bgcolor: lastCopiedFormat === 'json' ? theme.palette.action.selected : 'transparent',
-                }}
-              >
-                JSON
-              </Button>
-            </ButtonGroup>
-          </Box>
-        </Popover>
+          onCopy={handleCopyInFormat}
+        />
       </Box>
     </>
   );
