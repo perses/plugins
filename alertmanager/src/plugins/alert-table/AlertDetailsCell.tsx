@@ -20,7 +20,6 @@ import {
   Paper,
   Stack,
   TableCell,
-  TableRow,
   Tooltip,
   Typography,
   useTheme,
@@ -38,7 +37,7 @@ import type { LabelColorMapping, ResolvedAlertLink } from './alert-table-model';
 import { normalizeUrlForComparison } from './alert-table-model';
 import { getLabelColor, getSafeContrastText } from './label-colors';
 
-export interface AlertDetailsRowProps {
+export interface AlertDetailsCellProps {
   alert: Alert;
   colSpan: number;
   grouped?: boolean;
@@ -47,6 +46,9 @@ export interface AlertDetailsRowProps {
   sourceUrl?: string;
   runbookUrl?: string;
   resolvedLinks: ResolvedAlertLink[];
+  /** Controlled by the table, as this cell unmounts when it is scrolled out of view. */
+  showRawJson: boolean;
+  onToggleRawJson: () => void;
 }
 
 function formatTimestamp(isoTimestamp: string): string {
@@ -345,9 +347,10 @@ function getSortedAnnotationEntries(
 }
 
 /**
- * Expandable inline detail row rendered beneath an alert row in AlertTable.
+ * Expandable inline alert details, rendered as the single full-width cell of the row beneath an alert row in
+ * AlertTable.
  */
-export function AlertDetailsRow({
+export function AlertDetailsCell({
   alert,
   colSpan,
   grouped = true,
@@ -356,10 +359,11 @@ export function AlertDetailsRow({
   sourceUrl,
   runbookUrl,
   resolvedLinks,
-}: AlertDetailsRowProps): ReactElement {
+  showRawJson,
+  onToggleRawJson,
+}: AlertDetailsCellProps): ReactElement {
   const theme = useTheme();
   const { successSnackbar, exceptionSnackbar } = useSnackbar();
-  const [showRawJson, setShowRawJson] = useState(false);
 
   const rawJson = useMemo(() => (showRawJson ? JSON.stringify(alert, null, 2) : ''), [alert, showRawJson]);
 
@@ -391,69 +395,67 @@ export function AlertDetailsRow({
   }, [alert.receivers]);
 
   return (
-    <TableRow>
-      <TableCell colSpan={colSpan} sx={{ pt: 0, pb: 1.5, pl: grouped ? 7.5 : 5.5, pr: 2 }}>
-        <Paper variant="outlined" sx={{ p: 2, bgcolor: 'background.default' }}>
-          <Stack spacing={1.5}>
-            <Stack
-              direction="row"
-              spacing={2}
-              alignItems="center"
-              justifyContent="space-between"
-              flexWrap="wrap"
-              useFlexGap
-            >
-              <AlertTimestamps startsAt={alert.startsAt} updatedAt={alert.updatedAt} />
-              <Stack direction="row" spacing={1}>
-                <Button
-                  size="small"
-                  variant="text"
-                  aria-expanded={showRawJson}
-                  startIcon={<CodeJsonIcon fontSize="small" />}
-                  onClick={() => setShowRawJson((prev) => !prev)}
-                >
-                  {showRawJson ? 'Hide JSON' : 'Show JSON'}
-                </Button>
-                <Button
-                  size="small"
-                  variant="text"
-                  startIcon={<ContentCopyIcon fontSize="small" />}
-                  onClick={handleCopyJson}
-                >
-                  Copy JSON
-                </Button>
-              </Stack>
-            </Stack>
-
-            <AlertAnnotationsSection entries={annotationEntries} runbookAnnotationKey={runbookAnnotationKey} />
-            <AlertLabelsSection entries={labelEntries} mappingsByKey={mappingsByKey} />
-            <AlertLinksSection sourceUrl={sourceUrl} runbookUrl={runbookUrl} resolvedLinks={resolvedLinks} />
-            <AlertReceiversSection receivers={uniqueReceivers} />
-            <AlertSuppressedBySection suppressedBy={alert.suppressedBy} />
-
-            {showRawJson && (
-              <Box
-                component="pre"
-                sx={{
-                  m: 0,
-                  p: 1.5,
-                  borderRadius: 1,
-                  bgcolor: 'background.paper',
-                  border: `1px solid ${theme.palette.divider}`,
-                  overflow: 'auto',
-                  maxHeight: 320,
-                  fontSize: '0.75rem',
-                  fontFamily: 'monospace',
-                  whiteSpace: 'pre-wrap',
-                  wordBreak: 'break-word',
-                }}
+    <TableCell colSpan={colSpan} sx={{ pt: 0, pb: 1.5, pl: grouped ? 7.5 : 5.5, pr: 2 }}>
+      <Paper variant="outlined" sx={{ p: 2, bgcolor: 'background.default' }}>
+        <Stack spacing={1.5}>
+          <Stack
+            direction="row"
+            spacing={2}
+            alignItems="center"
+            justifyContent="space-between"
+            flexWrap="wrap"
+            useFlexGap
+          >
+            <AlertTimestamps startsAt={alert.startsAt} updatedAt={alert.updatedAt} />
+            <Stack direction="row" spacing={1}>
+              <Button
+                size="small"
+                variant="text"
+                aria-expanded={showRawJson}
+                startIcon={<CodeJsonIcon fontSize="small" />}
+                onClick={onToggleRawJson}
               >
-                {rawJson}
-              </Box>
-            )}
+                {showRawJson ? 'Hide JSON' : 'Show JSON'}
+              </Button>
+              <Button
+                size="small"
+                variant="text"
+                startIcon={<ContentCopyIcon fontSize="small" />}
+                onClick={handleCopyJson}
+              >
+                Copy JSON
+              </Button>
+            </Stack>
           </Stack>
-        </Paper>
-      </TableCell>
-    </TableRow>
+
+          <AlertAnnotationsSection entries={annotationEntries} runbookAnnotationKey={runbookAnnotationKey} />
+          <AlertLabelsSection entries={labelEntries} mappingsByKey={mappingsByKey} />
+          <AlertLinksSection sourceUrl={sourceUrl} runbookUrl={runbookUrl} resolvedLinks={resolvedLinks} />
+          <AlertReceiversSection receivers={uniqueReceivers} />
+          <AlertSuppressedBySection suppressedBy={alert.suppressedBy} />
+
+          {showRawJson && (
+            <Box
+              component="pre"
+              sx={{
+                m: 0,
+                p: 1.5,
+                borderRadius: 1,
+                bgcolor: 'background.paper',
+                border: `1px solid ${theme.palette.divider}`,
+                overflow: 'auto',
+                maxHeight: 320,
+                fontSize: '0.75rem',
+                fontFamily: 'monospace',
+                whiteSpace: 'pre-wrap',
+                wordBreak: 'break-word',
+              }}
+            >
+              {rawJson}
+            </Box>
+          )}
+        </Stack>
+      </Paper>
+    </TableCell>
   );
 }
