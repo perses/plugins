@@ -195,17 +195,16 @@ function QueryViewPanel({
         <Box
           data-testid="interpolated-query"
           sx={{
-            padding: 1.5,
+            paddingX: 1.5,
+            paddingY: 1,
             paddingRight: '80px', // offset for the copy and close buttons
-            backgroundColor: theme.palette.background.default,
+            backgroundColor:
+              theme.palette.mode === 'dark' ? theme.palette.background.default : theme.palette.background.code,
           }}
         >
           <Box
             sx={{
               display: 'inline-block',
-              padding: 1,
-              borderRadius: 2,
-              backgroundColor: theme.palette.background.code,
               fontFamily: '"DejaVu Sans Mono", monospace',
               whiteSpace: 'pre-wrap',
               wordBreak: 'break-all',
