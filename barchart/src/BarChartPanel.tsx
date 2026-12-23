@@ -68,7 +68,9 @@ export function BarChartPanel(props: BarChartPanelProps): ReactElement | null {
                 seriesLink.url,
               );
             }
-            href = withLocationTime(href, window.location.search);
+            if (seriesLink.keepTime === true) {
+              href = withLocationTime(href, window.location.search);
+            }
           }
         }
         barChartData.push({

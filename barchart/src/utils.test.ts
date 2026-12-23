@@ -85,6 +85,27 @@ describe('barLinkHref', () => {
     expect(href).not.toContain('.*');
   });
 
+  it('keeps a custom All value as $__all on a renamed parameter', () => {
+    const href = barLinkHref(
+      '/d?var-target=$source',
+      {},
+      { source: { value: '.+', loading: false, customAllValue: '.+' } },
+    );
+    expect(href).toContain('var-target=$__all');
+    expect(href).not.toContain('.+');
+  });
+
+  it('fills a field label beside an already encoded variable', () => {
+    const href = barLinkHref(
+      '/d?var-instance=${__field.labels.instance}&var-job=%24job',
+      { instance: 'node-a' },
+      { job: { value: 'demo', loading: false } },
+    );
+    expect(href).toContain('var-instance=node-a');
+    expect(href).toContain('var-job=demo');
+    expect(href).not.toContain('__field');
+  });
+
   it('names the field-label query params', () => {
     expect(fieldLinkParams(template)).toEqual(['var-instance']);
     expect(fieldLinkParams('/d?var-instance=node-${__field.labels.instance}')).toEqual(['var-instance']);
@@ -95,7 +116,7 @@ describe('barLinkHref', () => {
       '/projects/perses/dashboards/nodes?var-instance=node-a&var-namespace=.*&var-job=(demo)&var-pod=.*',
       '?var-instance=other&var-namespace=$__all&var-job=demo&start=1h',
       fieldLinkParams(template),
-      template,
+      `${template}&var-pod=$pod`,
     );
     expect(href).toContain('var-instance=node-a');
     expect(href).toContain('var-namespace=$__all');
@@ -116,6 +137,21 @@ describe('barLinkHref', () => {
     expect(href).toContain('var-stack=api');
   });
 
+  it('restores a renamed variable from the address bar', () => {
+    const href = withLiveDashboardVars('/d?var-target=.+', '?var-source=$__all', [], '/d?var-target=$source');
+    expect(href).toContain('var-target=$__all');
+    expect(href).not.toContain('.+');
+  });
+
+  it('leaves a literal .* and a cross-variable .* in place', () => {
+    expect(withLiveDashboardVars('/d?var-job=.*', '', [], '/d?var-job=.*')).toContain('var-job=.*');
+    expect(withLiveDashboardVars('/d?var-target=.*', '', [], '/d?var-target=$source')).toContain('var-target=.*');
+  });
+
+  it('restores All when the same variable interpolated to .*', () => {
+    expect(withLiveDashboardVars('/d?var-job=.*', '', [], '/d?var-job=$job')).toContain('var-job=$__all');
+  });
+
   it('keeps a field placeholder written inside the parameter value', () => {
     const source = '/d?var-instance=node-${__field.labels.instance}';
     const href = withLiveDashboardVars(
@@ -130,6 +166,14 @@ describe('barLinkHref', () => {
   it('keeps the current time range', () => {
     expect(withLocationTime('/projects/perses/dashboards/nodes?var-instance=node-a', '?start=1h&tz=UTC')).toBe(
       '/projects/perses/dashboards/nodes?var-instance=node-a&start=1h&tz=UTC',
+    );
+  });
+
+  it('keeps a query-only, path-relative, or protocol-relative prefix', () => {
+    expect(withLocationTime('?var-instance=node-a#details', '?start=1h')).toBe('?var-instance=node-a&start=1h#details');
+    expect(withLocationTime('nodes?var-instance=node-a', '?start=1h')).toBe('nodes?var-instance=node-a&start=1h');
+    expect(withLocationTime('//monitor.example/explore?var-instance=node-a', '?start=1h')).toBe(
+      '//monitor.example/explore?var-instance=node-a&start=1h',
     );
   });
 
