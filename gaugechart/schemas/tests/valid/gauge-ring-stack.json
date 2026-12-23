@@ -1,0 +1,13 @@
+{
+  "kind": "GaugeChart",
+  "spec": {
+    "calculation": "last-number",
+    "mode": "ring",
+    "ring": {
+      "layout": "stack",
+      "thickness": 12,
+      "roundCap": false,
+      "startAngle": 90
+    }
+  }
+}
