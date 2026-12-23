@@ -12,12 +12,11 @@
 // limitations under the License.
 
 import type { TimeSeriesQueryPlugin } from '@perses-dev/plugin-system';
-import { datasourceSelectValueToSelector, isVariableDatasource, parseVariables } from '@perses-dev/plugin-system';
+import { isVariableDatasource, parseVariables } from '@perses-dev/plugin-system';
 import type { TimeSeries, TimeSeriesData } from '@perses-dev/spec';
 
-import type { SQLDatasourceClient } from '../../datasources/sql-datasource/sql-datasource-types';
-import { replaceSQLBuiltinVariables } from '../../model/replace-sql-builtin-variables';
-import { replaceSQLVariables } from '../../model/replace-sql-variables';
+import { runSQLQuery } from '../../model/run-sql-query';
+import type { SQLQueryResponse } from '../../model/run-sql-query';
 import type { SQLTimeSeriesQuerySpec } from './sql-time-series-query-types';
 import { SQLTimeSeriesQueryEditor } from './SQLTimeSeriesQueryEditor';
 
@@ -32,76 +31,18 @@ const TEXT_COLUMN_TYPE = /^(BPCHAR|CHAR|VARCHAR|NVARCHAR|(TINY|MEDIUM|LONG)?TEXT
 // they would be read as their year or hour
 const NEITHER_LABEL_NOR_VALUE_TYPE = /^(TIMESTAMPTZ|TIMESTAMP|DATETIME|DATE|TIMETZ|TIME)$/i;
 
-interface SQLQueryResponse {
-  columns: Array<{ name: string; type: string }>;
-  rows: Array<Record<string, unknown>>;
-}
-
 const getTimeSeriesData: TimeSeriesQueryPlugin<SQLTimeSeriesQuerySpec>['getTimeSeriesData'] = async (
   spec,
   context,
   abortSignal,
 ): Promise<TimeSeriesData> => {
-  const { timeRange, datasourceStore } = context;
+  const { timeRange } = context;
 
   if (!spec.query) {
     return { series: [] };
   }
 
-  // A datasource given as a variable has to be resolved to the datasource it currently names
-  const defaultSelector = { kind: 'SQLDatasource' };
-  const datasourceSelector = isVariableDatasource(spec.datasource)
-    ? (datasourceSelectValueToSelector(
-        spec.datasource,
-        context.variableState,
-        await datasourceStore.listDatasourceSelectItems('SQLDatasource'),
-      ) ?? defaultSelector)
-    : (spec.datasource ?? defaultSelector);
-
-  // Get datasource client for proxy URL
-  const datasourceClient = await datasourceStore.getDatasourceClient<SQLDatasourceClient>(datasourceSelector);
-
-  if (!datasourceClient) {
-    throw new Error('No datasource configured for SQL query. Please select a SQL datasource.');
-  }
-
-  const { datasourceUrl, driver } = datasourceClient.options;
-
-  if (!datasourceUrl) {
-    throw new Error('No datasource URL available. Ensure the SQL datasource is properly configured.');
-  }
-
-  // Calculate an interval based on time range, which the minimum step can only widen
-  const rangeDuration = (timeRange.end.getTime() - timeRange.start.getTime()) / 1000;
-  const interval = Math.max(spec.minStep ?? 0, Math.floor(rangeDuration / 1000), 1);
-  const intervalMs = interval * 1000;
-
-  // Dashboard variables go first, so that they can also name the column of a macro
-  const processedQuery = replaceSQLBuiltinVariables(
-    replaceSQLVariables(spec.query, context.variableState, driver),
-    timeRange,
-    intervalMs,
-    spec.timeFormat,
-  );
-
-  // Execute query via backend proxy
-  const response = await fetch(datasourceUrl, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      query: processedQuery,
-    }),
-    signal: abortSignal,
-  });
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`SQL query failed: ${response.status} ${response.statusText} - ${errorText}`);
-  }
-
-  const result = (await response.json()) as SQLQueryResponse;
+  const { result, intervalMs } = await runSQLQuery(spec, context, abortSignal);
 
   // Transform result to time series data
   const series = transformToTimeSeries(result, spec);
