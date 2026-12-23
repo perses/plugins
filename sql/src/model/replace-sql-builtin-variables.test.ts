@@ -69,4 +69,31 @@ describe('replaceSQLBuiltinVariables', () => {
       expect(result).toBe(`a.t ${range} OR b.t ${range}`);
     });
   });
+
+  describe('$__timeFilter expressions', () => {
+    const range = "BETWEEN '2024-01-23T10:00:00.000Z' AND '2024-01-23T11:00:00.000Z'";
+
+    it.each([
+      'COALESCE(updated_at, created_at)',
+      "date_trunc('hour', t.time)",
+      "CONVERT_TZ(ts, '+00:00', @@session.time_zone)",
+      "(payload->>'at')::timestamptz",
+      "to_timestamp(replace(\"a)b\", ')', ''), 'YYYY')",
+    ])('accepts %s', (expression) => {
+      const result = replaceSQLBuiltinVariables(
+        `WHERE $__timeFilter(${expression}) AND (x = 1)`,
+        timeRange,
+        intervalMs,
+      );
+
+      expect(result).toBe(`WHERE ${expression} ${range} AND (x = 1)`);
+    });
+
+    it.each(['$__timeFilter()', '$__timeFilter(COALESCE(a, b)', "$__timeFilter('a)", '$__timeFilter time'])(
+      'leaves %s for the database to report',
+      (filter) => {
+        expect(replaceSQLBuiltinVariables(`WHERE ${filter}`, timeRange, intervalMs)).toBe(`WHERE ${filter}`);
+      },
+    );
+  });
 });

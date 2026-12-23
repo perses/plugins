@@ -15,9 +15,46 @@ import type { AbsoluteTimeRange } from '@perses-dev/spec';
 
 export type SQLTimeFormat = 'iso8601' | 'unix' | 'unix_ms';
 
-// A column name, optionally prefixed by a table and a schema: every part is a plain or a quoted identifier
-const IDENTIFIER = /(?:\w+|"[^"]+"|`[^`]+`)/.source;
-const TIME_FILTER = new RegExp(String.raw`\$__timeFilter\(\s*(${IDENTIFIER}(?:\.${IDENTIFIER})*)\s*\)`, 'g');
+const TIME_FILTER = '$__timeFilter(';
+
+// The position of the parenthesis closing the one opened before start, or -1. Parentheses in quotes do not count.
+function findClosingParenthesis(query: string, start: number): number {
+  let depth = 1;
+  let quote = '';
+  for (let i = start; i < query.length; i++) {
+    const char = query[i];
+    if (quote) {
+      if (char === quote) {
+        quote = '';
+      }
+    } else if (char === "'" || char === '"' || char === '`') {
+      quote = char;
+    } else if (char === '(') {
+      depth++;
+    } else if (char === ')' && --depth === 0) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+// Replaces every $__timeFilter(expression) with "expression BETWEEN from AND to"
+function replaceTimeFilters(query: string, timeFrom: string, timeTo: string): string {
+  let result = '';
+  let copied = 0;
+  for (let at = query.indexOf(TIME_FILTER); at !== -1; at = query.indexOf(TIME_FILTER, at + 1)) {
+    const start = at + TIME_FILTER.length;
+    const end = findClosingParenthesis(query, start);
+    const expression = query.slice(start, end).trim();
+    if (end === -1 || !expression) {
+      continue;
+    }
+    result += `${query.slice(copied, at)}${expression} BETWEEN ${timeFrom} AND ${timeTo}`;
+    copied = end + 1;
+    at = end;
+  }
+  return result + query.slice(copied);
+}
 
 function formatTime(time: Date, format: SQLTimeFormat): string {
   switch (format) {
@@ -50,10 +87,10 @@ export function replaceSQLBuiltinVariables(
   const timeTo = formatTime(timeRange.end, timeFormat);
   const intervalSeconds = Math.floor(intervalMs / 1000).toString();
 
-  return query
+  const replaced = query
     .replace(/\$__timeFrom\b|\$\{__timeFrom\}/g, timeFrom)
     .replace(/\$__timeTo\b|\$\{__timeTo\}/g, timeTo)
     .replace(/\$__interval\b|\$\{__interval\}/g, intervalSeconds)
-    .replace(/\$__interval_ms\b|\$\{__interval_ms\}/g, intervalMs.toString())
-    .replace(TIME_FILTER, (_, column) => `${column} BETWEEN ${timeFrom} AND ${timeTo}`);
+    .replace(/\$__interval_ms\b|\$\{__interval_ms\}/g, intervalMs.toString());
+  return replaceTimeFilters(replaced, timeFrom, timeTo);
 }
