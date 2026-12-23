@@ -10,34 +10,9 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
-import { createRoot } from 'react-dom/client';
 
-import { getPluginModule } from './getPluginModule';
+import React from 'react';
+import ReactDOM from 'react-dom/client';
 
-const container = document.getElementById('root');
-if (container) {
-  const root = createRoot(container);
-  root.render(
-    <div style={{ padding: '2rem', fontFamily: 'system-ui, sans-serif' }}>
-      <h1>🗄️ SQL Plugin</h1>
-      <p>Generic SQL datasource plugin for Perses</p>
-      <h3>Supported databases:</h3>
-      <ul>
-        <li>PostgreSQL (with TimescaleDB)</li>
-        <li>MySQL</li>
-        <li>MariaDB</li>
-      </ul>
-      <h3>Features:</h3>
-      <ul>
-        <li>Time Series Queries</li>
-        <li>SQL Macros ($__timeFrom, $__timeTo, $__timeFilter)</li>
-        <li>Builtin Variables ($__interval)</li>
-        <li>SSL/TLS Support</li>
-      </ul>
-      <p style={{ marginTop: '2rem', color: '#666' }}>Plugin loaded successfully! Ready for development.</p>
-    </div>,
-  );
-}
-
-// Make plugin module available
-(window as unknown as { getPluginModule: typeof getPluginModule }).getPluginModule = getPluginModule;
+const root = ReactDOM.createRoot(document.getElementById('root')!);
+root.render(<React.StrictMode></React.StrictMode>);

@@ -83,6 +83,9 @@
     - SQL:
         - Overview: sql/README.md
         - Model: sql/model.md
+        - Go SDK:
+            - Datasource: sql/go-sdk/datasource.md
+            - Time Series Query: sql/go-sdk/timeseries-query.md
     - Tempo:
         - Overview: tempo/README.md
         - Model: tempo/model.md

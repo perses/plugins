@@ -16,7 +16,7 @@ import { createConfigForPlugin } from '../rsbuild.shared';
 export default createConfigForPlugin({
   name: 'SQL',
   rsbuildConfig: {
-    server: { port: 3001 },
+    server: { port: 3136 },
   },
   moduleFederation: {
     exposes: {
