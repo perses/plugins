@@ -13,7 +13,7 @@ The Alertmanager datasource enables connection between Perses and your Alertmana
 
 It supports the [proxy](https://perses.dev/perses/docs/concepts/proxy/) feature of Perses that allows to restrict the access to your data source.
 
-The plugins of this package also write to Alertmanager through this datasource: the Alert Table panel and the silences explorer create silences (`POST /api/v2/silences`), and the Silence Table panel expires them (`DELETE /api/v2/silence/{id}`). The `allowedActions` option of the panels only hides their buttons. Through the proxy, anyone allowed to read the datasource can call these endpoints, and both the proxy configuration prefilled by the datasource editor and a proxy without `allowedEndpoints` allow them. A read-only datasource needs only the `GET` endpoints, for example:
+The plugins of this package also write to Alertmanager through this datasource: the Alert Table panel, the silences explorer, and the Silence Table panel (when the `"create"` action is enabled) create silences (`POST /api/v2/silences`), and the Silence Table panel expires them (`DELETE /api/v2/silence/{id}`). The `allowedActions` option of the panels only hides their buttons. Through the proxy, anyone allowed to read the datasource can call these endpoints, and both the proxy configuration prefilled by the datasource editor and a proxy without `allowedEndpoints` allow them. A read-only datasource needs only the `GET` endpoints, for example:
 
 ```yaml
 proxy:
@@ -62,7 +62,9 @@ The Alert Table panel displays the results of alerts queries in a table, with a 
 - **Deduplication**: alerts returned by several queries are deduplicated by fingerprint by default, or by the values of a list of labels. The number of duplicates is shown next to each alert.
 - **Search**: a search field filters the alerts on their state, labels and annotations.
 - **Sorting and label colors**: each label column can be sorted alphabetically, numerically or by severity, and the values of a label can be colored automatically, by severity or with manual overrides.
-- **Actions**: an alert that is not suppressed can be silenced from the panel, with a silence prefilled with its labels, and an alert can link to its runbook, read from the `runbook_url` annotation by default. Only `http` and `https` runbook URLs are linked.
+- **Label visibility**: the `Labels` column can be hidden entirely (`showLabels: false`) limited to an ordered list of label keys (`visibleLabels`), or filtered to omit noisy label keys (`hiddenLabels`), while keeping every label available in expanded alert details.
+- **Expandable alert details**: clicking an alert row expands an inline detail section showing timestamps, annotations, all labels, links, receivers, suppression rules, and toggleable/copyable raw JSON.
+- **Actions and alert links**: an alert that is not suppressed can be silenced from the panel with a silence prefilled with its labels, and rows can link to the alert's runbook (`runbook_url` annotation by default) and source (`generatorURL`). Custom per-alert `links` support `${sourceURL}`, `${alertname}`, `${labels.<key>}`, `${annotations.<key>}`, and dashboard `$variables`. Only `http`, `https`, and relative URLs are linked.
 
 See also technical docs related to this plugin:
 
@@ -71,7 +73,7 @@ See also technical docs related to this plugin:
 
 ## Silence Table panel (`SilenceTable`)
 
-The Silence Table panel displays the results of silences queries in a table. The `Status`, `Matchers` and `Comment` columns are always displayed, and columns can be added for the creator, the start and end dates, the duration and the update date of the silences. A search field filters the silences on their state, creator, comment and matchers, and a silence can be expired from the panel, after a confirmation.
+The Silence Table panel displays the results of silences queries in a table. The `Status`, `Matchers` and `Comment` columns are always displayed, and columns can be added for the creator, the start and end dates, the duration and the update date of the silences. A search field filters the silences on their state, creator, comment and matchers, and a status selector filters by `All`, `Active`, `Pending`, or `Expired`. A silence can be expired from the panel after a confirmation, and enabling the `"create"` action adds a standalone `Create Silence` button to the toolbar and empty state.
 
 See also technical docs related to this plugin:
 

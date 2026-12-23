@@ -22,5 +22,5 @@ spec: close({
 		sort?:          "asc" | "desc"
 		sortMode?:      "alphabetical" | "date" | "status"
 	})]
-	allowedActions?: [...("expire")]
+	allowedActions?: [...("expire" | "create")]
 })

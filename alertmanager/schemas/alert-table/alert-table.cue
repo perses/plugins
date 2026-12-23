@@ -13,6 +13,12 @@
 
 package model
 
+import (
+	"strings"
+
+	"github.com/perses/shared/cue/common"
+)
+
 kind: "AlertTable"
 spec: close({
 	defaultGroupBy?: [...string]
@@ -27,7 +33,7 @@ spec: close({
 		mode:    "none" | "fingerprint" | "labels"
 		labels?: [...string]
 	})
-	allowedActions?:       [...("silence" | "runbook")]
+	allowedActions?:       [...("silence" | "runbook" | "source")]
 	runbookAnnotationKey?: string
 	labelColorMappings?: [...close({
 		labelKey: string
@@ -37,5 +43,13 @@ spec: close({
 			isRegex: bool
 			color:   string
 		})]
+	})]
+	showLabels?:    bool
+	visibleLabels?: [...strings.MinRunes(1)]
+	hiddenLabels?:  [...strings.MinRunes(1)]
+	links?: [...close({
+		name:        string
+		url:         common.#linkURL & strings.MinRunes(1)
+		openNewTab?: bool
 	})]
 })

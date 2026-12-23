@@ -96,6 +96,14 @@ function matchesOverride(labelValue: string, pattern: string, isRegex: boolean):
   return labelValue === pattern;
 }
 
+export function getSafeContrastText(bgColor: string, getContrastText: (color: string) => string): string {
+  try {
+    return getContrastText(bgColor);
+  } catch {
+    return '#fff';
+  }
+}
+
 export function getLabelColor(value: string, mapping: LabelColorMapping): string {
   if (mapping.overrides) {
     for (const override of mapping.overrides) {

@@ -23,8 +23,9 @@ import { MatcherEditor } from './MatcherEditor';
 export interface SilenceFormProps {
   open: boolean;
   onClose: () => void;
-  onSubmit: (silence: PostableSilence) => void;
+  onSubmit: (silence: PostableSilence) => void | Promise<void>;
   initialSilence?: Partial<PostableSilence>;
+  isSubmitting?: boolean;
 }
 
 const DEFAULT_MATCHER: MatcherValue = {
@@ -52,7 +53,13 @@ function getNowLocalISO(): string {
 /**
  * Form dialog for creating or editing silences.
  */
-export function SilenceForm({ open, onClose, onSubmit, initialSilence }: SilenceFormProps): ReactElement {
+export function SilenceForm({
+  open,
+  onClose,
+  onSubmit,
+  initialSilence,
+  isSubmitting = false,
+}: SilenceFormProps): ReactElement {
   const [matchers, setMatchers] = useState<MatcherValue[]>(
     initialSilence?.matchers?.length
       ? initialSilence.matchers.map((m) => ({
@@ -108,7 +115,13 @@ export function SilenceForm({ open, onClose, onSubmit, initialSilence }: Silence
   const isValidDates =
     !isNaN(startsAtDate.getTime()) && !isNaN(endsAtDate.getTime()) && endsAtDate.getTime() > startsAtDate.getTime();
   const isValid =
-    matchers.length > 0 && matchers.every((m) => m.name.length > 0) && createdBy.length > 0 && isValidDates;
+    matchers.length > 0 &&
+    matchers.every((m) => m.name.trim().length > 0) &&
+    createdBy.trim().length > 0 &&
+    isValidDates;
+
+  const defaultSubmitLabel = initialSilence?.id ? 'Update' : 'Create';
+  const submitLabel = isSubmitting ? 'Saving...' : defaultSubmitLabel;
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
@@ -167,9 +180,11 @@ export function SilenceForm({ open, onClose, onSubmit, initialSilence }: Silence
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>Cancel</Button>
-        <Button onClick={handleSubmit} variant="contained" disabled={!isValid}>
-          {initialSilence?.id ? 'Update' : 'Create'}
+        <Button onClick={onClose} disabled={isSubmitting}>
+          Cancel
+        </Button>
+        <Button onClick={handleSubmit} variant="contained" disabled={!isValid || isSubmitting}>
+          {submitLabel}
         </Button>
       </DialogActions>
     </Dialog>
