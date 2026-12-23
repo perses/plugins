@@ -10,7 +10,8 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
-import { AbsoluteTimeRange } from '@perses-dev/core';
+import type { AbsoluteTimeRange } from '@perses-dev/spec';
+
 import { replaceSQLBuiltinVariables } from './replace-sql-builtin-variables';
 describe('replaceSQLBuiltinVariables', () => {
   const timeRange: AbsoluteTimeRange = {
@@ -35,8 +36,37 @@ describe('replaceSQLBuiltinVariables', () => {
       const query = 'SELECT * FROM metrics WHERE $__timeFilter(timestamp)';
       const result = replaceSQLBuiltinVariables(query, timeRange, intervalMs);
       expect(result).toBe(
-        "SELECT * FROM metrics WHERE timestamp BETWEEN '2024-01-23T10:00:00.000Z' AND '2024-01-23T11:00:00.000Z'"
+        "SELECT * FROM metrics WHERE timestamp BETWEEN '2024-01-23T10:00:00.000Z' AND '2024-01-23T11:00:00.000Z'",
       );
+    });
+  });
+
+  describe('$__timeFilter column names', () => {
+    const range = "BETWEEN '2024-01-23T10:00:00.000Z' AND '2024-01-23T11:00:00.000Z'";
+
+    it.each([
+      't.time',
+      'metrics.public.created_at',
+      '"Time"',
+      't."Created At"',
+      '`timestamp`',
+      '`my db`.`my table`.ts',
+    ])('accepts %s', (column) => {
+      const result = replaceSQLBuiltinVariables(`WHERE $__timeFilter(${column})`, timeRange, intervalMs);
+
+      expect(result).toBe(`WHERE ${column} ${range}`);
+    });
+
+    it('ignores the spaces around the column', () => {
+      const result = replaceSQLBuiltinVariables('WHERE $__timeFilter( t.time )', timeRange, intervalMs);
+
+      expect(result).toBe(`WHERE t.time ${range}`);
+    });
+
+    it('replaces every filter of a query on its own', () => {
+      const result = replaceSQLBuiltinVariables('$__timeFilter(a.t) OR $__timeFilter(b.t)', timeRange, intervalMs);
+
+      expect(result).toBe(`a.t ${range} OR b.t ${range}`);
     });
   });
 });

@@ -11,20 +11,28 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { Stack, TextField } from '@mui/material';
-import { OptionsEditorProps, DatasourceSelect } from '@perses-dev/plugin-system';
-import { DatasourceSelector } from '@perses-dev/core';
-import { SQLTimeSeriesQuerySpec } from './sql-time-series-query-types';
+import { MenuItem, Stack, TextField } from '@mui/material';
+import type { DatasourceSelectProps, OptionsEditorProps } from '@perses-dev/plugin-system';
+import { DatasourceSelect, isVariableDatasource } from '@perses-dev/plugin-system';
+import type { ReactElement } from 'react';
 
-export function SQLTimeSeriesQueryEditor({ value, onChange }: OptionsEditorProps<SQLTimeSeriesQuerySpec>) {
-  const handleDatasourceChange = (newDatasource: DatasourceSelector | string | undefined) => {
-    // Convert string to DatasourceSelector if needed
-    const datasourceValue: DatasourceSelector | undefined =
-      typeof newDatasource === 'string'
-        ? { kind: 'SQLDatasource', name: newDatasource }
-        : (newDatasource as DatasourceSelector | undefined);
+import type { SQLTimeFormat } from '../../model/replace-sql-builtin-variables';
+import type { SQLTimeSeriesQuerySpec } from './sql-time-series-query-types';
 
-    onChange({ ...value, datasource: datasourceValue });
+const TIME_FORMATS: Array<{ value: SQLTimeFormat; label: string }> = [
+  { value: 'iso8601', label: 'Date and time' },
+  { value: 'unix', label: 'Unix (seconds)' },
+  { value: 'unix_ms', label: 'Unix (milliseconds)' },
+];
+
+export function SQLTimeSeriesQueryEditor({
+  value,
+  onChange,
+}: OptionsEditorProps<SQLTimeSeriesQuerySpec>): ReactElement {
+  const handleDatasourceChange: DatasourceSelectProps['onChange'] = (selection) => {
+    if (isVariableDatasource(selection) || selection.kind === 'SQLDatasource') {
+      onChange({ ...value, datasource: selection });
+    }
   };
 
   return (
@@ -33,6 +41,7 @@ export function SQLTimeSeriesQueryEditor({ value, onChange }: OptionsEditorProps
         datasourcePluginKind="SQLDatasource"
         value={value?.datasource || { kind: 'SQLDatasource' }}
         onChange={handleDatasourceChange}
+        label="SQL Datasource"
       />
 
       <TextField
@@ -56,12 +65,27 @@ export function SQLTimeSeriesQueryEditor({ value, onChange }: OptionsEditorProps
       />
 
       <TextField
+        select
+        fullWidth
+        label="Time Format"
+        value={value.timeFormat ?? 'iso8601'}
+        onChange={(e) => onChange({ ...value, timeFormat: e.target.value as SQLTimeFormat })}
+        helperText="How the time column stores its values. The time macros are written the same way."
+      >
+        {TIME_FORMATS.map((format) => (
+          <MenuItem key={format.value} value={format.value}>
+            {format.label}
+          </MenuItem>
+        ))}
+      </TextField>
+
+      <TextField
         fullWidth
         type="number"
         label="Min Step (seconds)"
         placeholder="15"
         value={value.minStep || ''}
-        onChange={(e) => onChange({ ...value, minStep: parseInt(e.target.value, 10) })}
+        onChange={(e) => onChange({ ...value, minStep: parseInt(e.target.value, 10) || undefined })}
         helperText="Minimum interval for data aggregation"
       />
     </Stack>

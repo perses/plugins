@@ -14,16 +14,23 @@
 package model
 
 import (
-	commonProxy "github.com/perses/shared/cue/common/proxy"
+	"github.com/perses/shared/cue/common"
+	sqlProxy "github.com/perses/spec/cue/datasource/proxy/sql"
 )
-
-kind: #kind
-spec: {
-	#proxy
-}
 
 #kind: "SQLDatasource"
 
-#proxy: {
-	proxy: commonProxy.#SQLProxy
+kind: #kind
+spec: {
+	proxy: {
+		kind: "SQLProxy"
+		spec: __closeAll({
+			sqlProxy.#Config...
+
+			// TODO: drop once perses/spec defines `mariadb` in its CUE config, as its Go and TS types already do.
+			mariadb?: sqlProxy.#MySQLConfig
+		})
+	}
 }
+
+#selector: common.#datasourceSelector & {_kind: #kind}

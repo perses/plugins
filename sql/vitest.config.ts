@@ -11,16 +11,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import type { Config } from '@jest/types';
-import shared from '../jest.shared';
+import { definePackageVitestConfig } from '../vitest.shared.ts';
 
-// Cast shared to the exact Jest config type to avoid type incompatibilities coming from differing @jest/types
-const sharedConfig = shared as unknown as Config.InitialOptions;
-
-const jestConfig: Config.InitialOptions = {
-  ...sharedConfig,
-
-  setupFilesAfterEnv: [...(sharedConfig.setupFilesAfterEnv ?? []), '<rootDir>/src/setup-tests.ts'],
-};
-
-export default jestConfig;
+export default definePackageVitestConfig({
+  packageDir: import.meta.dirname,
+  setupFiles: ['src/setup-tests.ts'],
+});

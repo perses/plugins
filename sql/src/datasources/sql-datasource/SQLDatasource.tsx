@@ -11,8 +11,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { DatasourcePlugin } from '@perses-dev/plugin-system';
-import { SQLDatasourceSpec, SQLDatasourceClient } from './sql-datasource-types';
+import type { DatasourcePlugin } from '@perses-dev/plugin-system';
+
+import type { SQLDatasourceSpec, SQLDatasourceClient } from './sql-datasource-types';
 import { SQLDatasourceEditor } from './SQLDatasourceEditor';
 
 const createClient: DatasourcePlugin<SQLDatasourceSpec, SQLDatasourceClient>['createClient'] = (spec, options) => {
@@ -28,6 +29,7 @@ const createClient: DatasourcePlugin<SQLDatasourceSpec, SQLDatasourceClient>['cr
   return {
     options: {
       datasourceUrl,
+      driver: spec.proxy.spec.driver,
     },
   };
 };

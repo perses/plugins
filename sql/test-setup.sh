@@ -29,62 +29,45 @@ check_docker() {
     echo -e "${GREEN}✓${NC} Docker is running"
 }
 
-# Function to check if docker-compose is available
+# Function to check if Docker Compose is available
 check_docker_compose() {
-    if command -v docker-compose &> /dev/null; then
-        DOCKER_COMPOSE="docker-compose"
-    elif docker compose version &> /dev/null; then
-        DOCKER_COMPOSE="docker compose"
-    else
-        echo -e "${RED}❌ docker-compose not found${NC}"
+    if ! docker compose version > /dev/null 2>&1; then
+        echo -e "${RED}❌ docker compose not found${NC}"
         exit 1
     fi
-    echo -e "${GREEN}✓${NC} docker-compose is available"
+    echo -e "${GREEN}✓${NC} docker compose is available"
 }
 
 # Function to start databases
 start_databases() {
     echo ""
     echo -e "${BLUE}Starting test databases...${NC}"
-    $DOCKER_COMPOSE -f docker-compose.test.yaml up -d
-
-    echo -e "${YELLOW}Waiting for databases to be ready...${NC}"
-    sleep 15
-
-    # Check health
-    if $DOCKER_COMPOSE -f docker-compose.test.yaml ps | grep -q "unhealthy"; then
+    if ! docker compose -f docker-compose.test.yaml up -d --wait; then
         echo -e "${RED}❌ Some databases failed to start healthy${NC}"
-        $DOCKER_COMPOSE -f docker-compose.test.yaml ps
+        docker compose -f docker-compose.test.yaml ps
         exit 1
     fi
-
     echo -e "${GREEN}✓${NC} All databases are running"
 }
 
-# Function to verify data
+# Function to verify data. A failing query stops the script (set -e).
 verify_data() {
     echo ""
     echo -e "${BLUE}Verifying test data...${NC}"
 
-    # PostgreSQL
-    echo -e "${YELLOW}PostgreSQL:${NC}"
-    docker exec perses-sql-test-postgres psql -U perses -d perses_test -t -c "\
-        SELECT '  ' || table_name || ': ' || row_count::text FROM ( \
-            SELECT 'system_metrics' as table_name, COUNT(*) as row_count FROM system_metrics \
-            UNION ALL SELECT 'sensor_readings', COUNT(*) FROM sensor_readings \
-            UNION ALL SELECT 'http_requests', COUNT(*) FROM http_requests \
-            UNION ALL SELECT 'transactions', COUNT(*) FROM transactions \
-        ) t;" 2>/dev/null || echo -e "${RED}  Failed to query PostgreSQL${NC}"
+    local query="SELECT 'system_metrics', COUNT(*) FROM system_metrics \
+        UNION ALL SELECT 'sensor_readings', COUNT(*) FROM sensor_readings \
+        UNION ALL SELECT 'http_requests', COUNT(*) FROM http_requests \
+        UNION ALL SELECT 'transactions', COUNT(*) FROM transactions;"
 
-    # MySQL
+    echo -e "${YELLOW}PostgreSQL:${NC}"
+    docker exec perses-sql-test-postgres psql -v ON_ERROR_STOP=1 -U perses -d perses_test -t -c "$query"
+
     echo -e "${YELLOW}MySQL:${NC}"
-    docker exec perses-sql-test-mysql mysql -u perses -pperses_test_password perses_test -sN -e "\
-        SELECT CONCAT('  ', table_name, ': ', row_count) FROM ( \
-            SELECT 'system_metrics' as table_name, COUNT(*) as row_count FROM system_metrics \
-            UNION ALL SELECT 'sensor_readings', COUNT(*) FROM sensor_readings \
-            UNION ALL SELECT 'http_requests', COUNT(*) FROM http_requests \
-            UNION ALL SELECT 'transactions', COUNT(*) FROM transactions \
-        ) t;" 2>/dev/null || echo -e "${RED}  Failed to query MySQL${NC}"
+    docker exec -e MYSQL_PWD=perses_test_password perses-sql-test-mysql mysql -u perses perses_test -sN -e "$query"
+
+    echo -e "${YELLOW}MariaDB:${NC}"
+    docker exec -e MYSQL_PWD=perses_test_password perses-sql-test-mariadb mariadb -u perses perses_test -sN -e "$query"
 
     echo -e "${GREEN}✓${NC} Test data verified"
 }
@@ -93,10 +76,7 @@ verify_data() {
 run_tests() {
     echo ""
     echo -e "${BLUE}Running unit tests...${NC}"
-    npm test 2>/dev/null || {
-        echo -e "${YELLOW}Note: Some tests may fail if dependencies are not installed${NC}"
-        echo -e "${YELLOW}Run 'npm install' first${NC}"
-    }
+    npm test
 }
 
 # Function to show info
@@ -123,7 +103,7 @@ show_info() {
     echo "    Database:  perses_test"
     echo ""
     echo -e "${BLUE}Web UI:${NC}"
-    echo "  Adminer:     http://localhost:8080"
+    echo "  Adminer:     http://localhost:8081"
     echo ""
     echo -e "${BLUE}Useful Commands:${NC}"
     echo "  make test              - Run all tests"

@@ -13,17 +13,19 @@
 
 package model
 
+import (
+	ds "github.com/perses/plugins/sql/schemas/datasource:model"
+)
+
 kind: #kind
-spec: {
-	datasource?: {
-		kind: "SQLDatasource"
-	}
+spec: close(__closeAll({
+	ds.#selector...
 	query:         string
 	minStep?:      int
 	timeColumn?:   string
 	labelColumns?: [...string]
 	valueColumns?: [...string]
-	timeFormat?:   string
-}
+	timeFormat?:   "iso8601" | "unix" | "unix_ms"
+}))
 
 #kind: "SQLTimeSeriesQuery"
