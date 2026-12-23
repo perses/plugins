@@ -23,6 +23,7 @@ import { CanvasRenderer } from 'echarts/renderers';
 import { useMemo } from 'react';
 import type { ReactElement } from 'react';
 
+import { getConcentricLabelLayout } from './concentric-label-layout';
 import type { GaugeChartMode, GaugeRingOptions } from './gauge-chart-model';
 import { DEFAULT_RING_START_ANGLE, DEFAULT_RING_END_ANGLE } from './gauge-chart-model';
 
@@ -62,8 +63,8 @@ function getArcCenter(
   endAngle: number,
   width: number,
   height: number,
-  labelHalfWidthPx = 0,
-  labelHalfHeightPx = 0,
+  labelHalfWidthPx: number,
+  labelHalfHeightPx: number,
 ): [string, string] {
   if (width <= 0 || height <= 0 || !Number.isFinite(startAngle) || !Number.isFinite(endAngle)) {
     return ['50%', '50%'];
@@ -91,8 +92,8 @@ function getArcCenter(
   }
 
   const radiusPx = Math.min(width, height) / 2;
-  const normHalfW = radiusPx > 0 ? Math.min(0.95, labelHalfWidthPx / radiusPx) : 0;
-  const normHalfH = radiusPx > 0 ? Math.min(0.95, labelHalfHeightPx / radiusPx) : 0;
+  const normHalfW = labelHalfWidthPx / radiusPx;
+  const normHalfH = labelHalfHeightPx / radiusPx;
 
   let minX = -normHalfW;
   let maxX = normHalfW;
@@ -124,6 +125,13 @@ export type GaugeSeries = {
   value: GaugeChartValue;
   label: string;
 };
+
+function formatConcentricValue(value: GaugeChartValue, format: FormatOptions): string {
+  if (value === undefined) return 'N/A';
+  if (value === null) return 'null';
+  if (Number.isNaN(value)) return 'Invalid numeric value';
+  return formatValue(value, format) ?? 'N/A';
+}
 
 export interface GaugeChartBaseProps {
   width: number;
@@ -207,7 +215,16 @@ function generateRingModeOption(
     const labelHalfH = hasTitle
       ? Math.round(stackValuePx * 0.5 + stackTitleOffsetY + titleFontSize * 0.5) / 2
       : stackValuePx * 0.6;
-    const stackCenter = getArcCenter(startAngle, endAngle, width, height, labelHalfW, labelHalfH);
+    // Stack label bounds are estimates; keep their contribution below the full arc radius.
+    const stackLabelLimit = (Math.min(width, height) / 2) * 0.95;
+    const stackCenter = getArcCenter(
+      startAngle,
+      endAngle,
+      width,
+      height,
+      Math.min(stackLabelLimit, labelHalfW),
+      Math.min(stackLabelLimit, labelHalfH),
+    );
 
     const series: GaugeSeriesOption[] = [
       {
@@ -288,62 +305,6 @@ function generateRingModeOption(
     axisLabel: { show: false },
   };
 
-  type ConcentricDetailFormatter = (value: number) => string;
-
-  const visibleCount = Math.min(seriesArray.length, MAX_CONCENTRIC_CENTER_LABELS);
-  const hasTitles = showLegend && seriesArray.slice(0, visibleCount).some((item) => Boolean(item.label));
-  const longestVisibleTextLen = seriesArray.slice(0, visibleCount).reduce((maxLen, item) => {
-    let text: string;
-    if (Number.isNaN(item.value)) {
-      text = 'Invalid numeric value';
-    } else if (item.value === null) {
-      text = 'null';
-    } else if (item.value === undefined) {
-      text = 'N/A';
-    } else {
-      text = formatValue(item.value, format) ?? 'N/A';
-    }
-    return Math.max(maxLen, text.length);
-  }, 1);
-  const concentricInnerDiameter = Math.max(32, Math.min(width, height) * 0.55);
-  const maxFittingConcentricPx = Math.max(8, Math.floor(concentricInnerDiameter / (longestVisibleTextLen * 0.65)));
-  const baseValuePx = Math.min(parseFontSizePx(valueFontSize, 16), maxFittingConcentricPx);
-  const baseTitlePx = hasTitles ? Math.max(10, titleFontSize - 2) : 0;
-  const maxCenterHeight = Math.max(40, Math.min(width, height) * 0.48);
-  const baseGap = hasTitles ? Math.max(8, Math.round(baseTitlePx * 0.7)) : Math.max(8, Math.round(baseValuePx * 0.35));
-  const baseBlockStep = baseValuePx + baseTitlePx + baseGap;
-  const totalBaseHeight = visibleCount * baseBlockStep;
-  const scale =
-    visibleCount > 1 && totalBaseHeight > maxCenterHeight ? Math.max(0.45, maxCenterHeight / totalBaseHeight) : 1;
-
-  const concentricValuePx = Math.max(8, Math.round(baseValuePx * scale));
-  const concentricTitlePx = hasTitles ? Math.max(8, Math.round(baseTitlePx * scale)) : 0;
-  const titleOffsetFromDetail = hasTitles ? Math.round(concentricValuePx * 0.6 + concentricTitlePx * 0.5 + 3) : 0;
-  const itemGap = hasTitles
-    ? Math.max(6, Math.round(concentricTitlePx * 0.5))
-    : Math.max(6, Math.round(concentricValuePx * 0.35));
-  const blockStep = hasTitles
-    ? titleOffsetFromDetail + Math.round(concentricTitlePx * 0.5 + concentricValuePx * 0.5) + itemGap
-    : concentricValuePx + itemGap;
-  const startY = -Math.round(((visibleCount - 1) * blockStep + titleOffsetFromDetail) / 2);
-  const longestVisibleTitleLen = hasTitles
-    ? seriesArray.slice(0, visibleCount).reduce((maxLen, item) => Math.max(maxLen, item.label.length), 0)
-    : 0;
-  const concentricValueHalfW = (longestVisibleTextLen * concentricValuePx * 0.65) / 2;
-  const concentricTitleHalfW = hasTitles
-    ? Math.min(longestVisibleTitleLen * concentricTitlePx * 0.6, width * 0.8) / 2
-    : 0;
-  const concentricLabelHalfW = Math.max(concentricValueHalfW, concentricTitleHalfW);
-  const concentricLabelHalfH = Math.abs(startY) + concentricValuePx * 0.6;
-  const concentricCenter = getArcCenter(
-    startAngle,
-    endAngle,
-    width,
-    height,
-    concentricLabelHalfW,
-    concentricLabelHalfH,
-  );
-
   const containerPadding = chartsTheme.container.padding.default;
   const drawableWidth = Math.max(1, width - containerPadding * 2);
   const drawableHeight = Math.max(1, height - containerPadding * 2);
@@ -351,6 +312,24 @@ function generateRingModeOption(
   const outerRadiusPx = (Math.min(drawableWidth, drawableHeight) / 2) * outerRadiusFactor;
   const maxConcentricBandWidth = Math.max(1, Math.round(outerRadiusPx * 0.45));
   const concentricBandWidth = Math.min(effectiveProgressWidth * seriesArray.length, maxConcentricBandWidth);
+  const labelLayout = getConcentricLabelLayout(
+    seriesArray.slice(0, MAX_CONCENTRIC_CENTER_LABELS).map(({ label, value }) => ({
+      detail: formatConcentricValue(value, format),
+      title: showLegend ? label : undefined,
+    })),
+    outerRadiusPx - concentricBandWidth,
+    parseFontSizePx(valueFontSize, 16),
+    Math.max(10, titleFontSize - 2),
+    chartsTheme.echartsTheme.textStyle?.fontFamily ?? 'sans-serif',
+  );
+  const concentricCenter = getArcCenter(
+    startAngle,
+    endAngle,
+    drawableWidth,
+    drawableHeight,
+    labelLayout.halfWidth,
+    labelLayout.halfHeight,
+  );
 
   const series: GaugeSeriesOption[] = [
     {
@@ -379,16 +358,7 @@ function generateRingModeOption(
           const item = params as { dataIndex?: number; name?: string };
           const rawSeries = item.dataIndex !== undefined ? seriesArray[item.dataIndex] : undefined;
           const label = rawSeries?.label || item.name || '';
-          let valueText: string;
-          if (rawSeries === undefined || rawSeries.value === undefined) {
-            valueText = 'N/A';
-          } else if (Number.isNaN(rawSeries.value)) {
-            valueText = 'Invalid numeric value';
-          } else if (rawSeries.value === null) {
-            valueText = 'null';
-          } else {
-            valueText = formatValue(rawSeries.value, format) ?? 'N/A';
-          }
+          const valueText = formatConcentricValue(rawSeries?.value, format);
           return label ? `${label}: ${valueText}` : valueText;
         },
       },
@@ -400,19 +370,7 @@ function generateRingModeOption(
         const isNull = item.value === null;
         const isUndefined = item.value === undefined;
 
-        let detailFormatter: ConcentricDetailFormatter;
-        if (isNaN) {
-          detailFormatter = (): string => 'Invalid numeric value';
-        } else if (isNull) {
-          detailFormatter = (): string => 'null';
-        } else if (isUndefined) {
-          detailFormatter = (): string => 'N/A';
-        } else {
-          detailFormatter = (value: number): string => formatValue(value, format) ?? 'N/A';
-        }
-
-        const detailY = startY + index * blockStep;
-        const titleY = detailY + titleOffsetFromDetail;
+        const labels = labelLayout.items[index];
 
         return {
           value: isNaN || isNull || isUndefined ? 0 : itemValueNum,
@@ -420,29 +378,21 @@ function generateRingModeOption(
           itemStyle: {
             color: isNaN || isNull || isUndefined ? trackColor : itemColor,
           },
-          detail:
-            index < MAX_CONCENTRIC_CENTER_LABELS
-              ? {
-                  show: true,
-                  offsetCenter: [0, detailY],
-                  color: isNaN ? errorColor : 'inherit',
-                  fontSize: concentricValuePx,
-                  width: width * 0.65,
-                  overflow: 'truncate',
-                  formatter: detailFormatter,
-                }
-              : { show: false },
-          title:
-            showLegend && index < MAX_CONCENTRIC_CENTER_LABELS && Boolean(item.label)
-              ? {
-                  show: true,
-                  offsetCenter: [0, titleY],
-                  color: chartsTheme.echartsTheme.textStyle?.color ?? 'inherit',
-                  fontSize: concentricTitlePx,
-                  width: width * 0.8,
-                  overflow: 'truncate',
-                }
-              : { show: false },
+          detail: labels
+            ? {
+                ...labels.detail,
+                show: true,
+                color: isNaN ? errorColor : 'inherit',
+                formatter: (): string => formatConcentricValue(item.value, format),
+              }
+            : { show: false },
+          title: labels?.title
+            ? {
+                ...labels.title,
+                show: true,
+                color: chartsTheme.echartsTheme.textStyle?.color ?? 'inherit',
+              }
+            : { show: false },
         };
       }),
     },

@@ -16,7 +16,84 @@ import { ChartsProvider, testChartsTheme } from '@perses-dev/components';
 import { render } from '@testing-library/react';
 import { init } from 'echarts/core';
 
+import type { GaugeRingOptions } from './gauge-chart-model';
+import type { GaugeSeries } from './GaugeChartBase';
 import { GaugeChartBase } from './GaugeChartBase';
+
+vi.mock(import('echarts/core'), async (importOriginal) => {
+  const core = await importOriginal();
+  return { ...core, init: vi.fn(), use: vi.fn() };
+});
+
+beforeAll(() => {
+  // Use ECharts' built-in fallback text measurements in jsdom.
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+});
+
+afterAll(() => {
+  vi.restoreAllMocks();
+});
+
+const CONCENTRIC_TEST_WIDTH = 300;
+
+interface CenterLabel {
+  show: boolean;
+  offsetCenter: [number, number];
+  width: number;
+  lineHeight: number;
+  padding: number;
+  fontSize: number;
+}
+
+interface ConcentricGaugeOption {
+  center: [string, string];
+  axisLine: { lineStyle: { width: number } };
+  data: Array<{ name: string; value: number; detail: CenterLabel; title: CenterLabel }>;
+  tooltip: { formatter: (item: { dataIndex: number; name: string }) => string };
+}
+
+function renderConcentricGauge(
+  height: number,
+  data: GaugeSeries[],
+  ring: GaugeRingOptions = { thickness: 30, showThresholds: true },
+  width = CONCENTRIC_TEST_WIDTH,
+): ConcentricGaugeOption {
+  const setOption = vi.fn<(option: { series: [ConcentricGaugeOption, ...unknown[]] }) => void>();
+  vi.mocked(init).mockReturnValue({
+    setOption,
+    resize: vi.fn(),
+    dispose: vi.fn(),
+  } as unknown as ReturnType<typeof init>);
+
+  render(
+    <ChartsProvider chartsTheme={testChartsTheme}>
+      <GaugeChartBase
+        width={width}
+        height={height}
+        data={data}
+        format={{ unit: 'percent' }}
+        axisLine={{ lineStyle: { color: [[1, 'green']] } }}
+        max={100}
+        valueFontSize="24px"
+        progressWidth={18}
+        titleFontSize={14}
+        mode="ring"
+        ring={{ ...ring, layout: 'concentric' }}
+      />
+    </ChartsProvider>,
+  );
+
+  const option = setOption.mock.calls[0]?.[0];
+  if (!option) throw new Error('Expected a concentric gauge option');
+  return option.series[0];
+}
+
+function expectLabelInsideHollow(label: CenterLabel, hollowRadius: number): void {
+  const [x, y] = label.offsetCenter;
+  const edgeX = Math.abs(x) + label.width / 2 + label.padding;
+  const edgeY = Math.abs(y) + label.lineHeight / 2 + label.padding;
+  expect(Math.hypot(edgeX, edgeY)).toBeLessThanOrEqual(hollowRadius);
+}
 
 it.each([
   [0, 'green'],
@@ -984,6 +1061,74 @@ describe('ring mode', () => {
     // ECharts removes the theme's 12px padding from each side, so the drawable radius is 138px.
     // 4 * 30 = 120, capped at round(138 * 0.45) = 62.
     expect(option.series[0].axisLine.lineStyle.width).toBe(62);
+  });
+
+  it.each([
+    [45, 0],
+    [100, 1],
+    [160, 2],
+    [300, 4],
+  ])('fits center labels inside thick concentric rings at %spx panel height', (height, visibleCount) => {
+    const data = [
+      { value: 25, label: 'S1' },
+      { value: 50, label: 'S2' },
+      { value: 75, label: 'S3' },
+      { value: 90, label: 'S4' },
+    ];
+    const gauge = renderConcentricGauge(height, data);
+    // The threshold ring uses the outer 10% of the padded drawable radius.
+    const drawableRadius =
+      (Math.min(CONCENTRIC_TEST_WIDTH, height) - 2 * testChartsTheme.container.padding.default) / 2;
+    const hollowRadius = drawableRadius * 0.9 - gauge.axisLine.lineStyle.width;
+
+    expect(gauge.data.map(({ name, value }) => ({ name, value }))).toEqual(
+      data.map(({ label, value }) => ({ name: label, value })),
+    );
+    expect(gauge.data.filter(({ detail }) => detail.show)).toHaveLength(visibleCount);
+    for (const [index, item] of gauge.data.entries()) {
+      const visible = index < visibleCount;
+      expect(item.detail.show).toBe(visible);
+      expect(item.title.show).toBe(visible);
+      if (visible) {
+        expect(item.detail.fontSize).toBeGreaterThanOrEqual(8);
+        expect(item.title.fontSize).toBeGreaterThanOrEqual(8);
+        expectLabelInsideHollow(item.detail, hollowRadius);
+        expectLabelInsideHollow(item.title, hollowRadius);
+      }
+    }
+    expect(gauge.tooltip.formatter({ dataIndex: 3, name: 'S4' })).toBe('S4: 90%');
+  });
+
+  it('truncates a long title to the available chord without shortening the tooltip name', () => {
+    const label = 'A very long series name that will not fit inside the concentric gauge hollow';
+    const height = 100;
+    const gauge = renderConcentricGauge(height, [{ value: 25, label }]);
+    const hollowRadius =
+      ((height - 2 * testChartsTheme.container.padding.default) / 2) * 0.9 - gauge.axisLine.lineStyle.width;
+    const [item] = gauge.data;
+    if (!item) throw new Error('Expected a concentric gauge item');
+
+    expect(item.title).toMatchObject({ show: true, overflow: 'truncate' });
+    expect(item.title.width).toBeLessThan(hollowRadius * 2);
+    expectLabelInsideHollow(item.title, hollowRadius);
+    expect(gauge.tooltip.formatter({ dataIndex: 0, name: label })).toBe(`${label}: 25%`);
+  });
+
+  it('keeps a wide title on screen when centering a thin concentric semicircle', () => {
+    const size = 1000;
+    const drawableSize = size - 2 * testChartsTheme.container.padding.default;
+    const gauge = renderConcentricGauge(
+      size,
+      [{ value: 25, label: 'Long series name '.repeat(20) }],
+      { startAngle: 90, endAngle: -90, thickness: 1 },
+      size,
+    );
+    const [item] = gauge.data;
+    if (!item) throw new Error('Expected a concentric gauge item');
+
+    expect(item.title.show).toBe(true);
+    const centerX = (Number.parseFloat(gauge.center[0]) / 100) * drawableSize;
+    expect(centerX - item.title.width / 2).toBeGreaterThanOrEqual(0);
   });
 
   it('hides center titles when showLegend is false while preserving concentric tooltip names', () => {
