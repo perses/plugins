@@ -24,7 +24,7 @@ import CodeMirror from '@uiw/react-codemirror';
 import CloseIcon from 'mdi-material-ui/Close';
 import FileTreeIcon from 'mdi-material-ui/FileTree';
 import type { ReactElement, ReactNode } from 'react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import type { ParseQueryResponse, PrometheusDatasourceSelector } from '../model';
 import { replacePromBuiltinVariables } from '../plugins/prometheus-time-series-query/replace-prom-builtin-variables';
@@ -35,6 +35,9 @@ import TreeNode from './TreeNode';
 const treeViewStr = 'Tree View';
 const treeViewOpenStr = 'Open ' + treeViewStr;
 const treeViewCloseStr = 'Close ' + treeViewStr;
+
+// Delay before parsing the edited query for the interpolated query and the tree view
+const EDITED_QUERY_PARSE_DEBOUNCE_MS = 300;
 
 export type PromQLEditorProps = {
   completeConfig: CompleteConfiguration;
@@ -51,15 +54,37 @@ type ParseQueryResult = UseQueryResult<ParseQueryResponse, StatusError>;
 /**
  * Syntax highlighting of the interpolated query. Falls back to the raw query (undefined) when the parse is unavailable:
  * invalid query, datasource error, or datasource client not loaded (the parse query is then disabled, not loading).
+ * Also falls back while the parse of an edited query is pending: the previous parse result, kept as placeholder data
+ * by the query client, would show an outdated query.
  */
-function getHighlightedQuery({ isLoading, data }: ParseQueryResult): ReactNode {
+function getHighlightedQuery({ isLoading, isPlaceholderData, data }: ParseQueryResult): ReactNode {
   if (isLoading) {
     return <CircularProgress size="1rem" />;
   }
-  if (data?.data) {
+  if (data?.data && !isPlaceholderData) {
     return formatNode(data.data, true);
   }
   return undefined;
+}
+
+function useDebouncedValue<T>(value: T, delayMs: number): T {
+  const [debouncedValue, setDebouncedValue] = useState(value);
+  useEffect(() => {
+    const timeout = setTimeout(() => setDebouncedValue(value), delayMs);
+    return (): void => clearTimeout(timeout);
+  }, [value, delayMs]);
+  return debouncedValue;
+}
+
+function useInterpolatedQuery(
+  query: string | undefined,
+  treeViewMetadata: PromQLEditorProps['treeViewMetadata'],
+): string | undefined {
+  const queryExpr = useReplaceVariablesInString(query);
+  if (queryExpr && treeViewMetadata) {
+    return replacePromBuiltinVariables(queryExpr, treeViewMetadata.minStepMs, treeViewMetadata.intervalMs);
+  }
+  return queryExpr;
 }
 
 interface TreeViewPanelProps {
@@ -116,6 +141,8 @@ export function PromQLEditor({
   datasource,
   isReadOnly,
   treeViewMetadata,
+  value,
+  onChange,
   ...rest
 }: PromQLEditorProps): ReactElement {
   const theme = useTheme();
@@ -125,18 +152,34 @@ export function PromQLEditor({
   const [isInterpolatedQueryVisible, setInterpolatedQueryVisible] = useState(false);
   const readOnly = isReadOnly ?? false;
 
+  // The query editors only update `value` on blur, to avoid re-running the panel preview on each keystroke.
+  // The interpolated query and the tree view follow the text being edited instead, resynced when `value` changes.
+  const [editedValue, setEditedValue] = useState(value);
+  const [lastSyncedValue, setLastSyncedValue] = useState(value);
+  if (value !== lastSyncedValue) {
+    setLastSyncedValue(value);
+    setEditedValue(value);
+  }
+
+  const handleChange: ReactCodeMirrorProps['onChange'] = (newValue, viewUpdate) => {
+    setEditedValue(newValue);
+    onChange?.(newValue, viewUpdate);
+  };
+
   const promQLExtension = useMemo(() => {
     return new PromQLExtension().activateLinter(false).setComplete(completeConfig).asExtension();
   }, [completeConfig]);
 
-  let queryExpr = useReplaceVariablesInString(rest.value);
-  if (queryExpr && treeViewMetadata) {
-    const { minStepMs, intervalMs } = treeViewMetadata;
-    queryExpr = replacePromBuiltinVariables(queryExpr, minStepMs, intervalMs);
-  }
+  const editedQueryExpr = useInterpolatedQuery(editedValue, treeViewMetadata);
+  const debouncedQueryExpr = useDebouncedValue(editedQueryExpr, EDITED_QUERY_PARSE_DEBOUNCE_MS);
+  const isParseUpToDate = debouncedQueryExpr === editedQueryExpr;
 
   // The parsed AST is shared by the tree view and the syntax highlighting of the interpolated query
-  const parseQuery = useParseQuery(queryExpr ?? '', datasource, isTreeViewVisible || isInterpolatedQueryVisible);
+  const parseQuery = useParseQuery(
+    debouncedQueryExpr ?? '',
+    datasource,
+    (isTreeViewVisible || isInterpolatedQueryVisible) && !!debouncedQueryExpr,
+  );
 
   const handleShowTreeView = (): void => {
     setTreeViewVisible(!isTreeViewVisible);
@@ -161,6 +204,8 @@ export function PromQLEditor({
       <CodeMirror
         data-testid="promql_expression_editor"
         {...rest}
+        value={value}
+        onChange={handleChange}
         style={{ border: `1px solid ${theme.palette.divider}` }}
         theme={isDarkMode ? 'dark' : 'light'}
         readOnly={readOnly}
@@ -182,7 +227,7 @@ export function PromQLEditor({
         ]}
         placeholder="Example: sum(rate(http_requests_total[5m]))"
       />
-      {queryExpr && (
+      {editedQueryExpr && (
         <>
           <InterpolatedQueryButton
             open={isInterpolatedQueryVisible}
@@ -201,11 +246,11 @@ export function PromQLEditor({
             </IconButton>
           </Tooltip>
           {isInterpolatedQueryVisible && (
-            <InterpolatedQueryView query={queryExpr} onClose={() => setInterpolatedQueryVisible(false)}>
-              {getHighlightedQuery(parseQuery)}
+            <InterpolatedQueryView query={editedQueryExpr} onClose={() => setInterpolatedQueryVisible(false)}>
+              {isParseUpToDate ? getHighlightedQuery(parseQuery) : undefined}
             </InterpolatedQueryView>
           )}
-          {isTreeViewVisible && (
+          {isTreeViewVisible && debouncedQueryExpr && (
             <TreeViewPanel parseQuery={parseQuery} datasource={datasource} onClose={() => setTreeViewVisible(false)} />
           )}
         </>
