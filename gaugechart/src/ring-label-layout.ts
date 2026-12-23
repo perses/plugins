@@ -118,6 +118,43 @@ function tryLayout(
   return { items, halfWidth, halfHeight };
 }
 
+const EMPTY_LAYOUT: LabelLayout = { items: [], halfWidth: 0, halfHeight: 0 };
+
+function findFittingLayout(
+  text: LabelText[],
+  hollowRadius: number,
+  valueSize: number,
+  titleSize: number,
+  fontFamily: string,
+): LabelLayout | undefined {
+  // Leave a pixel between the text box and the inner edge of the ring.
+  const radius = hollowRadius - 1;
+  for (let scale = 10; scale >= 0; scale--) {
+    const valuePx = Math.max(MIN_FONT_SIZE, Math.round((valueSize * scale) / 10));
+    const titlePx = Math.max(MIN_FONT_SIZE, Math.round((titleSize * scale) / 10));
+    const layout = tryLayout(text, radius, valuePx, titlePx, fontFamily);
+    if (layout) return layout;
+    if (valuePx === MIN_FONT_SIZE && titlePx === MIN_FONT_SIZE) break;
+  }
+  return undefined;
+}
+
+export function getStackLabelLayout(
+  text: LabelText,
+  hollowRadius: number,
+  valueSize: number,
+  titleSize: number,
+  fontFamily: string,
+): LabelLayout {
+  if (text.title) {
+    const layout = findFittingLayout([text], hollowRadius, valueSize, titleSize, fontFamily);
+    if (layout) return layout;
+  }
+  return (
+    findFittingLayout([{ detail: text.detail }], hollowRadius, valueSize, MIN_FONT_SIZE, fontFamily) ?? EMPTY_LAYOUT
+  );
+}
+
 export function getConcentricLabelLayout(
   text: LabelText[],
   hollowRadius: number,
@@ -125,17 +162,9 @@ export function getConcentricLabelLayout(
   titleSize: number,
   fontFamily: string,
 ): LabelLayout {
-  // Leave a pixel between the text box and the inner edge of the ring.
-  const radius = hollowRadius - 1;
   for (let count = text.length; count > 0; count--) {
-    const candidates = text.slice(0, count);
-    for (let scale = 10; scale >= 0; scale--) {
-      const valuePx = Math.max(MIN_FONT_SIZE, Math.round((valueSize * scale) / 10));
-      const titlePx = Math.max(MIN_FONT_SIZE, Math.round((titleSize * scale) / 10));
-      const layout = tryLayout(candidates, radius, valuePx, titlePx, fontFamily);
-      if (layout) return layout;
-      if (valuePx === MIN_FONT_SIZE && titlePx === MIN_FONT_SIZE) break;
-    }
+    const layout = findFittingLayout(text.slice(0, count), hollowRadius, valueSize, titleSize, fontFamily);
+    if (layout) return layout;
   }
-  return { items: [], halfWidth: 0, halfHeight: 0 };
+  return EMPTY_LAYOUT;
 }

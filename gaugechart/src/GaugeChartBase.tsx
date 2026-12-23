@@ -23,9 +23,9 @@ import { CanvasRenderer } from 'echarts/renderers';
 import { useMemo } from 'react';
 import type { ReactElement } from 'react';
 
-import { getConcentricLabelLayout } from './concentric-label-layout';
 import type { GaugeChartMode, GaugeRingOptions } from './gauge-chart-model';
 import { DEFAULT_RING_START_ANGLE, DEFAULT_RING_END_ANGLE } from './gauge-chart-model';
+import { getConcentricLabelLayout, getStackLabelLayout } from './ring-label-layout';
 
 registerECharts([EChartsGaugeChart, GridComponent, TitleComponent, TooltipComponent, CanvasRenderer]);
 
@@ -175,6 +175,14 @@ function generateRingModeOption(
   const effectiveProgressWidth =
     ring?.thickness ?? (layout === 'concentric' ? getResponsiveConcentricProgressWidth(progressWidth) : progressWidth);
 
+  const containerPadding = chartsTheme.container.padding.default;
+  const drawableWidth = Math.max(1, width - containerPadding * 2);
+  const drawableHeight = Math.max(1, height - containerPadding * 2);
+  const outerRadiusFactor = showThresholds ? 0.9 : 1;
+  const outerRadiusPx = (Math.min(drawableWidth, drawableHeight) / 2) * outerRadiusFactor;
+  const valueSize = parseFontSizePx(valueFontSize, 16);
+  const fontFamily = chartsTheme.echartsTheme.textStyle?.fontFamily ?? 'sans-serif';
+
   if (layout === 'stack') {
     if (seriesArray.length !== 1) {
       return chartsTheme.noDataOption;
@@ -202,28 +210,21 @@ function generateRingModeOption(
     const detailFormatter: StackDetailFormatter =
       data.value === null ? (): string => 'null' : (value: number): string => formatValue(value, format) ?? 'N/A';
 
-    const formattedText = data.value === null ? 'null' : (formatValue(data.value as number, format) ?? 'N/A');
-    const outerDiameter = Math.min(width, height) * (showThresholds ? 0.9 : 1);
-    const innerDiameter = Math.max(24, outerDiameter - effectiveProgressWidth * 2 - 12);
-    const maxFittingFontPx = Math.max(8, Math.floor(innerDiameter / (Math.max(formattedText.length, 1) * 0.65)));
-    const stackValuePx = Math.min(parseFontSizePx(valueFontSize, 16), maxFittingFontPx);
-    const hasTitle = showLegend && Boolean(data.label);
-    const stackTitleOffsetY = Math.max(12, Math.round(stackValuePx * 0.65 + 4));
-    const valueHalfW = (formattedText.length * stackValuePx * 0.65) / 2;
-    const titleHalfW = hasTitle ? Math.min(data.label.length * titleFontSize * 0.6, width * 0.8) / 2 : 0;
-    const labelHalfW = Math.max(valueHalfW, titleHalfW);
-    const labelHalfH = hasTitle
-      ? Math.round(stackValuePx * 0.5 + stackTitleOffsetY + titleFontSize * 0.5) / 2
-      : stackValuePx * 0.6;
-    // Stack label bounds are estimates; keep their contribution below the full arc radius.
-    const stackLabelLimit = (Math.min(width, height) / 2) * 0.95;
+    const labelLayout = getStackLabelLayout(
+      { detail: detailFormatter(data.value ?? 0), title: showLegend ? data.label : undefined },
+      outerRadiusPx - effectiveProgressWidth,
+      valueSize,
+      titleFontSize,
+      fontFamily,
+    );
+    const [labels] = labelLayout.items;
     const stackCenter = getArcCenter(
       startAngle,
       endAngle,
-      width,
-      height,
-      Math.min(stackLabelLimit, labelHalfW),
-      Math.min(stackLabelLimit, labelHalfH),
+      drawableWidth,
+      drawableHeight,
+      labelLayout.halfWidth,
+      labelLayout.halfHeight,
     );
 
     const series: GaugeSeriesOption[] = [
@@ -249,21 +250,12 @@ function generateRingModeOption(
         },
         pointer: { show: false },
         data: [{ value: (data.value ?? 0) as number, name: data.label }],
-        detail: {
-          show: true,
-          offsetCenter: [0, hasTitle ? -Math.round(titleFontSize * 0.6) : 0],
-          color: progressColor ?? 'inherit',
-          fontSize: stackValuePx,
-          formatter: detailFormatter,
-        },
-        title: {
-          show: hasTitle,
-          offsetCenter: [0, stackTitleOffsetY],
-          color: chartsTheme.echartsTheme.textStyle?.color ?? 'inherit',
-          fontSize: titleFontSize,
-          width: width * 0.8,
-          overflow: 'truncate',
-        },
+        detail: labels
+          ? { ...labels.detail, show: true, color: progressColor ?? 'inherit', formatter: detailFormatter }
+          : { show: false },
+        title: labels?.title
+          ? { ...labels.title, show: true, color: chartsTheme.echartsTheme.textStyle?.color ?? 'inherit' }
+          : { show: false },
       },
     ];
 
@@ -305,11 +297,6 @@ function generateRingModeOption(
     axisLabel: { show: false },
   };
 
-  const containerPadding = chartsTheme.container.padding.default;
-  const drawableWidth = Math.max(1, width - containerPadding * 2);
-  const drawableHeight = Math.max(1, height - containerPadding * 2);
-  const outerRadiusFactor = showThresholds ? 0.9 : 1;
-  const outerRadiusPx = (Math.min(drawableWidth, drawableHeight) / 2) * outerRadiusFactor;
   const maxConcentricBandWidth = Math.max(1, Math.round(outerRadiusPx * 0.45));
   const concentricBandWidth = Math.min(effectiveProgressWidth * seriesArray.length, maxConcentricBandWidth);
   const labelLayout = getConcentricLabelLayout(
@@ -318,9 +305,9 @@ function generateRingModeOption(
       title: showLegend ? label : undefined,
     })),
     outerRadiusPx - concentricBandWidth,
-    parseFontSizePx(valueFontSize, 16),
+    valueSize,
     Math.max(10, titleFontSize - 2),
-    chartsTheme.echartsTheme.textStyle?.fontFamily ?? 'sans-serif',
+    fontFamily,
   );
   const concentricCenter = getArcCenter(
     startAngle,

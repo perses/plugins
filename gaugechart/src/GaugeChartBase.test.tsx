@@ -45,9 +45,18 @@ interface CenterLabel {
   fontSize: number;
 }
 
-interface ConcentricGaugeOption {
+interface RingGaugeOption {
   center: [string, string];
   axisLine: { lineStyle: { width: number } };
+}
+
+interface StackGaugeOption extends RingGaugeOption {
+  data: Array<{ name: string; value: number }>;
+  detail: CenterLabel;
+  title: CenterLabel;
+}
+
+interface ConcentricGaugeOption extends RingGaugeOption {
   data: Array<{ name: string; value: number; detail: CenterLabel; title: CenterLabel }>;
   tooltip: { formatter: (item: { dataIndex: number; name: string }) => string };
 }
@@ -58,7 +67,16 @@ function renderConcentricGauge(
   ring: GaugeRingOptions = { thickness: 30, showThresholds: true },
   width = CONCENTRIC_TEST_WIDTH,
 ): ConcentricGaugeOption {
-  const setOption = vi.fn<(option: { series: [ConcentricGaugeOption, ...unknown[]] }) => void>();
+  return renderRingGauge<ConcentricGaugeOption>(height, data, { ...ring, layout: 'concentric' }, width);
+}
+
+function renderRingGauge<T extends RingGaugeOption>(
+  height: number,
+  data: GaugeSeries | GaugeSeries[],
+  ring: GaugeRingOptions,
+  width: number,
+): T {
+  const setOption = vi.fn<(option: { series: [T, ...unknown[]] }) => void>();
   vi.mocked(init).mockReturnValue({
     setOption,
     resize: vi.fn(),
@@ -78,13 +96,13 @@ function renderConcentricGauge(
         progressWidth={18}
         titleFontSize={14}
         mode="ring"
-        ring={{ ...ring, layout: 'concentric' }}
+        ring={ring}
       />
     </ChartsProvider>,
   );
 
   const option = setOption.mock.calls[0]?.[0];
-  if (!option) throw new Error('Expected a concentric gauge option');
+  if (!option) throw new Error('Expected a ring gauge option');
   return option.series[0];
 }
 
@@ -725,6 +743,51 @@ describe('ring mode', () => {
     expect(concentricOption.series[0].axisLine.roundCap).toBe(false);
   });
 
+  it('fits a long stack series name and its value inside the threshold gauge hollow', () => {
+    const gauge = renderRingGauge<StackGaugeOption>(
+      120,
+      { value: 25, label: 'Long series name that exceeds the width of the stack ring hollow' },
+      { layout: 'stack', thickness: 20, showThresholds: true },
+      160,
+    );
+    // Progress radius is 90% of the 48px drawable radius, less the 20px band.
+    const hollowRadius = 23.2;
+    expect(gauge.title.show).toBe(true);
+    expect(gauge.title.width).toBeLessThan(2 * hollowRadius);
+    expect(gauge.detail.show).toBe(true);
+    expectLabelInsideHollow(gauge.title, hollowRadius);
+    expectLabelInsideHollow(gauge.detail, hollowRadius);
+  });
+
+  it('keeps only the centered value when a stack gauge cannot fit both labels', () => {
+    const gauge = renderRingGauge<StackGaugeOption>(
+      100,
+      { value: 25, label: 'Long series name' },
+      { layout: 'stack', thickness: 20, showThresholds: true },
+      160,
+    );
+
+    expect(gauge.title.show).toBe(false);
+    expect(gauge.detail.show).toBe(true);
+    expect(gauge.detail.offsetCenter).toEqual([0, 0]);
+    expect(gauge.detail.fontSize).toBeGreaterThanOrEqual(8);
+    expectLabelInsideHollow(gauge.detail, 14.2);
+  });
+
+  it('keeps the stack ring when its hollow cannot fit any text', () => {
+    const gauge = renderRingGauge<StackGaugeOption>(
+      80,
+      { value: 25, label: 'CPU' },
+      { layout: 'stack', thickness: 20, showThresholds: true },
+      160,
+    );
+
+    expect(gauge.title.show).toBe(false);
+    expect(gauge.detail.show).toBe(false);
+    expect(gauge.axisLine.lineStyle.width).toBe(20);
+    expect(gauge.data).toEqual([{ name: 'CPU', value: 25 }]);
+  });
+
   it('shrinks value fontSize in narrow stack rings so formatted values with units do not crop', () => {
     const setOption = vi.fn();
     vi.mocked(init).mockReturnValue({
@@ -752,10 +815,12 @@ describe('ring mode', () => {
     );
 
     const option = setOption.mock.calls[0]?.[0];
-    const detailFontSize = option.series[0].detail.fontSize as number;
-    // Inner diameter = 140 - 28 - 12 = 100px; "1.23 KB" (7 chars * 0.65 = 4.55) -> <= 21px, smaller than 24px
-    expect(detailFontSize).toBeLessThan(24);
-    expect(detailFontSize).toBeGreaterThanOrEqual(8);
+    const detail = option.series[0].detail;
+    expect(detail.show).toBe(true);
+    expect(detail.fontSize).toBeLessThan(24);
+    expect(detail.fontSize).toBeGreaterThanOrEqual(8);
+    // The 140px panel leaves a 58px drawable radius, less the 14px band.
+    expectLabelInsideHollow(detail, 44);
   });
 
   it('keeps labels at circle origin and includes label bounds when centering quadrant arcs', () => {
