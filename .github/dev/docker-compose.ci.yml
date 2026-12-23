@@ -1,12 +1,73 @@
 services:
   perses:
-    image: persesdev/perses:main-2026-02-26-739dc289-distroless-debug
+    image: persesdev/perses:main-2026-12-22-8f307597-distroless-debug
     container_name: perses
     network_mode: host
     environment:
       - PERSES_PLUGIN_ENABLE_DEV=true
       - PERSES_PLUGIN_ARCHIVE_PATHS_0=/etc/perses/development-archives
       - PERSES_PROVISIONING_FOLDERS_0=/etc/perses/provisioning
+      - PERSES_FRONTEND_EXPLORER_ENABLE=true
+      # The SQL test databases listen on the loopback interface, which the datasource proxy blocks by default
+      - PERSES_DATASOURCE_PROXY_ALLOWED_NETWORKS_0=127.0.0.1/32
     volumes:
       - ../../plugins/development-archives:/etc/perses/development-archives
       - ../../e2e/src/data:/etc/perses/provisioning
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mysql:
+        condition: service_healthy
+      mariadb:
+        condition: service_healthy
+
+  # Databases of the SQL plugin tests
+  postgres:
+    image: timescale/timescaledb:2.32.3-pg16
+    environment:
+      POSTGRES_DB: perses_test
+      POSTGRES_USER: perses
+      POSTGRES_PASSWORD: perses_test_password
+    ports:
+      - '127.0.0.1:5432:5432'
+    volumes:
+      - ./sql/postgres.sql:/docker-entrypoint-initdb.d/20-e2e.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U perses -d perses_test']
+      interval: 5s
+      timeout: 5s
+      retries: 60
+
+  mysql:
+    image: mysql:8.4.13
+    environment:
+      MYSQL_ROOT_PASSWORD: root_password
+      MYSQL_DATABASE: perses_test
+      MYSQL_USER: perses
+      MYSQL_PASSWORD: perses_test_password
+    ports:
+      - '127.0.0.1:3306:3306'
+    volumes:
+      - ./sql/mysql.sql:/docker-entrypoint-initdb.d/20-e2e.sql:ro
+    healthcheck:
+      test: ['CMD', 'mysqladmin', 'ping', '-h', '127.0.0.1', '-u', 'root', '-proot_password']
+      interval: 5s
+      timeout: 5s
+      retries: 60
+
+  mariadb:
+    image: mariadb:11.8.10
+    environment:
+      MARIADB_ROOT_PASSWORD: root_password
+      MARIADB_DATABASE: perses_test
+      MARIADB_USER: perses
+      MARIADB_PASSWORD: perses_test_password
+    ports:
+      - '127.0.0.1:3307:3306'
+    volumes:
+      - ./sql/mysql.sql:/docker-entrypoint-initdb.d/20-e2e.sql:ro
+    healthcheck:
+      test: ['CMD', 'healthcheck.sh', '--connect', '--innodb_initialized']
+      interval: 5s
+      timeout: 5s
+      retries: 60
