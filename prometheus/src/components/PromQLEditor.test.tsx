@@ -59,7 +59,7 @@ describe('PromQLEditor interpolated query', () => {
     );
     expect(screen.queryByTestId('interpolated-query')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Show interpolated query' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show resolved query' }));
 
     expect(screen.getByTestId('interpolated-query')).toHaveTextContent('rate(http_requests_total{job="api"}[1m15s])');
     expect(mocks.useParseQuery).toHaveBeenLastCalledWith(
@@ -78,7 +78,7 @@ describe('PromQLEditor interpolated query', () => {
     // a disabled query stays pending without fetching
     mocks.useParseQuery.mockReturnValue({ data: undefined, isPending: true, isLoading: false, error: null });
     render(<PromQLEditor completeConfig={{}} datasource={datasource} value="up" />);
-    fireEvent.click(screen.getByRole('button', { name: 'Show interpolated query' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show resolved query' }));
 
     expect(screen.getByTestId('interpolated-query')).toHaveTextContent('up');
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
@@ -108,7 +108,7 @@ describe('PromQLEditor interpolated query', () => {
       error: null,
     });
     render(<PromQLEditor completeConfig={{}} datasource={datasource} value="foo * ignoring() group_left(job) bar" />);
-    fireEvent.click(screen.getByRole('button', { name: 'Show interpolated query' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show resolved query' }));
 
     expect(screen.getByTestId('interpolated-query')).toHaveTextContent('foo * ignoring() group_left(job) bar');
   });
@@ -117,7 +117,7 @@ describe('PromQLEditor interpolated query', () => {
     vi.useFakeTimers();
     try {
       render(<PromQLEditor completeConfig={{}} datasource={datasource} value="up" />);
-      fireEvent.click(screen.getByRole('button', { name: 'Show interpolated query' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Show resolved query' }));
 
       fireEvent.change(screen.getByLabelText('PromQL'), { target: { value: 'up{job="$job"}' } });
       expect(screen.getByTestId('interpolated-query')).toHaveTextContent('up{job="api"}');
@@ -171,18 +171,34 @@ describe('PromQLEditor interpolated query', () => {
       error: null,
     });
     render(<PromQLEditor completeConfig={{}} datasource={datasource} value="bar" />);
-    fireEvent.click(screen.getByRole('button', { name: 'Show interpolated query' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show resolved query' }));
 
     expect(screen.getByTestId('interpolated-query')).toHaveTextContent('bar');
   });
 
-  it('hides the interpolated query with the close button', () => {
+  it('hides the resolved query with the close button of the panel', () => {
     render(<PromQLEditor completeConfig={{}} datasource={datasource} value="up" />);
-    fireEvent.click(screen.getByRole('button', { name: 'Show interpolated query' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show resolved query' }));
 
-    const closeButtons = screen.getAllByRole('button', { name: 'Hide interpolated query' });
+    const closeButtons = screen.getAllByRole('button', { name: 'Hide resolved query' });
     fireEvent.click(closeButtons[closeButtons.length - 1]!);
 
+    expect(screen.queryByTestId('interpolated-query')).not.toBeInTheDocument();
+  });
+
+  it('shows one view at a time, switching between the resolved query and the tree view', () => {
+    render(<PromQLEditor completeConfig={{}} datasource={datasource} value="up" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Show resolved query' }));
+    expect(screen.getByTestId('interpolated-query')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open Tree View' }));
+    expect(screen.queryByTestId('interpolated-query')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Close Tree View' })[0]).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Show resolved query' })).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show resolved query' }));
+    expect(screen.getByTestId('interpolated-query')).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Hide resolved query' })[0]!);
     expect(screen.queryByTestId('interpolated-query')).not.toBeInTheDocument();
   });
 });
