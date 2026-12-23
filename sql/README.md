@@ -113,7 +113,7 @@ ORDER BY time
 
 The plugin automatically replaces these macros in your queries:
 
-- **`$__timeFilter(column)`**: Generates `column BETWEEN 'start' AND 'end'`. The column can have a table prefix and be quoted, such as `t.time` or `"Time"`
+- **`$__timeFilter(column)`**: Generates `column BETWEEN 'start' AND 'end'`. Instead of a column, it also takes an expression such as `COALESCE(updated_at, created_at)`
 - **`$__timeFrom`**: Start timestamp of the time range
 - **`$__timeTo`**: End timestamp of the time range
 - **`$__interval`**: Calculated interval in seconds (for time bucketing): a thousandth of the time range, at least
