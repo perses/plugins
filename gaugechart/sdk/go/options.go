@@ -51,3 +51,17 @@ func Legend(legend LegendSpec) Option {
 		return nil
 	}
 }
+
+func Mode(mode GaugeMode) Option {
+	return func(builder *Builder) error {
+		builder.Mode = mode
+		return nil
+	}
+}
+
+func Ring(ring RingSpec) Option {
+	return func(builder *Builder) error {
+		builder.Ring = &ring
+		return nil
+	}
+}
