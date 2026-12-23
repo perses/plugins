@@ -27,7 +27,8 @@
   "dependencies": {
     "ansi_up": "^6.0.0",
     "dompurify": "^3.4.15",
-    "react-compiler-runtime": "^1.0.0"
+    "react-compiler-runtime": "^1.0.0",
+    "immer": "^10.1.1"
   },
   "peerDependencies": {
     "@emotion/react": "^11.7.1",

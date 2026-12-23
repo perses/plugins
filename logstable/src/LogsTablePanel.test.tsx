@@ -21,7 +21,7 @@ import {
 import { VariableProvider } from '@perses-dev/dashboards';
 import { TimeRangeProviderBasic } from '@perses-dev/plugin-system';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 
 import { LogsTablePanel } from './LogsTablePanel';
 import type { LogsQueryData, LogsTableProps } from './model';
@@ -46,7 +46,7 @@ const TEST_LOGS_TABLE_PROPS: Omit<LogsTableProps, 'queryResults'> = {
 
 describe('LogsTablePanel', () => {
   // Helper to render the panel with some context set
-  const renderPanel = (data: LogsQueryData | LogsQueryData[]): void => {
+  const renderPanel = (data: LogsQueryData | LogsQueryData[], spec = TEST_LOGS_TABLE_PROPS.spec): void => {
     render(
       <QueryClientProvider client={new QueryClient()}>
         <SnackbarProvider>
@@ -57,6 +57,7 @@ describe('LogsTablePanel', () => {
                   <ChartsProvider chartsTheme={testChartsTheme}>
                     <LogsTablePanel
                       {...TEST_LOGS_TABLE_PROPS}
+                      spec={spec}
                       queryResults={
                         !Array.isArray(data)
                           ? [{ definition: MOCK_LOGS_QUERY_DEFINITION, data }]
@@ -90,6 +91,30 @@ describe('LogsTablePanel', () => {
     renderPanel(MOCK_LOGS_QUERY_RESULTS);
     const items = screen.getAllByTestId(/^log-row-container-/);
     expect(items.length).toBe(2);
+  });
+
+  it('should sort by the first configured default sort', () => {
+    renderPanel(MOCK_LOGS_QUERY_RESULT, {
+      showAll: true,
+      columns: [
+        { name: 'line', sort: 'asc' },
+        { name: 'timestamp', sort: 'desc' },
+      ],
+    });
+
+    expect(within(screen.getByTestId('log-row-container-0')).getByText('bar')).toBeInTheDocument();
+    expect(within(screen.getByTestId('log-row-container-1')).getByText('foo')).toBeInTheDocument();
+  });
+
+  it('should let users change the copy format from the copy popover', async () => {
+    renderPanel(MOCK_LOGS_QUERY_RESULT);
+    fireEvent.mouseDown(screen.getByTestId('log-row-container-0').firstElementChild!, { metaKey: true });
+    fireEvent.keyDown(window, { key: 'c', metaKey: true });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Message' }));
+
+    expect(navigator.clipboard.writeText).toHaveBeenLastCalledWith('foo');
+    expect(await screen.findByText('✓ Copied 1 log as', { exact: false })).toBeInTheDocument();
   });
 
   it('should select multiple rows with Cmd+Click', () => {
@@ -126,12 +151,12 @@ describe('LogsTablePanel', () => {
     fireEvent.mouseDown(firstRow, { metaKey: true });
     fireEvent.mouseDown(secondRow, { metaKey: true });
 
-    // Copy with onCopy event
-    const virtuosoScroller = screen.getByTestId('virtuoso-scroller');
+    // Copy with onCopy event — fire on the outer container which has the onCopy handler
+    const container = items.closest('[class*="MuiBox-root"]')!;
     const mockClipboardData = {
       setData: vi.fn(),
     };
-    fireEvent.copy(virtuosoScroller, { clipboardData: mockClipboardData });
+    fireEvent.copy(container, { clipboardData: mockClipboardData });
 
     // Should have copied both logs
     expect(mockClipboardData.setData).toHaveBeenCalledWith('text/plain', expect.stringMatching(/foo.*bar/s));

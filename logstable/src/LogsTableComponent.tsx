@@ -13,6 +13,7 @@
 
 import { Box, Typography } from '@mui/material';
 import type { ReactElement } from 'react';
+import { useMemo } from 'react';
 
 import { LogsList } from './components/LogsList';
 import type { LogsTableProps } from './model';
@@ -20,10 +21,7 @@ import type { LogsTableProps } from './model';
 export function LogsTableComponent(props: LogsTableProps): ReactElement | null {
   const { queryResults, spec } = props;
 
-  // all queries results must be included
-  const logs = queryResults
-    .flatMap((result) => result?.data.logs?.entries ?? [])
-    .toSorted((a, b) => b.timestamp - a.timestamp);
+  const logs = useMemo(() => queryResults.flatMap((result) => result?.data.logs?.entries ?? []), [queryResults]);
 
   if (!logs.length) {
     return (

@@ -13,8 +13,9 @@
 
 import type { LogEntry } from '@perses-dev/spec';
 import type { RenderResult } from '@testing-library/react';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
+import type { ResolvedColumn } from '../column-resolution';
 import { LogRow } from './LogRow';
 
 // Mock clipboard API
@@ -24,6 +25,20 @@ Object.assign(navigator, {
   },
 });
 
+const defaultResolvedColumns: ResolvedColumn[] = [
+  {
+    name: 'timestamp',
+    header: 'Timestamp',
+    type: 'timestamp',
+    enableSorting: true,
+    sortMode: 'timestamp',
+    allowWrap: false,
+  },
+  { name: 'line', header: 'Log line', type: 'line', enableSorting: false, sortMode: 'alphabetical', allowWrap: false },
+];
+
+const defaultGridTemplate = '16px 190px 1fr min-content';
+
 describe('LogRow', () => {
   const mockLog: LogEntry = {
     timestamp: 1767225600,
@@ -31,15 +46,17 @@ describe('LogRow', () => {
     labels: { level: 'info', service: 'foo', region: 'bar' },
   };
 
-  const renderLogRow = ({ onSelect = vi.fn(), isSelected = false } = {}): RenderResult => {
+  const renderLogRow = ({ onSelect = vi.fn(), isSelected = false, line = mockLog.line } = {}): RenderResult => {
     return render(
       <LogRow
-        log={mockLog}
+        log={{ ...mockLog, line }}
         index={0}
         isExpanded={false}
         onToggle={vi.fn()}
         isSelected={isSelected}
         onSelect={onSelect}
+        resolvedColumns={defaultResolvedColumns}
+        gridTemplateColumns={defaultGridTemplate}
       />,
     );
   };
@@ -51,6 +68,20 @@ describe('LogRow', () => {
   it('should render log message', () => {
     renderLogRow();
     expect(screen.getByText('foo bar baz')).toBeInTheDocument();
+  });
+
+  it.each([
+    { kind: 'plain text', line: 'foo bar baz', hoverText: 'foo bar baz', tooltip: 'foo bar baz' },
+    {
+      kind: 'ANSI-colored text',
+      line: '\x1b[31mERROR\x1b[0m connection refused',
+      hoverText: 'ERROR',
+      tooltip: 'ERROR connection refused',
+    },
+  ])('should show the full unwrapped log line in a tooltip for $kind', async ({ line, hoverText, tooltip }) => {
+    renderLogRow({ line });
+    fireEvent.mouseOver(screen.getByText(hoverText));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(tooltip);
   });
 
   it('should show copy button', () => {
@@ -137,7 +168,16 @@ describe('LogRow', () => {
         line: '\x1b[31mERROR\x1b[0m connection refused',
         labels: { level: 'error' },
       };
-      render(<LogRow log={ansiLog} index={0} isExpanded={false} onToggle={vi.fn()} />);
+      render(
+        <LogRow
+          log={ansiLog}
+          index={0}
+          isExpanded={false}
+          onToggle={vi.fn()}
+          resolvedColumns={defaultResolvedColumns}
+          gridTemplateColumns={defaultGridTemplate}
+        />,
+      );
       const errorSpan = document.querySelector('.ansi-red-fg');
       expect(errorSpan).toBeInTheDocument();
       expect(errorSpan).toHaveTextContent('ERROR');
@@ -147,6 +187,110 @@ describe('LogRow', () => {
       renderLogRow(); // uses existing mockLog with plain text 'foo bar baz'
       expect(screen.getByText('foo bar baz')).toBeInTheDocument();
       expect(document.querySelector('[class*="ansi-"]')).toBeNull();
+    });
+  });
+
+  describe('dynamic columns', () => {
+    it('should render label column cells', () => {
+      const columnsWithLabel: ResolvedColumn[] = [
+        {
+          name: 'region',
+          header: 'Region',
+          type: 'label',
+          enableSorting: true,
+          sortMode: 'alphabetical',
+          allowWrap: false,
+        },
+        {
+          name: 'line',
+          header: 'Log line',
+          type: 'line',
+          enableSorting: false,
+          sortMode: 'alphabetical',
+          allowWrap: false,
+        },
+      ];
+      render(
+        <LogRow
+          log={mockLog}
+          index={0}
+          isExpanded={false}
+          onToggle={vi.fn()}
+          resolvedColumns={columnsWithLabel}
+          gridTemplateColumns="16px 150px 1fr min-content"
+        />,
+      );
+      // 'bar' is the value of the region label, and also appears in the log line.
+      // Use getAllByText to confirm at least one element renders the label value.
+      const elements = screen.getAllByText((content, element) => {
+        return element?.tagName === 'SPAN' && content === 'bar';
+      });
+      expect(elements.length).toBeGreaterThanOrEqual(1);
+    });
+
+    it('should render em-dash for missing label values', () => {
+      const columnsWithMissingLabel: ResolvedColumn[] = [
+        {
+          name: 'nonexistent',
+          header: 'Missing',
+          type: 'label',
+          enableSorting: true,
+          sortMode: 'alphabetical',
+          allowWrap: false,
+        },
+        {
+          name: 'line',
+          header: 'Log line',
+          type: 'line',
+          enableSorting: false,
+          sortMode: 'alphabetical',
+          allowWrap: false,
+        },
+      ];
+      render(
+        <LogRow
+          log={mockLog}
+          index={0}
+          isExpanded={false}
+          onToggle={vi.fn()}
+          resolvedColumns={columnsWithMissingLabel}
+          gridTemplateColumns="16px 150px 1fr min-content"
+        />,
+      );
+      expect(screen.getByText('—')).toBeInTheDocument();
+    });
+
+    it('should render timestamp column', () => {
+      render(
+        <LogRow
+          log={mockLog}
+          index={0}
+          isExpanded={false}
+          onToggle={vi.fn()}
+          resolvedColumns={defaultResolvedColumns}
+          gridTemplateColumns={defaultGridTemplate}
+        />,
+      );
+      // LogTimestamp renders a <time> element
+      expect(document.querySelector('time')).toBeInTheDocument();
+    });
+  });
+
+  describe('expanded details panel', () => {
+    it('should render LogDetailsTable when expanded', () => {
+      render(
+        <LogRow
+          log={mockLog}
+          index={0}
+          isExpanded={true}
+          onToggle={vi.fn()}
+          resolvedColumns={defaultResolvedColumns}
+          gridTemplateColumns={defaultGridTemplate}
+        />,
+      );
+      // LogDetailsTable renders label keys as table cells
+      expect(screen.getByText('level')).toBeInTheDocument();
+      expect(screen.getByText('service')).toBeInTheDocument();
     });
   });
 });
