@@ -32,7 +32,7 @@ import FormatQuoteClose from 'mdi-material-ui/FormatQuoteClose';
 import type { ReactNode } from 'react';
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { ansiToSanitizedHtml } from '../../utils/ansi';
+import { ansiToSanitizedHtml, stripAnsi } from '../../utils/ansi';
 import { formatLogAsJson, formatLogEntry, formatLogMessage } from '../../utils/copyHelpers';
 import type { ResolvedColumn } from '../column-resolution';
 import { useSeverityColor } from '../hooks/useSeverity';
@@ -163,7 +163,16 @@ const DefaultLogRow: React.FC<LogRowProps> = ({
             <LogTimestamp timestamp={log.timestamp} />
           </Box>
         );
-      case 'line':
+      case 'line': {
+        const wrapLine = column.allowWrap ?? allowWrap;
+        const content = ansiHtml ? (
+          <LogText variant="body2" allowWrap={wrapLine} dangerouslySetInnerHTML={{ __html: ansiHtml }} />
+        ) : (
+          <LogText variant="body2" allowWrap={wrapLine}>
+            {log.line}
+          </LogText>
+        );
+
         return (
           <Box
             key={column.name}
@@ -175,19 +184,10 @@ const DefaultLogRow: React.FC<LogRowProps> = ({
               overflow: 'hidden',
             }}
           >
-            {ansiHtml ? (
-              <LogText
-                variant="body2"
-                allowWrap={column.allowWrap ?? allowWrap}
-                dangerouslySetInnerHTML={{ __html: ansiHtml }}
-              />
-            ) : (
-              <LogText variant="body2" allowWrap={column.allowWrap ?? allowWrap}>
-                {log.line}
-              </LogText>
-            )}
+            {wrapLine ? content : <Tooltip title={stripAnsi(log.line)}>{content}</Tooltip>}
           </Box>
         );
+      }
       case 'label':
         return (
           <LogLabelCell

@@ -46,10 +46,10 @@ describe('LogRow', () => {
     labels: { level: 'info', service: 'foo', region: 'bar' },
   };
 
-  const renderLogRow = ({ onSelect = vi.fn(), isSelected = false } = {}): RenderResult => {
+  const renderLogRow = ({ onSelect = vi.fn(), isSelected = false, line = mockLog.line } = {}): RenderResult => {
     return render(
       <LogRow
-        log={mockLog}
+        log={{ ...mockLog, line }}
         index={0}
         isExpanded={false}
         onToggle={vi.fn()}
@@ -68,6 +68,20 @@ describe('LogRow', () => {
   it('should render log message', () => {
     renderLogRow();
     expect(screen.getByText('foo bar baz')).toBeInTheDocument();
+  });
+
+  it.each([
+    { kind: 'plain text', line: 'foo bar baz', hoverText: 'foo bar baz', tooltip: 'foo bar baz' },
+    {
+      kind: 'ANSI-colored text',
+      line: '\x1b[31mERROR\x1b[0m connection refused',
+      hoverText: 'ERROR',
+      tooltip: 'ERROR connection refused',
+    },
+  ])('should show the full unwrapped log line in a tooltip for $kind', async ({ line, hoverText, tooltip }) => {
+    renderLogRow({ line });
+    fireEvent.mouseOver(screen.getByText(hoverText));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(tooltip);
   });
 
   it('should show copy button', () => {

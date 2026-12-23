@@ -12,35 +12,25 @@
 // limitations under the License.
 
 import { render, screen, fireEvent } from '@testing-library/react';
-import type { ReactElement } from 'react';
+import type { ComponentProps } from 'react';
 
-import type { ColumnsEditorProps, BaseColumnDefinition } from './ColumnsEditor';
+import type { LogsColumnDefinition } from '../model';
 import { ColumnsEditor } from './ColumnsEditor';
 
-interface TestColumn extends BaseColumnDefinition {
-  customField?: string;
-}
+type EditorProps = ComponentProps<typeof ColumnsEditor>;
 
-const defaultProps = (overrides: Partial<ColumnsEditorProps<TestColumn>> = {}): ColumnsEditorProps<TestColumn> => ({
+const defaultProps = (overrides: Partial<EditorProps> = {}): EditorProps => ({
   columns: [],
-  description: 'Test description text',
-  sortModeLabels: { alpha: 'Alphabetical', num: 'Numeric' },
-  defaultSortMode: 'alpha',
-  getDisplayName: (col) => col.header || col.name || 'Unnamed',
-  getHeaderPlaceholder: (col) => col.name || 'Column header',
   onAdd: vi.fn(),
   onRemove: vi.fn(),
   onUpdate: vi.fn(),
   onMoveUp: vi.fn(),
   onMoveDown: vi.fn(),
-  renderNameField: (col, index, _onUpdate) => (
-    <input data-testid={`name-field-${index}`} value={col.name} onChange={() => {}} />
-  ),
   ...overrides,
 });
 
-const sampleColumns: TestColumn[] = [
-  { name: 'col1', header: 'Column One', enableSorting: true, sortMode: 'alpha' },
+const sampleColumns: LogsColumnDefinition[] = [
+  { name: 'col1', header: 'Column One', enableSorting: true, sortMode: 'alphabetical' },
   { name: 'col2', header: 'Column Two' },
 ];
 
@@ -51,7 +41,7 @@ describe('ColumnsEditor', () => {
 
   it('should render description text', () => {
     render(<ColumnsEditor {...defaultProps()} />);
-    expect(screen.getByText('Test description text')).toBeInTheDocument();
+    expect(screen.getByText(/Timestamp and Log line are shown by default/i)).toBeInTheDocument();
   });
 
   it('should render "Columns" group title', () => {
@@ -77,10 +67,12 @@ describe('ColumnsEditor', () => {
     expect(screen.getByText('Column Two')).toBeInTheDocument();
   });
 
-  it('should render name field for each column via renderNameField', () => {
+  it('should render the column name field for each column', () => {
     render(<ColumnsEditor {...defaultProps({ columns: sampleColumns })} />);
-    expect(screen.getByTestId('name-field-0')).toBeInTheDocument();
-    expect(screen.getByTestId('name-field-1')).toBeInTheDocument();
+    const nameInputs = screen.getAllByRole('textbox', { name: 'Column name' });
+    expect(nameInputs).toHaveLength(2);
+    expect(nameInputs[0]).toHaveValue('col1');
+    expect(nameInputs[1]).toHaveValue('col2');
   });
 
   it('should render header text field for each column', () => {
@@ -96,14 +88,14 @@ describe('ColumnsEditor', () => {
   });
 
   it('should have enable sorting checked by default (when enableSorting is undefined)', () => {
-    const cols: TestColumn[] = [{ name: 'test' }]; // enableSorting is undefined => default true
+    const cols: LogsColumnDefinition[] = [{ name: 'test' }]; // enableSorting is undefined => default true
     render(<ColumnsEditor {...defaultProps({ columns: cols })} />);
     const checkbox = screen.getByLabelText('Enable sorting');
     expect(checkbox).toBeChecked();
   });
 
   it('should have enable sorting unchecked when enableSorting is false', () => {
-    const cols: TestColumn[] = [{ name: 'test', enableSorting: false }];
+    const cols: LogsColumnDefinition[] = [{ name: 'test', enableSorting: false }];
     render(<ColumnsEditor {...defaultProps({ columns: cols })} />);
     const checkbox = screen.getByLabelText('Enable sorting');
     expect(checkbox).not.toBeChecked();
@@ -161,24 +153,15 @@ describe('ColumnsEditor', () => {
     expect(onUpdate).toHaveBeenCalledWith(0, expect.any(Function));
   });
 
-  it('should render extra fields when renderExtraFields is provided', () => {
-    const renderExtraFields = (col: TestColumn, index: number): ReactElement => (
-      <div data-testid={`extra-field-${index}`}>Extra for {col.name}</div>
-    );
-    render(<ColumnsEditor {...defaultProps({ columns: sampleColumns, renderExtraFields })} />);
-    expect(screen.getByTestId('extra-field-0')).toBeInTheDocument();
-    expect(screen.getByTestId('extra-field-1')).toBeInTheDocument();
-    expect(screen.getByText('Extra for col1')).toBeInTheDocument();
-  });
-
-  it('should not render extra fields section when renderExtraFields is not provided', () => {
+  it('should render width and wrap controls for each column', () => {
     render(<ColumnsEditor {...defaultProps({ columns: sampleColumns })} />);
-    expect(screen.queryByTestId('extra-field-0')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('spinbutton', { name: 'Width (px)' })).toHaveLength(2);
+    expect(screen.getAllByRole('checkbox', { name: 'Wrap content' })).toHaveLength(2);
   });
 
   it('should render empty state with only description and add button when no columns', () => {
     render(<ColumnsEditor {...defaultProps()} />);
-    expect(screen.getByText('Test description text')).toBeInTheDocument();
+    expect(screen.getByText(/Timestamp and Log line are shown by default/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /add column/i })).toBeInTheDocument();
     expect(screen.queryByLabelText('Enable sorting')).not.toBeInTheDocument();
   });

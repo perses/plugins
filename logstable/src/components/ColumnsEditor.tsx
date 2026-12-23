@@ -30,53 +30,36 @@ import DeleteIcon from 'mdi-material-ui/Delete';
 import PlusIcon from 'mdi-material-ui/Plus';
 import type { ReactElement } from 'react';
 
-export interface BaseColumnDefinition {
-  name: string;
-  header?: string;
-  enableSorting?: boolean;
-  sort?: 'asc' | 'desc';
-  sortMode?: string;
-}
+import type { LogsColumnDefinition, LogsColumnSortMode } from '../model';
 
-export type ColumnUpdater<C> = (index: number, updater: (draft: C) => void) => void;
+const SORT_MODE_LABELS: Record<LogsColumnSortMode, string> = {
+  alphabetical: 'Alphabetical',
+  numeric: 'Numeric',
+  timestamp: 'Timestamp',
+};
 
-export interface ColumnsEditorProps<C extends BaseColumnDefinition> {
-  columns: C[];
-  description: string;
-  sortModeLabels: Record<string, string>;
-  defaultSortMode: string;
-  getDisplayName: (column: C) => string;
-  getHeaderPlaceholder: (column: C) => string;
+interface ColumnsEditorProps {
+  columns: LogsColumnDefinition[];
   onAdd: () => void;
   onRemove: (index: number) => void;
-  onUpdate: ColumnUpdater<C>;
+  onUpdate: (index: number, updater: (draft: LogsColumnDefinition) => void) => void;
   onMoveUp: (index: number) => void;
   onMoveDown: (index: number) => void;
-  renderNameField: (column: C, index: number, onUpdate: ColumnUpdater<C>) => ReactElement;
-  renderExtraFields?: (column: C, index: number, onUpdate: ColumnUpdater<C>) => ReactElement;
 }
 
-export function ColumnsEditor<C extends BaseColumnDefinition>(props: ColumnsEditorProps<C>): ReactElement {
-  const {
-    columns,
-    description,
-    sortModeLabels,
-    defaultSortMode,
-    getDisplayName,
-    getHeaderPlaceholder,
-    onAdd,
-    onRemove,
-    onUpdate,
-    onMoveUp,
-    onMoveDown,
-    renderNameField,
-    renderExtraFields,
-  } = props;
-
+export function ColumnsEditor({
+  columns,
+  onAdd,
+  onRemove,
+  onUpdate,
+  onMoveUp,
+  onMoveDown,
+}: ColumnsEditorProps): ReactElement {
   return (
     <OptionsEditorGroup title="Columns">
       <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-        {description}
+        Timestamp and Log line are shown by default. Add columns below to customize which columns are visible and their
+        order.
       </Typography>
 
       {columns.map((column, index) => {
@@ -86,7 +69,7 @@ export function ColumnsEditor<C extends BaseColumnDefinition>(props: ColumnsEdit
             <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1, p: 2 }}>
               {/* Header row: display name + action buttons */}
               <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
-                <Typography variant="subtitle2">{getDisplayName(column)}</Typography>
+                <Typography variant="subtitle2">{column.header || column.name || 'New column'}</Typography>
                 <Stack direction="row" spacing={0.5}>
                   <IconButton size="small" onClick={() => onMoveUp(index)} aria-label="Move column up">
                     <ArrowUp />
@@ -102,7 +85,20 @@ export function ColumnsEditor<C extends BaseColumnDefinition>(props: ColumnsEdit
 
               {/* Name + Header row */}
               <Stack direction="row" spacing={2} sx={{ mb: 1 }}>
-                <Box sx={{ flex: 1 }}>{renderNameField(column, index, onUpdate)}</Box>
+                <Box sx={{ flex: 1 }}>
+                  <TextField
+                    label="Column name"
+                    value={column.name}
+                    onChange={(e) =>
+                      onUpdate(index, (draft) => {
+                        draft.name = e.target.value;
+                      })
+                    }
+                    size="small"
+                    fullWidth
+                    helperText="Use 'timestamp', 'line', or a label key"
+                  />
+                </Box>
                 <Box sx={{ flex: 1 }}>
                   <TextField
                     label="Header"
@@ -112,7 +108,7 @@ export function ColumnsEditor<C extends BaseColumnDefinition>(props: ColumnsEdit
                         draft.header = e.target.value || undefined;
                       });
                     }}
-                    placeholder={getHeaderPlaceholder(column)}
+                    placeholder={column.name || 'Column header'}
                     size="small"
                     fullWidth
                   />
@@ -141,16 +137,16 @@ export function ColumnsEditor<C extends BaseColumnDefinition>(props: ColumnsEdit
                   <TextField
                     select
                     label="Sort mode"
-                    value={column.sortMode ?? defaultSortMode}
+                    value={column.sortMode ?? 'alphabetical'}
                     onChange={(e) => {
                       onUpdate(index, (draft) => {
-                        draft.sortMode = e.target.value;
+                        draft.sortMode = e.target.value as LogsColumnSortMode;
                       });
                     }}
                     size="small"
                     fullWidth
                   >
-                    {Object.entries(sortModeLabels).map(([value, label]) => (
+                    {Object.entries(SORT_MODE_LABELS).map(([value, label]) => (
                       <MenuItem key={value} value={value}>
                         {label}
                       </MenuItem>
@@ -177,8 +173,36 @@ export function ColumnsEditor<C extends BaseColumnDefinition>(props: ColumnsEdit
                 </Box>
               </Stack>
 
-              {/* Extra fields */}
-              {renderExtraFields && <Box sx={{ mt: 1 }}>{renderExtraFields(column, index, onUpdate)}</Box>}
+              <Stack direction="row" spacing={2} alignItems="center" sx={{ mt: 1 }}>
+                <TextField
+                  label="Width (px)"
+                  type="number"
+                  value={column.width ?? ''}
+                  onChange={(e) =>
+                    onUpdate(index, (draft) => {
+                      const width = parseInt(e.target.value, 10);
+                      draft.width = width > 0 ? width : undefined;
+                    })
+                  }
+                  size="small"
+                  sx={{ width: 120 }}
+                  placeholder="auto"
+                />
+                <FormControlLabel
+                  control={
+                    <Checkbox
+                      checked={column.allowWrap ?? false}
+                      onChange={(e) =>
+                        onUpdate(index, (draft) => {
+                          draft.allowWrap = e.target.checked || undefined;
+                        })
+                      }
+                      size="small"
+                    />
+                  }
+                  label="Wrap content"
+                />
+              </Stack>
             </Box>
           </Box>
         );

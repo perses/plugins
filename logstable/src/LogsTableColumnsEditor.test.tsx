@@ -136,6 +136,27 @@ describe('LogsTableColumnsEditor', () => {
     expect(screen.getByText(/Use 'timestamp', 'line', or a label key/)).toBeInTheDocument();
   });
 
+  it('should save changes to the column name', () => {
+    const props = createProps([{ name: 'service' }]);
+    render(<LogsTableColumnsEditor {...props} />);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Column name' }), { target: { value: 'region' } });
+    expect(props.onChange).toHaveBeenCalledWith({ ...props.value, columns: [{ name: 'region' }] });
+  });
+
+  it('should save the column width as a number', () => {
+    const props = createProps([{ name: 'service' }]);
+    render(<LogsTableColumnsEditor {...props} />);
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Width (px)' }), { target: { value: '240' } });
+    expect(props.onChange).toHaveBeenCalledWith({ ...props.value, columns: [{ name: 'service', width: 240 }] });
+  });
+
+  it('should save changes to column wrapping', () => {
+    const props = createProps([{ name: 'service' }]);
+    render(<LogsTableColumnsEditor {...props} />);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Wrap content' }));
+    expect(props.onChange).toHaveBeenCalledWith({ ...props.value, columns: [{ name: 'service', allowWrap: true }] });
+  });
+
   it('should display "New column" as display name for empty column', () => {
     const props = createProps([{ name: '' }]);
     render(<LogsTableColumnsEditor {...props} />);

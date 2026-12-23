@@ -11,20 +11,13 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { Checkbox, FormControlLabel, Stack, TextField } from '@mui/material';
 import type { OptionsEditorProps } from '@perses-dev/plugin-system';
 import { produce } from 'immer';
 import type { ReactElement } from 'react';
 import { useCallback } from 'react';
 
 import { ColumnsEditor } from './components/ColumnsEditor';
-import type { LogsColumnDefinition, LogsColumnSortMode, LogsTableOptions } from './model';
-
-const SORT_MODE_LABELS: Record<LogsColumnSortMode, string> = {
-  alphabetical: 'Alphabetical',
-  numeric: 'Numeric',
-  timestamp: 'Timestamp',
-};
+import type { LogsColumnDefinition, LogsTableOptions } from './model';
 
 export function LogsTableColumnsEditor(props: OptionsEditorProps<LogsTableOptions>): ReactElement {
   const { value, onChange } = props;
@@ -92,64 +85,13 @@ export function LogsTableColumnsEditor(props: OptionsEditorProps<LogsTableOption
   );
 
   return (
-    <ColumnsEditor<LogsColumnDefinition>
+    <ColumnsEditor
       columns={columns}
-      description="Timestamp and Log line are shown by default. Add columns below to customize which columns are visible and their order."
-      sortModeLabels={SORT_MODE_LABELS}
-      defaultSortMode="alphabetical"
-      getDisplayName={(col) => col.header || col.name || 'New column'}
-      getHeaderPlaceholder={(col) => col.name || 'Column header'}
       onAdd={handleAddColumn}
       onRemove={handleRemoveColumn}
       onUpdate={handleUpdateColumn}
       onMoveUp={handleMoveUp}
       onMoveDown={handleMoveDown}
-      renderNameField={(col, index, onUpdate) => (
-        <TextField
-          label="Column name"
-          value={col.name}
-          onChange={(e) =>
-            onUpdate(index, (draft) => {
-              draft.name = e.target.value;
-            })
-          }
-          size="small"
-          fullWidth
-          helperText="Use 'timestamp', 'line', or a label key"
-        />
-      )}
-      renderExtraFields={(col, index, onUpdate) => (
-        <Stack direction="row" spacing={2} alignItems="center">
-          <TextField
-            label="Width (px)"
-            type="number"
-            value={col.width ?? ''}
-            onChange={(e) =>
-              onUpdate(index, (draft) => {
-                const val = e.target.value ? parseInt(e.target.value, 10) : undefined;
-                draft.width = val && val > 0 ? val : undefined;
-              })
-            }
-            size="small"
-            sx={{ width: 120 }}
-            placeholder="auto"
-          />
-          <FormControlLabel
-            control={
-              <Checkbox
-                checked={col.allowWrap ?? false}
-                onChange={(e) =>
-                  onUpdate(index, (draft) => {
-                    draft.allowWrap = e.target.checked || undefined;
-                  })
-                }
-                size="small"
-              />
-            }
-            label="Wrap content"
-          />
-        </Stack>
-      )}
     />
   );
 }
