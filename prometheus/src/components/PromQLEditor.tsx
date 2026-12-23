@@ -12,17 +12,20 @@
 // limitations under the License.
 
 import { EditorView } from '@codemirror/view';
-import { useTheme, CircularProgress, InputLabel, Stack, IconButton, Tooltip } from '@mui/material';
+import { Box, useTheme, CircularProgress, InputLabel, Stack, IconButton, Tooltip } from '@mui/material';
 import type { StatusError } from '@perses-dev/client';
 import { ErrorAlert } from '@perses-dev/components';
-import { InterpolatedQueryButton, InterpolatedQueryView, useReplaceVariablesInString } from '@perses-dev/plugin-system';
+import { useReplaceVariablesInString } from '@perses-dev/plugin-system';
 import type { CompleteConfiguration } from '@prometheus-io/codemirror-promql';
 import { PromQLExtension } from '@prometheus-io/codemirror-promql';
 import type { UseQueryResult } from '@tanstack/react-query';
 import type { ReactCodeMirrorProps } from '@uiw/react-codemirror';
 import CodeMirror from '@uiw/react-codemirror';
+import CheckIcon from 'mdi-material-ui/Check';
 import CloseIcon from 'mdi-material-ui/Close';
+import ContentCopyIcon from 'mdi-material-ui/ContentCopy';
 import FileTreeIcon from 'mdi-material-ui/FileTree';
+import VariableBoxIcon from 'mdi-material-ui/VariableBox';
 import type { ReactElement, ReactNode } from 'react';
 import { useEffect, useMemo, useState } from 'react';
 
@@ -87,52 +90,134 @@ function useInterpolatedQuery(
   return queryExpr;
 }
 
-interface TreeViewPanelProps {
-  parseQuery: ParseQueryResult;
-  datasource: PrometheusDatasourceSelector;
-  onClose: () => void;
-}
+type QueryView = 'interpolated' | 'tree';
 
-function TreeViewPanel({ parseQuery, datasource, onClose }: TreeViewPanelProps): ReactElement {
-  const theme = useTheme();
-  const { data: parseQueryResponse, isPending, error } = parseQuery;
+const resolvedQueryShowStr = 'Show resolved query';
+const resolvedQueryHideStr = 'Hide resolved query';
+const resolvedQueryCopyStr = 'Copy resolved query';
+const COPIED_FEEDBACK_MS = 1500;
+
+function CopyQueryButton({ query }: { query: string }): ReactElement {
+  const [isCopied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!isCopied) return;
+    const timeout = setTimeout(() => setCopied(false), COPIED_FEEDBACK_MS);
+    return (): void => clearTimeout(timeout);
+  }, [isCopied]);
+
+  const handleCopy = async (): Promise<void> => {
+    try {
+      await navigator.clipboard.writeText(query);
+      setCopied(true);
+    } catch {
+      // Clipboard unavailable (insecure context, permission denied): the query stays selectable
+    }
+  };
 
   return (
-    <div style={{ border: `1px solid ${theme.palette.divider}`, position: 'relative' }}>
-      <Tooltip title={treeViewCloseStr}>
-        <IconButton
-          aria-label={treeViewCloseStr}
-          onClick={onClose}
-          sx={{ position: 'absolute', top: '5px', right: '5px' }}
-          size="small"
-          key="tree-view-close-button"
-        >
-          <CloseIcon sx={{ fontSize: '18px' }} />
-        </IconButton>
-      </Tooltip>
-      {error ? (
-        // Here the user is able to hide the error alert
-        <ErrorAlert
-          error={{
-            name: `${treeViewStr} not available`,
-            message: error.message,
-          }}
-        />
-      ) : (
-        <div
-          style={{
-            padding: `${theme.spacing(1.5)} ${theme.spacing(1.5)} 0 ${theme.spacing(1.5)}`, // let paddingBottom at 0 because nodes have margin-bottom
-            overflowX: 'auto',
+    <Tooltip title={isCopied ? 'Copied' : resolvedQueryCopyStr}>
+      <IconButton aria-label={resolvedQueryCopyStr} onClick={handleCopy} size="small">
+        {isCopied ? <CheckIcon sx={{ fontSize: '18px' }} /> : <ContentCopyIcon sx={{ fontSize: '18px' }} />}
+      </IconButton>
+    </Tooltip>
+  );
+}
+
+function TreeViewContent({
+  parseQuery,
+  datasource,
+}: {
+  parseQuery: ParseQueryResult;
+  datasource: PrometheusDatasourceSelector;
+}): ReactElement {
+  const theme = useTheme();
+  const { data: parseQueryResponse, isPending, error } = parseQuery;
+  if (error) {
+    return (
+      <ErrorAlert
+        error={{
+          name: `${treeViewStr} not available`,
+          message: error.message,
+        }}
+      />
+    );
+  }
+  return (
+    <Box
+      sx={{
+        padding: `${theme.spacing(1.5)} ${theme.spacing(1.5)} 0 ${theme.spacing(1.5)}`, // let paddingBottom at 0 because nodes have margin-bottom
+        overflowX: 'auto',
+        backgroundColor: theme.palette.background.default,
+      }}
+    >
+      {isPending && <CircularProgress />}
+      {!isPending && parseQueryResponse?.data && (
+        <TreeNode node={parseQueryResponse.data} reverse={false} childIdx={0} datasource={datasource} />
+      )}
+    </Box>
+  );
+}
+
+interface QueryViewPanelProps {
+  view: QueryView;
+  onClose: () => void;
+  interpolatedQuery: string;
+  highlightedQuery: ReactNode;
+  parseQuery: ParseQueryResult;
+  datasource: PrometheusDatasourceSelector;
+}
+
+/**
+ * Single panel below the editor, showing either the resolved query or the tree view.
+ */
+function QueryViewPanel({
+  view,
+  onClose,
+  interpolatedQuery,
+  highlightedQuery,
+  parseQuery,
+  datasource,
+}: QueryViewPanelProps): ReactElement {
+  const theme = useTheme();
+  const closeStr = view === 'interpolated' ? resolvedQueryHideStr : treeViewCloseStr;
+  return (
+    <Box sx={{ position: 'relative', border: `1px solid ${theme.palette.divider}`, borderTop: 'none' }}>
+      <Stack direction="row" sx={{ position: 'absolute', top: '5px', right: '5px', zIndex: 1 }}>
+        {view === 'interpolated' && <CopyQueryButton query={interpolatedQuery} />}
+        <Tooltip title={closeStr}>
+          <IconButton aria-label={closeStr} onClick={onClose} size="small">
+            <CloseIcon sx={{ fontSize: '18px' }} />
+          </IconButton>
+        </Tooltip>
+      </Stack>
+      {view === 'interpolated' ? (
+        <Box
+          data-testid="interpolated-query"
+          sx={{
+            padding: 1.5,
+            paddingRight: '80px', // offset for the copy and close buttons
             backgroundColor: theme.palette.background.default,
           }}
         >
-          {isPending && <CircularProgress />}
-          {!isPending && parseQueryResponse?.data && (
-            <TreeNode node={parseQueryResponse.data} reverse={false} childIdx={0} datasource={datasource} />
-          )}
-        </div>
+          <Box
+            sx={{
+              display: 'inline-block',
+              padding: 1,
+              borderRadius: 2,
+              backgroundColor: theme.palette.background.code,
+              fontFamily: '"DejaVu Sans Mono", monospace',
+              whiteSpace: 'pre-wrap',
+              wordBreak: 'break-all',
+            }}
+          >
+            {highlightedQuery ?? interpolatedQuery}
+          </Box>
+        </Box>
+      ) : (
+        <TreeViewContent parseQuery={parseQuery} datasource={datasource} />
       )}
-    </div>
+    </Box>
   );
 }
 
@@ -148,8 +233,7 @@ export function PromQLEditor({
   const theme = useTheme();
 
   const isDarkMode = theme.palette.mode === 'dark';
-  const [isTreeViewVisible, setTreeViewVisible] = useState(false);
-  const [isInterpolatedQueryVisible, setInterpolatedQueryVisible] = useState(false);
+  const [openedView, setOpenedView] = useState<QueryView | undefined>(undefined);
   const readOnly = isReadOnly ?? false;
 
   // The query editors only update `value` on blur, to avoid re-running the panel preview on each keystroke.
@@ -175,15 +259,13 @@ export function PromQLEditor({
   const isParseUpToDate = debouncedQueryExpr === editedQueryExpr;
 
   // The parsed AST is shared by the tree view and the syntax highlighting of the interpolated query
-  const parseQuery = useParseQuery(
-    debouncedQueryExpr ?? '',
-    datasource,
-    (isTreeViewVisible || isInterpolatedQueryVisible) && !!debouncedQueryExpr,
-  );
+  const parseQuery = useParseQuery(debouncedQueryExpr ?? '', datasource, !!openedView && !!debouncedQueryExpr);
 
-  const handleShowTreeView = (): void => {
-    setTreeViewVisible(!isTreeViewVisible);
+  const toggleView = (view: QueryView): void => {
+    setOpenedView(openedView === view ? undefined : view);
   };
+  const isTreeViewVisible = openedView === 'tree';
+  const isResolvedQueryVisible = openedView === 'interpolated';
 
   return (
     <Stack position="relative">
@@ -229,29 +311,40 @@ export function PromQLEditor({
       />
       {editedQueryExpr && (
         <>
-          <InterpolatedQueryButton
-            open={isInterpolatedQueryVisible}
-            onClick={() => setInterpolatedQueryVisible(!isInterpolatedQueryVisible)}
-            sx={{ position: 'absolute', right: '37px', top: '5px' }}
-          />
+          <Tooltip title={isResolvedQueryVisible ? resolvedQueryHideStr : resolvedQueryShowStr}>
+            <IconButton
+              aria-label={isResolvedQueryVisible ? resolvedQueryHideStr : resolvedQueryShowStr}
+              aria-pressed={isResolvedQueryVisible}
+              onClick={() => toggleView('interpolated')}
+              sx={{ position: 'absolute', right: '37px', top: '5px' }}
+              size="small"
+              color={isResolvedQueryVisible ? 'primary' : 'default'}
+            >
+              <VariableBoxIcon sx={{ fontSize: '18px' }} />
+            </IconButton>
+          </Tooltip>
           <Tooltip title={isTreeViewVisible ? treeViewCloseStr : treeViewOpenStr}>
             <IconButton
               aria-label={isTreeViewVisible ? treeViewCloseStr : treeViewOpenStr}
-              onClick={handleShowTreeView}
+              aria-pressed={isTreeViewVisible}
+              onClick={() => toggleView('tree')}
               sx={{ position: 'absolute', right: '5px', top: '5px' }}
               size="small"
+              color={isTreeViewVisible ? 'primary' : 'default'}
               key="tree-view-button"
             >
               <FileTreeIcon sx={{ fontSize: '18px' }} />
             </IconButton>
           </Tooltip>
-          {isInterpolatedQueryVisible && (
-            <InterpolatedQueryView query={editedQueryExpr} onClose={() => setInterpolatedQueryVisible(false)}>
-              {isParseUpToDate ? getHighlightedQuery(parseQuery) : undefined}
-            </InterpolatedQueryView>
-          )}
-          {isTreeViewVisible && debouncedQueryExpr && (
-            <TreeViewPanel parseQuery={parseQuery} datasource={datasource} onClose={() => setTreeViewVisible(false)} />
+          {openedView && (
+            <QueryViewPanel
+              view={openedView}
+              onClose={() => setOpenedView(undefined)}
+              interpolatedQuery={editedQueryExpr}
+              highlightedQuery={isParseUpToDate ? getHighlightedQuery(parseQuery) : undefined}
+              parseQuery={parseQuery}
+              datasource={datasource}
+            />
           )}
         </>
       )}
