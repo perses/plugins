@@ -55,9 +55,6 @@ test.describe('SQL Explorer', () => {
     { title: 'the default datasource', datasource: undefined },
   ]) {
     test(`runs an unchanged query again with ${title}`, async ({ page }) => {
-      // Known bug: the query of the editor holds `datasource: undefined`, which the one read back from the URL lacks,
-      // so the explorer does not see the query as unchanged and neither refreshes nor runs anything
-      test.fail(datasource === undefined);
       const queries = recordQueries(page);
       await openExplorer(page, lastFullHour());
       if (datasource) {
