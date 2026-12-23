@@ -11,7 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import '@testing-library/jest-dom';
+import '@testing-library/jest-dom/vitest';
 
 // Always mock e-charts during test because of no valid jsdom
-jest.mock('echarts/core');
+vi.mock('echarts/core');

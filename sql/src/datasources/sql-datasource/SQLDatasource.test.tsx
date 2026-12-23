@@ -11,8 +11,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import type { SQLDatasourceSpec } from './sql-datasource-types';
 import { SQLDatasource } from './SQLDatasource';
-import { SQLDatasourceSpec } from './sql-datasource-types';
 
 describe('SQLDatasource', () => {
   describe('createClient', () => {
@@ -36,6 +36,7 @@ describe('SQLDatasource', () => {
 
       expect(client).toBeDefined();
       expect(client.options.datasourceUrl).toBe('http://localhost:8080/api/datasources/test/proxy');
+      expect(client.options.driver).toBe('postgres');
     });
 
     it('should throw error when proxy URL is missing', () => {
@@ -55,7 +56,7 @@ describe('SQLDatasource', () => {
       };
 
       expect(() => {
-        SQLDatasource.createClient(spec, options as any);
+        SQLDatasource.createClient(spec, options as unknown as Parameters<typeof SQLDatasource.createClient>[1]);
       }).toThrow('No proxy URL available for SQL datasource');
     });
   });

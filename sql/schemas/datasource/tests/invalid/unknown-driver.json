@@ -1,0 +1,13 @@
+{
+  "kind": "SQLDatasource",
+  "spec": {
+    "proxy": {
+      "kind": "SQLProxy",
+      "spec": {
+        "driver": "oracle",
+        "host": "localhost:1521",
+        "database": "metrics"
+      }
+    }
+  }
+}
