@@ -117,6 +117,25 @@ test.describe('panels showing SQL data', () => {
     await expect(table.getByRole('row')).toHaveCount(2);
   });
 
+  test('takes the labels and values from the chosen columns', async ({ page, request }, testInfo) => {
+    const query = "SELECT ts AS time, host, cpu, memory FROM e2e_metrics WHERE $__timeFilter(ts) AND host <> 'web-2'";
+    const dashboard = await createDashboard(request, testInfo, [
+      {
+        title: 'Chosen',
+        kind: 'Table',
+        queries: [sqlQuery(`${query} ORDER BY ts`, { labelColumns: ['host'], valueColumns: ['memory'] })],
+      },
+    ]);
+    const range = lastFullHour();
+    await openDashboard(page, dashboard, range);
+
+    const table = panel(page, 'Chosen');
+    await expect(table.getByRole('row', { name: `memory web-1 ${range.end} 22` })).toBeVisible();
+    await expect(table.getByRole('row', { name: `memory db'1 ${range.end} 66` })).toBeVisible();
+    // The series of the two hosts and the header, as cpu is not among the values
+    await expect(table.getByRole('row')).toHaveCount(3);
+  });
+
   test('shows the value in a stat chart', async ({ page, request }, testInfo) => {
     const dashboard = await createDashboard(request, testInfo, [
       { title: 'Stat', kind: 'StatChart', spec: { calculation: 'last-number' }, queries: [sqlQuery(WEB_2)] },

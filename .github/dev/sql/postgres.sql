@@ -36,3 +36,7 @@ FROM generate_series(
     INTERVAL '1 minute'
 ) AS t
 CROSS JOIN (VALUES ('web-1', 11), ('web-2', 22), ('db''1', 33)) AS h(host, cpu);
+
+-- Only reachable with a client certificate, see postgres-hba.sh
+CREATE ROLE perses_x509 LOGIN PASSWORD 'perses_test_password';
+GRANT SELECT ON e2e_metrics TO perses_x509;

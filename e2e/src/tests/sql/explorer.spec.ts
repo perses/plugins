@@ -12,9 +12,9 @@
 // limitations under the License.
 
 import { expect, test } from '@playwright/test';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
-import { HOUR_MS, lastFullHour, recordQueries, sample, selectOption, waitForDatasources } from './helpers';
+import { HOUR_MS, lastFullHour, recordQueries, selectOption, waitForDatasources } from './helpers';
 import type { TimeRange } from './helpers';
 
 test.beforeAll(async ({ request }) => {
@@ -30,6 +30,11 @@ async function openExplorer(page: Page, range: TimeRange): Promise<void> {
   await expect(page.getByRole('textbox', { name: 'SQL Query' })).toBeVisible();
 }
 
+// The table shows the columns as the database returns them, so a DECIMAL keeps its digits
+function cell(page: Page, value: number): Locator {
+  return page.getByRole('cell', { name: new RegExp(`^${value}(\\.00)?$`) }).first();
+}
+
 test.describe('SQL Explorer', () => {
   test('runs a query and shows it as table and graph', async ({ page }) => {
     const range = lastFullHour();
@@ -41,8 +46,8 @@ test.describe('SQL Explorer', () => {
     await page.getByRole('textbox', { name: 'SQL Query' }).fill(WEB_1);
     await page.getByRole('button', { name: 'Run Query' }).click();
 
-    await expect(sample(page.locator('body'), 11, range.end)).toBeAttached();
-    await expect(page.getByText(/^11 @\d+$/)).toHaveCount(61);
+    await expect(page.getByRole('columnheader')).toHaveText(['ts', 'cpu']);
+    await expect(cell(page, 11)).toBeVisible();
     expect(queries.map(({ datasource }) => datasource)).toContain('sql-global-mariadb');
 
     await page.getByRole('tab', { name: 'Graph' }).click();
@@ -63,7 +68,7 @@ test.describe('SQL Explorer', () => {
       await page.getByRole('textbox', { name: 'SQL Query' }).fill(WEB_1);
       const run = page.getByRole('button', { name: 'Run Query' });
       await run.click();
-      await expect(page.getByText(/^11 @\d+$/).first()).toBeAttached();
+      await expect(cell(page, 11)).toBeVisible();
       const before = queries.length;
 
       await run.click();
@@ -81,9 +86,8 @@ test.describe('SQL Explorer', () => {
     await fields.nth(1).fill(WEB_2);
     await page.getByRole('button', { name: 'Run Query' }).first().click();
 
-    const body = page.locator('body');
-    await expect(sample(body, 11, range.end)).toBeAttached();
-    await expect(sample(body, 44, range.end)).toBeAttached();
+    await expect(cell(page, 11)).toBeVisible();
+    await expect(cell(page, 44)).toBeVisible();
     await page.getByRole('tab', { name: 'Graph' }).click();
     await expect(page.getByRole('figure').locator('canvas').first()).toBeVisible();
 
@@ -94,8 +98,28 @@ test.describe('SQL Explorer', () => {
     await expect(fields.first()).toHaveValue(WEB_1);
     await expect(fields.nth(1)).toHaveValue(WEB_2);
     await page.getByRole('tab', { name: 'Table' }).click();
-    await expect(sample(body, 11, range.end)).toBeAttached();
-    await expect(sample(body, 44, range.end)).toBeAttached();
+    await expect(cell(page, 11)).toBeVisible();
+    await expect(cell(page, 44)).toBeVisible();
+  });
+
+  test('lists the columns of a result without time column', async ({ page }) => {
+    await openExplorer(page, lastFullHour());
+    const query = 'SELECT host, max(cpu) AS peak, NULL AS note FROM e2e_metrics GROUP BY host ORDER BY host';
+    await page.getByRole('textbox', { name: 'SQL Query' }).fill(query);
+    await page.getByRole('button', { name: 'Run Query' }).click();
+
+    await expect(page.getByRole('columnheader')).toHaveText(['host', 'peak', 'note']);
+    await expect(page.getByRole('row')).toHaveCount(4);
+    await expect(page.getByRole('row').nth(1).getByRole('cell')).toHaveText(["db'1", '33', 'NULL']);
+    await expect(page.getByRole('alert')).toBeHidden();
+
+    // The hosts come sorted by name. Sorting by the number, the highest first, moves web-2 (22) above web-1 (11)
+    await page.getByRole('columnheader', { name: 'peak' }).getByRole('button').click();
+    await expect(page.getByRole('row').locator('td:first-child, [role="cell"]:first-child')).toHaveText([
+      "db'1",
+      'web-2',
+      'web-1',
+    ]);
   });
 
   test('shows the error of a query', async ({ page }) => {

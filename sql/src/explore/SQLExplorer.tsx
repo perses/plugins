@@ -21,6 +21,8 @@ import type { ReactElement } from 'react';
 import { useState } from 'react';
 import { useResizeObserver } from 'use-resize-observer';
 
+import { SQLExplorerTable } from './SQLExplorerTable';
+
 interface SQLExplorerQueryParams {
   tab?: string;
   queries?: QueryDefinition[];
@@ -50,26 +52,6 @@ function TimeSeriesPanel({ queries }: { queries: QueryDefinition[] }): ReactElem
               // The queries share one grid, on which the rows of a sparser query are not next to each other
               plugin: { kind: 'TimeSeriesChart', spec: { visual: { connectNulls: true } } },
             },
-          }}
-        />
-      </DataQueriesProvider>
-    </Box>
-  );
-}
-
-function DataTable({ queries }: { queries: QueryDefinition[] }): ReactElement {
-  const height = PANEL_PREVIEW_HEIGHT;
-
-  return (
-    <Box height={height}>
-      <DataQueriesProvider definitions={queries} options={{ mode: 'instant' }}>
-        <Panel
-          panelOptions={{
-            hideHeader: true,
-          }}
-          definition={{
-            kind: 'Panel',
-            spec: { queries: queries, display: { name: '' }, plugin: { kind: 'TimeSeriesTable', spec: {} } },
           }}
         />
       </DataQueriesProvider>
@@ -121,7 +103,7 @@ export function SQLExplorer(): ReactElement {
               onQueryRun={handleQueryRun}
               filteredQueryPlugins={FILTERED_QUERY_PLUGINS}
             />
-            <DataTable queries={queries} />
+            <SQLExplorerTable queries={queries} height={PANEL_PREVIEW_HEIGHT} />
           </Stack>
         )}
         {tab === 'graph' && (

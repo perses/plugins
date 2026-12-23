@@ -42,3 +42,7 @@ points (ts) AS (
 SELECT ts, host, cpu, cpu * 2, UNIX_TIMESTAMP(ts), UNIX_TIMESTAMP(ts) * 1000
 FROM points
 CROSS JOIN hosts;
+
+-- Only reachable with a client certificate
+CREATE USER 'perses_x509'@'%' IDENTIFIED BY 'perses_test_password' REQUIRE X509;
+GRANT SELECT ON perses_test.* TO 'perses_x509'@'%';
