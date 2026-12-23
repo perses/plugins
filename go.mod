@@ -1,6 +1,6 @@
 module github.com/perses/plugins
 
-go 1.27.3
+go 1.27.5
 
 require (
 	github.com/perses/common v0.35.0
