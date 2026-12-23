@@ -97,6 +97,10 @@ spec:
               method: "POST"
             - endpointPattern: "/api/v1/label/([a-zA-Z0-9_-]+)/values"
               method: "GET"
+            - endpointPattern: "/api/v1/parse_query" # used by the tree view of the query editor
+              method: "POST"
+            - endpointPattern: "/api/v1/format_query" # used by the "Format expression" button of the query editor
+              method: "POST"
           secret: "prometheus_secret_config"
 ```
 

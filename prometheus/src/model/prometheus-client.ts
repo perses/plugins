@@ -17,6 +17,8 @@ import type { QueryParamValues } from '@perses-dev/components';
 import type { DatasourceClient } from '@perses-dev/plugin-system';
 
 import type {
+  FormatQueryRequestParameters,
+  FormatQueryResponse,
   InstantQueryRequestParameters,
   InstantQueryResponse,
   LabelNamesRequestParameters,
@@ -65,6 +67,7 @@ export interface PrometheusClient extends DatasourceClient {
   ): Promise<MetricMetadataResponse>;
   series(params: SeriesRequestParameters, options?: ClientRequestOptions): Promise<SeriesResponse>;
   parseQuery(params: ParseQueryRequestParameters, options?: ClientRequestOptions): Promise<ParseQueryResponse>;
+  formatQuery(params: FormatQueryRequestParameters, options?: ClientRequestOptions): Promise<FormatQueryResponse>;
 }
 
 export interface QueryOptions {
@@ -218,6 +221,17 @@ export function parseQuery(
 ): Promise<ParseQueryResponse> {
   const apiURI = `/api/v1/parse_query`;
   return fetchWithPost<ParseQueryRequestParameters, ParseQueryResponse>(apiURI, params, queryOptions);
+}
+
+/**
+ * Calls the `/api/v1/format_query` endpoint to format a PromQL expression in a prettified way.
+ */
+export function formatQuery(
+  params: FormatQueryRequestParameters,
+  queryOptions: QueryOptions,
+): Promise<FormatQueryResponse> {
+  const apiURI = `/api/v1/format_query`;
+  return fetchWithPost<FormatQueryRequestParameters, FormatQueryResponse>(apiURI, params, queryOptions);
 }
 
 function fetchWithGet<T extends RequestParams<T>, TResponse>(

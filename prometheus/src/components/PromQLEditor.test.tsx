@@ -31,6 +31,7 @@ vi.mock('@perses-dev/plugin-system', async (importOriginal) => ({
 
 vi.mock('./query', () => ({
   useParseQuery: mocks.useParseQuery,
+  useFormatQuery: (): object => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false, error: null }),
 }));
 
 // CodeMirror is not under test here
