@@ -68,6 +68,12 @@ describe('SQLDatasourceEditor', () => {
     expect(onChange.mock.calls[0]?.[0].proxy.spec.mysql.params).toBeUndefined();
   });
 
+  it('shows a tls parameter it offers no choice for', () => {
+    renderEditor({ ...base, driver: 'mysql', mysql: { params: { tls: 'true' } } });
+
+    expect(screen.getByRole('combobox', { name: 'TLS' }).textContent).toBe('true');
+  });
+
   it('shows the SSL mode the proxy uses when none is set', () => {
     renderEditor({ ...base, driver: 'postgres' });
 

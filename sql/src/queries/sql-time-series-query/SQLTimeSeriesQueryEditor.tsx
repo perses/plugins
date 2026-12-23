@@ -12,9 +12,11 @@
 // limitations under the License.
 
 import { MenuItem, Stack, TextField } from '@mui/material';
+import { createModEnterHandler } from '@perses-dev/dashboards';
 import type { DatasourceSelectProps, OptionsEditorProps } from '@perses-dev/plugin-system';
 import { DatasourceSelect, isVariableDatasource } from '@perses-dev/plugin-system';
-import type { ReactElement } from 'react';
+import type { ChangeEvent, KeyboardEvent, ReactElement } from 'react';
+import { useState } from 'react';
 
 import type { SQLTimeFormat } from '../../model/replace-sql-builtin-variables';
 import type { SQLTimeSeriesQuerySpec } from './sql-time-series-query-types';
@@ -25,15 +27,65 @@ const TIME_FORMATS: Array<{ value: SQLTimeFormat; label: string }> = [
   { value: 'unix_ms', label: 'Unix (milliseconds)' },
 ];
 
+interface DraftProps {
+  value: string;
+  onChange: (event: ChangeEvent<HTMLInputElement>) => void;
+  onBlur: () => void;
+  onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
+}
+
+// The preview of a panel runs the query on every change, so a typed text is only handed on once the field is left or
+// Ctrl/Cmd+Enter is pressed
+function useDraft(saved: string, save: (text: string) => void, normalize?: (text: string) => string): DraftProps {
+  const [draft, setDraft] = useState(saved);
+  const [lastSaved, setLastSaved] = useState(saved);
+  if (saved !== lastSaved) {
+    setDraft(saved);
+    setLastSaved(saved);
+  }
+
+  const commit = (): void => {
+    const next = normalize ? normalize(draft) : draft;
+    setDraft(next);
+    if (next !== saved) {
+      save(next);
+    }
+  };
+
+  return {
+    value: draft,
+    onChange: (event) => setDraft(event.target.value),
+    onBlur: commit,
+    onKeyDown: createModEnterHandler(commit),
+  };
+}
+
+// Anything but a positive number of seconds leaves the step unset
+function normalizeMinStep(text: string): string {
+  const seconds = parseInt(text, 10);
+  return seconds > 0 ? String(seconds) : '';
+}
+
 export function SQLTimeSeriesQueryEditor({
   value,
   onChange,
+  isReadonly,
 }: OptionsEditorProps<SQLTimeSeriesQuerySpec>): ReactElement {
   const handleDatasourceChange: DatasourceSelectProps['onChange'] = (selection) => {
     if (isVariableDatasource(selection) || selection.kind === 'SQLDatasource') {
       onChange({ ...value, datasource: selection });
     }
   };
+
+  const query = useDraft(value.query || '', (text) => onChange({ ...value, query: text }));
+  const timeColumn = useDraft(value.timeColumn || '', (text) => onChange({ ...value, timeColumn: text || undefined }));
+  const minStep = useDraft(
+    String(value.minStep || ''),
+    (text) => onChange({ ...value, minStep: text ? Number(text) : undefined }),
+    normalizeMinStep,
+  );
+
+  const inputProps = { input: { readOnly: isReadonly } };
 
   return (
     <Stack spacing={2}>
@@ -42,6 +94,7 @@ export function SQLTimeSeriesQueryEditor({
         value={value?.datasource || { kind: 'SQLDatasource' }}
         onChange={handleDatasourceChange}
         label="SQL Datasource"
+        readOnly={isReadonly}
       />
 
       <TextField
@@ -50,18 +103,18 @@ export function SQLTimeSeriesQueryEditor({
         rows={6}
         label="SQL Query"
         placeholder="SELECT time, value FROM metrics WHERE $__timeFilter(time)"
-        value={value.query || ''}
-        onChange={(e) => onChange({ ...value, query: e.target.value })}
+        {...query}
         helperText="Available macros: $__timeFrom, $__timeTo, $__timeFilter(column), $__interval, $__interval_ms"
+        slotProps={inputProps}
       />
 
       <TextField
         fullWidth
         label="Time Column"
         placeholder="time"
-        value={value.timeColumn || ''}
-        onChange={(e) => onChange({ ...value, timeColumn: e.target.value })}
+        {...timeColumn}
         helperText="Name of the timestamp column in the result set (default: auto-detect)"
+        slotProps={inputProps}
       />
 
       <TextField
@@ -71,6 +124,7 @@ export function SQLTimeSeriesQueryEditor({
         value={value.timeFormat ?? 'iso8601'}
         onChange={(e) => onChange({ ...value, timeFormat: e.target.value as SQLTimeFormat })}
         helperText="How the time column stores its values. The time macros are written the same way."
+        slotProps={inputProps}
       >
         {TIME_FORMATS.map((format) => (
           <MenuItem key={format.value} value={format.value}>
@@ -84,9 +138,9 @@ export function SQLTimeSeriesQueryEditor({
         type="number"
         label="Min Step (seconds)"
         placeholder="15"
-        value={value.minStep || ''}
-        onChange={(e) => onChange({ ...value, minStep: parseInt(e.target.value, 10) || undefined })}
+        {...minStep}
         helperText="Minimum interval for data aggregation"
+        slotProps={inputProps}
       />
     </Stack>
   );
