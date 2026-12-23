@@ -11,7 +11,24 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { AbsoluteTimeRange } from '@perses-dev/core';
+import type { AbsoluteTimeRange } from '@perses-dev/spec';
+
+export type SQLTimeFormat = 'iso8601' | 'unix' | 'unix_ms';
+
+// A column name, optionally prefixed by a table and a schema: every part is a plain or a quoted identifier
+const IDENTIFIER = /(?:\w+|"[^"]+"|`[^`]+`)/.source;
+const TIME_FILTER = new RegExp(String.raw`\$__timeFilter\(\s*(${IDENTIFIER}(?:\.${IDENTIFIER})*)\s*\)`, 'g');
+
+function formatTime(time: Date, format: SQLTimeFormat): string {
+  switch (format) {
+    case 'unix':
+      return Math.floor(time.getTime() / 1000).toString();
+    case 'unix_ms':
+      return time.getTime().toString();
+    default:
+      return `'${time.toISOString()}'`;
+  }
+}
 
 /**
  * Replace SQL builtin variable placeholders in a SQL query
@@ -19,71 +36,24 @@ import { AbsoluteTimeRange } from '@perses-dev/core';
  * @param query The SQL query that contains variable placeholders
  * @param timeRange The absolute time range for the query
  * @param intervalMs The interval between data points in milliseconds
+ * @param timeFormat How the time column stores its values, and therefore how to write the time range
  *
  * @returns SQL query with variable placeholders replaced by their values
  */
-export function replaceSQLBuiltinVariables(query: string, timeRange: AbsoluteTimeRange, intervalMs: number): string {
-  let updatedQuery = query;
-
-  // Replace $__timeFrom and ${__timeFrom}
-  const timeFromISO = timeRange.start.toISOString();
-  updatedQuery = updatedQuery.replace(/\$__timeFrom\b/g, `'${timeFromISO}'`);
-  updatedQuery = updatedQuery.replace(/\$\{__timeFrom\}/g, `'${timeFromISO}'`);
-
-  // Replace $__timeTo and ${__timeTo}
-  const timeToISO = timeRange.end.toISOString();
-  updatedQuery = updatedQuery.replace(/\$__timeTo\b/g, `'${timeToISO}'`);
-  updatedQuery = updatedQuery.replace(/\$\{__timeTo\}/g, `'${timeToISO}'`);
-
-  // Replace $__interval and ${__interval}
-  const intervalSeconds = Math.floor(intervalMs / 1000);
-  updatedQuery = updatedQuery.replace(/\$__interval\b/g, intervalSeconds.toString());
-  updatedQuery = updatedQuery.replace(/\$\{__interval\}/g, intervalSeconds.toString());
-
-  // Replace $__interval_ms and ${__interval_ms}
-  updatedQuery = updatedQuery.replace(/\$__interval_ms\b/g, intervalMs.toString());
-  updatedQuery = updatedQuery.replace(/\$\{__interval_ms\}/g, intervalMs.toString());
-
-  // Replace $__timeFilter(column) macro
-  const timeFilterRegex = /\$__timeFilter\((\w+)\)/g;
-  updatedQuery = updatedQuery.replace(timeFilterRegex, (_, column) => {
-    return `${column} BETWEEN '${timeFromISO}' AND '${timeToISO}'`;
-  });
-
-  return updatedQuery;
-}
-
-/**
- * Replace Unix timestamp format (seconds since epoch)
- */
-export function replaceSQLBuiltinVariablesUnix(
+export function replaceSQLBuiltinVariables(
   query: string,
   timeRange: AbsoluteTimeRange,
-  intervalMs: number
+  intervalMs: number,
+  timeFormat: SQLTimeFormat = 'iso8601',
 ): string {
-  let updatedQuery = query;
+  const timeFrom = formatTime(timeRange.start, timeFormat);
+  const timeTo = formatTime(timeRange.end, timeFormat);
+  const intervalSeconds = Math.floor(intervalMs / 1000).toString();
 
-  // Unix timestamps in seconds
-  const timeFromUnix = Math.floor(timeRange.start.getTime() / 1000);
-  const timeToUnix = Math.floor(timeRange.end.getTime() / 1000);
-
-  updatedQuery = updatedQuery.replace(/\$__timeFrom\b/g, timeFromUnix.toString());
-  updatedQuery = updatedQuery.replace(/\$\{__timeFrom\}/g, timeFromUnix.toString());
-  updatedQuery = updatedQuery.replace(/\$__timeTo\b/g, timeToUnix.toString());
-  updatedQuery = updatedQuery.replace(/\$\{__timeTo\}/g, timeToUnix.toString());
-
-  // Replace interval
-  const intervalSeconds = Math.floor(intervalMs / 1000);
-  updatedQuery = updatedQuery.replace(/\$__interval\b/g, intervalSeconds.toString());
-  updatedQuery = updatedQuery.replace(/\$\{__interval\}/g, intervalSeconds.toString());
-  updatedQuery = updatedQuery.replace(/\$__interval_ms\b/g, intervalMs.toString());
-  updatedQuery = updatedQuery.replace(/\$\{__interval_ms\}/g, intervalMs.toString());
-
-  // Replace $__timeFilter(column) macro with numeric comparison
-  const timeFilterRegex = /\$__timeFilter\((\w+)\)/g;
-  updatedQuery = updatedQuery.replace(timeFilterRegex, (_, column) => {
-    return `${column} BETWEEN ${timeFromUnix} AND ${timeToUnix}`;
-  });
-
-  return updatedQuery;
+  return query
+    .replace(/\$__timeFrom\b|\$\{__timeFrom\}/g, timeFrom)
+    .replace(/\$__timeTo\b|\$\{__timeTo\}/g, timeTo)
+    .replace(/\$__interval\b|\$\{__interval\}/g, intervalSeconds)
+    .replace(/\$__interval_ms\b|\$\{__interval_ms\}/g, intervalMs.toString())
+    .replace(TIME_FILTER, (_, column) => `${column} BETWEEN ${timeFrom} AND ${timeTo}`);
 }

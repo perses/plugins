@@ -17,7 +17,7 @@ A SQL datasource plugin for Perses that supports multiple SQL databases with int
 - **Multi-Database Support**: Connect to PostgreSQL, MySQL, and MariaDB
 - **TLS/SSL Support**: Secure connections with customizable SSL modes and certificate management
 - **Secret Management**: Store credentials securely using Perses secrets
-- **Connection Pooling**: Efficient connection management via backend proxy
+- **Server-side Execution**: The Perses backend proxy runs the queries, read-only, so the browser never sees the credentials
 
 ## Installation
 
@@ -40,8 +40,18 @@ npm install
    - **Host**: Database host and port (e.g., `localhost:5432`)
    - **Database**: Database name
    - **Secret**: Select a secret containing credentials (BasicAuth)
-   - **SSL Mode** (PostgreSQL): `disable`, `require`, `verify-ca`, or `verify-full`
+   - **SSL Mode** (PostgreSQL): `disable`, `allow`, `prefer` (default), `require`, `verify-ca`, or `verify-full`
    - **TLS Certificates** (optional): CA cert, client cert, client key
+
+### TLS with MySQL and MariaDB
+
+Without a TLS config in the secret, the proxy requires TLS and verifies the server certificate. To connect to a
+database without TLS, such as the local test containers, choose **Disabled** under **TLS** in the datasource editor.
+This sets the `tls` parameter:
+
+```json
+{ "driver": "mariadb", "mariadb": { "params": { "tls": "false" } } }
+```
 
 ### Using the Explore Mode
 
@@ -53,6 +63,7 @@ npm install
 6. Click **Run Query** to execute
 
 Example query:
+
 ```sql
 SELECT 
   timestamp AS time,
@@ -75,9 +86,22 @@ Add a panel to your dashboard:
 5. Write your query:
 
 ```sql
+-- TimescaleDB, which provides time_bucket()
 SELECT 
   time_bucket('$__interval seconds', timestamp) AS time,
   host AS label,
+  AVG(cpu_percent) AS value
+FROM system_metrics
+WHERE $__timeFilter(timestamp)
+GROUP BY time, host
+ORDER BY time
+```
+
+```sql
+-- MySQL and MariaDB
+SELECT
+  FROM_UNIXTIME(FLOOR(UNIX_TIMESTAMP(timestamp) / $__interval) * $__interval) AS time,
+  host,
   AVG(cpu_percent) AS value
 FROM system_metrics
 WHERE $__timeFilter(timestamp)
@@ -89,13 +113,15 @@ ORDER BY time
 
 The plugin automatically replaces these macros in your queries:
 
-- **`$__timeFilter(column)`**: Generates `column >= 'start' AND column <= 'end'`
+- **`$__timeFilter(column)`**: Generates `column BETWEEN 'start' AND 'end'`. The column can have a table prefix and be quoted, such as `t.time` or `"Time"`
 - **`$__timeFrom`**: Start timestamp of the time range
-- **`$__timeTo`**: End timestamp of the time range  
-- **`$__interval`**: Calculated interval in seconds (for time bucketing)
+- **`$__timeTo`**: End timestamp of the time range
+- **`$__interval`**: Calculated interval in seconds (for time bucketing): a thousandth of the time range, at least
+  one second and at least the **Min Step** of the query
 - **`$__interval_ms`**: Calculated interval in milliseconds
 
 Example with macros:
+
 ```sql
 SELECT 
   time_bucket('$__interval seconds', created_at) AS time,
@@ -108,54 +134,92 @@ GROUP BY time, category
 ORDER BY time
 ```
 
-Gets transformed to:
+With a time range of one hour, it gets transformed to:
+
 ```sql
 SELECT 
-  time_bucket('300 seconds', created_at) AS time,
+  time_bucket('3 seconds', created_at) AS time,
   category,
   COUNT(*) AS count
 FROM transactions
-WHERE created_at >= '2026-01-25T10:00:00Z' AND created_at <= '2026-01-25T11:00:00Z'
+WHERE created_at BETWEEN '2026-01-25T10:00:00.000Z' AND '2026-01-25T11:00:00.000Z'
   AND status = 'completed'
 GROUP BY time, category
 ORDER BY time
 ```
+
+## Dashboard Variables
+
+Variables are replaced before the macros, so they can also name a column, as in `$__timeFilter($column)`.
+
+| Query                   | Value of the variable | Sent to the database        |
+|-------------------------|-----------------------|-----------------------------|
+| `host = '$host'`        | `O'Brien`             | `host = 'O''Brien'`         |
+| `host IN ($host)`       | `web-1` and `web-2`   | `host IN ('web-1','web-2')` |
+| `ORDER BY ${order:raw}` | `cpu DESC`            | `ORDER BY cpu DESC`         |
+
+A single value is inserted without quotes and with its quotes escaped (on MySQL and MariaDB its backslashes too). The
+values of a variable that allows several are quoted, so do not add quotes around it. A [format](https://perses.dev/perses/docs/concepts/variable/#variables-interpolation) such as
+`${name:raw}`, and the custom value of **All**, are inserted as they are. Escaping keeps queries valid; it is not a
+security boundary, as anybody who may query the datasource can send any query. Restrict the database user instead.
 
 ## Query Requirements
 
 ### For Time Series Visualization
 
 Your query must return:
-- **Time column**: Named `time` or aliased as `time` (timestamp format)
-- **Value column**: Named `value` or aliased as `value` (numeric)
-- **Label columns** (optional): For series differentiation (e.g., `host`, `sensor_id`)
+- **Time column**: Preferably named `time`. Without the **Time Column** option, the first of these is used: a column
+  named `time`, `timestamp`, `datetime`, `date`, `created_at` or `updated_at`, a column of a date or time type, or a
+  column whose name contains one of those words
+- **Value columns**: Every numeric column becomes a series, named after the column
+- **Label columns** (optional): Every text or boolean column splits the series by its values, so selecting `host`
+  next to `cpu` gives `cpu{host="server-1"}`, `cpu{host="server-2"}`, and so on
+
+Rows do not have to be evenly spaced. The chart draws one value per step, which follows the typical spacing of the
+rows and is never shorter than the query interval. When several rows of a series fall into one step, only the last of
+them is kept. Tables list every row, but charts, and panels calculating from the series such as Stat or Gauge, only see
+the kept ones. Aggregate in the query, as in the examples above, to choose how rows are combined. Filter on the time
+range: rows from before it are reduced to the latest one, drawn at its start.
+
+A chart with several queries draws them on one grid, on which the rows of a sparser query are not next to each other.
+Enable **Connect Nulls** in the panel settings to see them. The graph of the SQL Explorer always connects them, so it
+does not show gaps in the data.
+
+Set `labelColumns` or `valueColumns` in the query JSON to choose the columns yourself, for example to use a numeric
+column as a label. A value column without any number is left out.
 
 ### Supported Time Formats
 
-- ISO 8601: `2026-01-25T10:00:00Z`
-- Unix timestamp (seconds): `1706176800`
-- Unix timestamp (milliseconds): `1706176800000`
+Choose the **Time Format** of the query to match your time column. The time macros are written in the same format.
+Date and time values without a time zone, such as a `DATETIME` of MySQL or MariaDB, are read as UTC. Store them in UTC,
+and keep the database server on UTC if you filter a `TIMESTAMP` column of MySQL or MariaDB.
+
+| Time Format         | Column values          | `$__timeFrom` becomes        |
+|---------------------|------------------------|------------------------------|
+| Date and time       | `2026-01-25T10:00:00Z` | `'2026-01-25T10:00:00.000Z'` |
+| Unix (seconds)      | `1769335200`           | `1769335200`                 |
+| Unix (milliseconds) | `1769335200000`        | `1769335200000`              |
 
 ## Database-Specific Features
 
 ### PostgreSQL / TimescaleDB
 
-- Supports `time_bucket()` for time aggregation
-- SSL modes: `disable`, `require`, `verify-ca`, `verify-full`
+- `time_bucket()` for time aggregation, if TimescaleDB is installed
+- SSL modes: `disable`, `allow`, `prefer`, `require`, `verify-ca`, `verify-full`
 - Advanced connection options via PostgreSQL config
 
 ### MySQL / MariaDB
 
 - Standard SQL queries
 - TLS/SSL support
-- Connection timeout and max connections configuration
+- Connection, read and write timeouts
 
 ## Development
 
 ### Prerequisites
 
-- Node.js >= 22
-- npm >= 10
+- Node.js >= 24
+- npm >= 11
 - Docker (for test databases)
 
 ### Setup
@@ -176,6 +240,11 @@ npm run type-check
 # Start development server
 percli plugin start .
 ```
+
+### Upgrading the test databases
+
+The volumes of the test databases outlive the containers. After a change of the image versions, remove them with
+`make db-clean` and start again. The data is generated on the first start.
 
 ### Testing
 
@@ -208,7 +277,7 @@ All database connections and query execution happen server-side via the Perses b
 
 See `test-data/` directory for sample database schemas and queries:
 - `test-data/postgres/` - PostgreSQL with TimescaleDB examples
-- `test-data/mysql/` - MySQL examples  
+- `test-data/mysql/` - MySQL examples
 - `test-data/mariadb/` - MariaDB examples
 
 ## Contributing

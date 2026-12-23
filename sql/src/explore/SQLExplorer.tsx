@@ -11,13 +11,15 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { QueryDefinition } from '@perses-dev/core';
 import { Box, Stack, Tab, Tabs } from '@mui/material';
-import { DataQueriesProvider, MultiQueryEditor, useSuggestedStepMs } from '@perses-dev/plugin-system';
-import { useExplorerManagerContext } from '@perses-dev/explore';
-import useResizeObserver from 'use-resize-observer';
 import { Panel } from '@perses-dev/dashboards';
-import { ReactElement, useState } from 'react';
+import { useExplorerManagerContext } from '@perses-dev/explore';
+import { DataQueriesProvider, MultiQueryEditor, useSuggestedStepMs, useTimeRange } from '@perses-dev/plugin-system';
+import type { QueryDefinition } from '@perses-dev/spec';
+import isEqual from 'lodash/isEqual';
+import type { ReactElement } from 'react';
+import { useState } from 'react';
+import { useResizeObserver } from 'use-resize-observer';
 
 interface SQLExplorerQueryParams {
   tab?: string;
@@ -33,25 +35,21 @@ function TimeSeriesPanel({ queries }: { queries: QueryDefinition[] }): ReactElem
 
   const suggestedStepMs = useSuggestedStepMs(width);
 
-  const definitions = queries.length
-    ? queries.map((query) => {
-        return {
-          kind: query.spec.plugin.kind,
-          spec: query.spec.plugin.spec,
-        };
-      })
-    : [];
-
   return (
     <Box ref={boxRef} height={height}>
-      <DataQueriesProvider definitions={definitions} options={{ suggestedStepMs, mode: 'range' }}>
+      <DataQueriesProvider definitions={queries} options={{ suggestedStepMs, mode: 'range' }}>
         <Panel
           panelOptions={{
             hideHeader: true,
           }}
           definition={{
             kind: 'Panel',
-            spec: { queries: queries, display: { name: '' }, plugin: { kind: 'TimeSeriesChart', spec: {} } },
+            spec: {
+              queries: queries,
+              display: { name: '' },
+              // The queries share one grid, on which the rows of a sparser query are not next to each other
+              plugin: { kind: 'TimeSeriesChart', spec: { visual: { connectNulls: true } } },
+            },
           }}
         />
       </DataQueriesProvider>
@@ -62,16 +60,9 @@ function TimeSeriesPanel({ queries }: { queries: QueryDefinition[] }): ReactElem
 function DataTable({ queries }: { queries: QueryDefinition[] }): ReactElement {
   const height = PANEL_PREVIEW_HEIGHT;
 
-  const definitions = queries.map((query) => {
-    return {
-      kind: query.spec.plugin.kind,
-      spec: query.spec.plugin.spec,
-    };
-  });
-
   return (
     <Box height={height}>
-      <DataQueriesProvider definitions={definitions} options={{ mode: 'instant' }}>
+      <DataQueriesProvider definitions={queries} options={{ mode: 'instant' }}>
         <Panel
           panelOptions={{
             hideHeader: true,
@@ -94,6 +85,16 @@ export function SQLExplorer(): ReactElement {
 
   const [queryDefinitions, setQueryDefinitions] = useState<QueryDefinition[]>(queries);
 
+  const { refresh } = useTimeRange();
+
+  const handleQueryRun = (): void => {
+    setData({ tab, queries: queryDefinitions });
+    // Query keys are built from the query content, so running unchanged queries again would only hit the cache.
+    if (isEqual(queryDefinitions, queries)) {
+      refresh();
+    }
+  };
+
   return (
     <Stack gap={2} sx={{ width: '100%' }}>
       <Tabs
@@ -112,7 +113,7 @@ export function SQLExplorer(): ReactElement {
               queryTypes={['TimeSeriesQuery']}
               onChange={(state) => setQueryDefinitions(state)}
               queries={queryDefinitions}
-              onQueryRun={() => setData({ tab, queries: queryDefinitions })}
+              onQueryRun={handleQueryRun}
               filteredQueryPlugins={FILTERED_QUERY_PLUGINS}
             />
             <DataTable queries={queries} />
@@ -124,7 +125,7 @@ export function SQLExplorer(): ReactElement {
               queryTypes={['TimeSeriesQuery']}
               onChange={(state) => setQueryDefinitions(state)}
               queries={queryDefinitions}
-              onQueryRun={() => setData({ tab, queries: queryDefinitions })}
+              onQueryRun={handleQueryRun}
               filteredQueryPlugins={FILTERED_QUERY_PLUGINS}
             />
             <TimeSeriesPanel queries={queries} />

@@ -1,21 +1,33 @@
-import { pluginReact } from '@rsbuild/plugin-react';
+// Copyright The Perses Authors
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
 import { createConfigForPlugin } from '../rsbuild.shared';
 
 export default createConfigForPlugin({
   name: 'SQL',
   rsbuildConfig: {
     server: { port: 3001 },
-    plugins: [pluginReact()],
   },
   moduleFederation: {
     exposes: {
-      './SQLDatasource': './src/datasources/sql-datasource/SQLDatasource.tsx',
-      './SQLTimeSeriesQuery': './src/queries/sql-time-series-query/SQLTimeSeriesQuery.tsx',
-      './SQLExplorer': './src/explore/SQLExplorer.tsx',
+      './SQLDatasource': './src/datasources/sql-datasource',
+      './SQLTimeSeriesQuery': './src/queries/sql-time-series-query',
+      './SQLExplorer': './src/explore',
     },
     shared: {
-      react: { requiredVersion: '18.2.0', singleton: true },
-      'react-dom': { requiredVersion: '18.2.0', singleton: true },
+      react: { requiredVersion: '^18.3.0 || ^19.0.0', singleton: true },
+      'react/jsx-runtime': { requiredVersion: '^18.3.0 || ^19.0.0', singleton: true },
+      'react-dom': { requiredVersion: '^18.3.0 || ^19.0.0', singleton: true },
       echarts: { singleton: true },
       'date-fns': { singleton: true },
       'date-fns-tz': { singleton: true },
@@ -29,6 +41,7 @@ export default createConfigForPlugin({
       '@hookform/resolvers': { singleton: true },
       '@tanstack/react-query': { singleton: true },
       'react-hook-form': { singleton: true },
+      'react-router-dom': { singleton: true },
       'use-resize-observer': { singleton: true },
     },
   },

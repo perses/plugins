@@ -7,15 +7,15 @@ CREATE PROCEDURE generate_sample_data()
 BEGIN
     DECLARE i INT DEFAULT 0;
     DECLARE max_iterations INT DEFAULT 10000;
-    DECLARE current_timestamp DATETIME(3) DEFAULT NOW(3);
+    DECLARE sample_ts DATETIME(3) DEFAULT NOW(3);
 
     -- Generate system metrics (last 7 days, 1-minute intervals, sampled)
     WHILE i < max_iterations DO
-        SET current_timestamp = DATE_SUB(NOW(3), INTERVAL FLOOR(RAND() * 10080) MINUTE);
+        SET sample_ts = DATE_SUB(NOW(3), INTERVAL FLOOR(RAND() * 10080) MINUTE);
 
         INSERT INTO system_metrics (timestamp, host, cpu_percent, memory_percent, disk_usage_percent, network_rx_bytes, network_tx_bytes)
         VALUES (
-            current_timestamp,
+            sample_ts,
             CONCAT('server-', FLOOR(1 + RAND() * 5)),
             20 + (RAND() * 60),
             30 + (RAND() * 50),
@@ -30,11 +30,11 @@ BEGIN
     -- Generate sensor readings
     SET i = 0;
     WHILE i < 5000 DO
-        SET current_timestamp = DATE_SUB(NOW(3), INTERVAL FLOOR(RAND() * 10080) MINUTE);
+        SET sample_ts = DATE_SUB(NOW(3), INTERVAL FLOOR(RAND() * 10080) MINUTE);
 
         INSERT INTO sensor_readings (timestamp, sensor_id, sensor_type, temperature, humidity, pressure, location)
         VALUES (
-            current_timestamp,
+            sample_ts,
             CONCAT('sensor-', LPAD(FLOOR(1 + RAND() * 10), 3, '0')),
             ELT(FLOOR(1 + RAND() * 3), 'temperature', 'humidity', 'pressure'),
             18 + (RAND() * 12),
@@ -49,11 +49,11 @@ BEGIN
     -- Generate HTTP requests
     SET i = 0;
     WHILE i < 20000 DO
-        SET current_timestamp = DATE_SUB(NOW(3), INTERVAL FLOOR(RAND() * 10080) MINUTE);
+        SET sample_ts = DATE_SUB(NOW(3), INTERVAL FLOOR(RAND() * 10080) MINUTE);
 
         INSERT INTO http_requests (timestamp, server_name, method, path, status_code, response_time_ms, bytes_sent)
         VALUES (
-            current_timestamp,
+            sample_ts,
             CONCAT('web-', FLOOR(1 + RAND() * 3)),
             ELT(FLOOR(1 + RAND() * 4), 'GET', 'POST', 'PUT', 'DELETE'),
             CONCAT('/api/v1/resource/', FLOOR(RAND() * 100)),
@@ -68,11 +68,11 @@ BEGIN
     -- Generate transactions
     SET i = 0;
     WHILE i < 5000 DO
-        SET current_timestamp = DATE_SUB(NOW(3), INTERVAL FLOOR(RAND() * 10080) MINUTE);
+        SET sample_ts = DATE_SUB(NOW(3), INTERVAL FLOOR(RAND() * 10080) MINUTE);
 
         INSERT INTO transactions (created_at, transaction_id, category, amount, currency, status)
         VALUES (
-            current_timestamp,
+            sample_ts,
             UUID(),
             ELT(FLOOR(1 + RAND() * 5), 'electronics', 'clothing', 'food', 'books', 'other'),
             10 + (RAND() * 990),
@@ -87,7 +87,11 @@ END$$
 DELIMITER ;
 
 -- Execute the procedure
+-- One transaction: committing row by row takes minutes
+SET autocommit = 0;
 CALL generate_sample_data();
+COMMIT;
+SET autocommit = 1;
 
 -- Clean up
 DROP PROCEDURE generate_sample_data;

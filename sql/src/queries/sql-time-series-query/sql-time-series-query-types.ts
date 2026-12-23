@@ -11,11 +11,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { TimeSeriesQueryDefinition, DatasourceSelector } from '@perses-dev/core';
+import type { DatasourceSelectValue } from '@perses-dev/plugin-system';
+import type { TimeSeriesQueryDefinition, DatasourceSelector } from '@perses-dev/spec';
+
+import type { SQLTimeFormat } from '../../model/replace-sql-builtin-variables';
 
 export interface SQLTimeSeriesQuerySpec {
   // Datasource selector
-  datasource?: DatasourceSelector;
+  datasource?: DatasourceSelectValue<DatasourceSelector>;
 
   // SQL query to execute
   query: string;
@@ -32,8 +35,8 @@ export interface SQLTimeSeriesQuerySpec {
   // Minimum step/interval for the query
   minStep?: number;
 
-  // Format of the time column (iso8601, unix, unix_ms, etc.)
-  timeFormat?: 'iso8601' | 'unix' | 'unix_ms';
+  // Format of the time column, used to read its values and to write the time macros
+  timeFormat?: SQLTimeFormat;
 }
 
 export type SQLTimeSeriesQueryDefinition = TimeSeriesQueryDefinition<SQLTimeSeriesQuerySpec>;

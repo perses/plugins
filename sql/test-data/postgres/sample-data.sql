@@ -4,7 +4,7 @@
 INSERT INTO system_metrics (timestamp, host, cpu_percent, memory_percent, disk_usage_percent, network_rx_bytes, network_tx_bytes)
 SELECT
     timestamp,
-    'server-' || (n % 5 + 1) as host,
+    'server-' || n as host,
     20 + (random() * 60)::DECIMAL(5,2) as cpu_percent,
     30 + (random() * 50)::DECIMAL(5,2) as memory_percent,
     40 + (random() * 40)::DECIMAL(5,2) as disk_usage_percent,
@@ -16,8 +16,7 @@ FROM
         NOW(),
         INTERVAL '1 minute'
     ) AS timestamp,
-    generate_series(1, 100) AS n
-WHERE (n % 100) = 0;  -- 1% sampling to avoid too much data
+    generate_series(1, 5) AS n;
 
 -- Generate sensor readings data
 INSERT INTO sensor_readings (timestamp, sensor_id, sensor_type, temperature, humidity, pressure, location)
@@ -44,8 +43,7 @@ FROM
         NOW(),
         INTERVAL '5 minutes'
     ) AS timestamp,
-    generate_series(1, 50) AS n
-WHERE (n % 50) = 0;
+    generate_series(1, 10) AS n;
 
 -- Generate HTTP request logs
 INSERT INTO http_requests (timestamp, server_name, method, path, status_code, response_time_ms, bytes_sent)
@@ -67,14 +65,15 @@ SELECT
     END as status_code,
     (10 + random() * 1000)::INT as response_time_ms,
     (100 + random() * 100000)::BIGINT as bytes_sent
-FROM
-    generate_series(
+FROM (
+    -- One request at a time, from a random source
+    SELECT timestamp, floor(random() * 300)::INT AS n
+    FROM generate_series(
         NOW() - INTERVAL '7 days',
         NOW(),
         INTERVAL '10 seconds'
-    ) AS timestamp,
-    generate_series(1, 10) AS n
-WHERE (n % 10) = 0;
+    ) AS timestamp
+) AS samples;
 
 -- Generate transaction data
 INSERT INTO transactions (created_at, transaction_id, category, amount, currency, status)
@@ -95,14 +94,14 @@ SELECT
         WHEN random() < 0.95 THEN 'pending'
         ELSE 'failed'
     END as status
-FROM
-    generate_series(
+FROM (
+    SELECT timestamp, floor(random() * 100)::INT AS n
+    FROM generate_series(
         NOW() - INTERVAL '7 days',
         NOW(),
         INTERVAL '1 minute'
-    ) AS timestamp,
-    generate_series(1, 20) AS n
-WHERE (n % 20) = 0;
+    ) AS timestamp
+) AS samples;
 
 -- Refresh continuous aggregate
 CALL refresh_continuous_aggregate('system_metrics_hourly', NULL, NULL);

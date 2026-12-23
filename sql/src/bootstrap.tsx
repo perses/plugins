@@ -11,6 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 import { createRoot } from 'react-dom/client';
+
 import { getPluginModule } from './getPluginModule';
 
 const container = document.getElementById('root');
@@ -34,9 +35,9 @@ if (container) {
         <li>SSL/TLS Support</li>
       </ul>
       <p style={{ marginTop: '2rem', color: '#666' }}>Plugin loaded successfully! Ready for development.</p>
-    </div>
+    </div>,
   );
 }
 
 // Make plugin module available
-(window as any).getPluginModule = getPluginModule;
+(window as unknown as { getPluginModule: typeof getPluginModule }).getPluginModule = getPluginModule;
