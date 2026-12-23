@@ -22,6 +22,21 @@ function parseLink(link: string): { explorer: string | null; data: unknown; tz: 
   };
 }
 
+describe.each([linkToTrace, linkToSpan])('%s', (buildLink) => {
+  it('omits the project for global datasources', () => {
+    expect(new URL(buildLink('UTC'), 'http://localhost').searchParams.has('project')).toBe(false);
+  });
+
+  it('encodes the project separately from the query and time zone', () => {
+    const link = buildLink('America/New_York', 'ops & dev');
+    const params = new URL(link, 'http://localhost').searchParams;
+    expect(params.get('project')).toBe('ops & dev');
+    expect(params.get('tz')).toBe('America/New_York');
+    expect(link).toContain('${traceId}');
+    expect(link).toContain('${datasourceName}');
+  });
+});
+
 describe('linkToTrace', () => {
   it('builds explore link with template variables', () => {
     const link = linkToTrace('America/New_York');

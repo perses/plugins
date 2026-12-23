@@ -15,7 +15,13 @@ import { Box, Stack } from '@mui/material';
 import { ErrorAlert, ErrorBoundary, LoadingOverlay, NoDataOverlay, useTimeZone } from '@perses-dev/components';
 import { Panel } from '@perses-dev/dashboards';
 import { useExplorerManagerContext } from '@perses-dev/explore';
-import { DataQueriesProvider, MultiQueryEditor, useDataQueries, useTimeRange } from '@perses-dev/plugin-system';
+import {
+  DataQueriesProvider,
+  MultiQueryEditor,
+  useDataQueries,
+  useDatasourceStore,
+  useTimeRange,
+} from '@perses-dev/plugin-system';
 import type { QueryDefinition } from '@perses-dev/spec';
 import { isValidTraceId } from '@perses-dev/spec';
 import isEqual from 'lodash/isEqual';
@@ -37,6 +43,7 @@ interface SearchResultsPanelProps {
 
 function SearchResultsPanel({ queries }: SearchResultsPanelProps): ReactElement {
   const { timeZone } = useTimeZone();
+  const { project } = useDatasourceStore();
   const { isFetching, isPending, queryResults } = useDataQueries('TraceQuery');
 
   // no query executed, show empty panel
@@ -58,6 +65,7 @@ function SearchResultsPanel({ queries }: SearchResultsPanelProps): ReactElement 
     return <NoDataOverlay resource="traces" />;
   }
 
+  const traceLink = linkToTrace(timeZone, project);
   const hasMoreResults = queryResults.some((traceData) => traceData.data?.metadata?.hasMoreResults);
 
   return (
@@ -80,7 +88,7 @@ function SearchResultsPanel({ queries }: SearchResultsPanelProps): ReactElement 
               plugin: {
                 kind: 'ScatterChart',
                 spec: {
-                  link: linkToTrace(timeZone),
+                  link: traceLink,
                 },
               },
             },
@@ -101,7 +109,7 @@ function SearchResultsPanel({ queries }: SearchResultsPanelProps): ReactElement 
               kind: 'TraceTable',
               spec: {
                 links: {
-                  trace: linkToTrace(timeZone),
+                  trace: traceLink,
                 },
               },
             },
@@ -120,6 +128,7 @@ interface TracingGanttChartPanelProps {
 function TracingGanttChartPanel(props: TracingGanttChartPanelProps): ReactElement {
   const { queries, selectedSpanId } = props;
   const { timeZone } = useTimeZone();
+  const { project } = useDatasourceStore();
   const firstQuery = (queries[0]?.spec.plugin.spec as TempoTraceQuerySpec | undefined)?.query;
 
   return (
@@ -134,8 +143,8 @@ function TracingGanttChartPanel(props: TracingGanttChartPanelProps): ReactElemen
             kind: 'TracingGanttChart',
             spec: {
               links: {
-                trace: linkToTrace(timeZone),
-                span: linkToSpan(timeZone),
+                trace: linkToTrace(timeZone, project),
+                span: linkToSpan(timeZone, project),
               },
               selectedSpanId,
             },
