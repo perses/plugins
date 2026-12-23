@@ -62,6 +62,9 @@ This sets the `tls` parameter:
 5. Switch between **Table** and **Graph** views
 6. Click **Run Query** to execute
 
+The **Table** view shows the result as the database returns it, with all its columns, so it also works for queries
+without a time column. The **Graph** view needs one.
+
 Example query:
 
 ```sql

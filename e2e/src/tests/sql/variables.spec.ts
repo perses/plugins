@@ -114,6 +114,40 @@ test.describe('SQL queries with dashboard variables', () => {
     });
   }
 
+  test('inserts the custom value of "All" as it is', async ({ page, request }, testInfo) => {
+    const variable = hostVariable(true);
+    const dashboard = await createDashboard(
+      request,
+      testInfo,
+      [
+        {
+          title: 'All',
+          kind: 'Table',
+          queries: [sqlQuery('SELECT ts, host, cpu FROM e2e_metrics WHERE host IN ($host)')],
+        },
+      ],
+      [
+        {
+          ...variable,
+          spec: {
+            ...(variable.spec as object),
+            // SQL itself, which quoting or escaping would break
+            customAllValue: "SELECT host FROM e2e_metrics WHERE host <> 'web-2'",
+          },
+        },
+      ],
+    );
+    await openDashboard(page, dashboard);
+    const table = panel(page, 'All');
+    await expect(table.getByRole('cell', { name: 'web-1', exact: true })).toBeVisible();
+
+    await pick(page, 'host', 'All');
+
+    await expect(table.getByRole('cell', { name: "db'1", exact: true })).toBeVisible();
+    await expect(table.getByRole('cell', { name: 'web-1', exact: true })).toBeVisible();
+    await expect(table.getByRole('cell', { name: 'web-2', exact: true })).toBeHidden();
+  });
+
   test('inserts a raw value and names the column of a macro', async ({ page, request }, testInfo) => {
     const dashboard = await createDashboard(
       request,

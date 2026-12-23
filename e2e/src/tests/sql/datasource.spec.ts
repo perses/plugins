@@ -114,8 +114,11 @@ test.describe('SQL datasource editor', () => {
     await expect
       .poll(() => savedSpec(request, name))
       .toEqual({ ...created, postgres: { sslMode: 'require', connectTimeout: '10s' } });
-    // The test database offers no TLS, so requiring it must break the connection
-    await expect.poll(async () => (await queryProxy(request, name, 'SELECT 1')).status).not.toBe(200);
+    await expect
+      .poll(
+        async () => (await queryProxy(request, name, 'SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()')).rows,
+      )
+      .toEqual([{ ssl: true }]);
   });
 
   test('offers every SSL mode of PostgreSQL', async ({ page }, testInfo) => {
