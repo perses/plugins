@@ -58,6 +58,25 @@ async function queryRowsEvery(seconds: number): Promise<TimeSeriesData> {
   return SQLTimeSeriesQuery.getTimeSeriesData({ query: 'SELECT 1' }, context);
 }
 
+// Seconds after the start of the time range of the context
+async function queryRowsAt(offsets: number[]): Promise<TimeSeriesData> {
+  global.fetch = vi.fn() as typeof fetch;
+  (global.fetch as Mock).mockResolvedValue({
+    ok: true,
+    json: async () => ({
+      columns: [
+        { name: 'time', type: 'DATETIME' },
+        { name: 'value', type: 'DECIMAL' },
+      ],
+      rows: offsets.map((s) => ({
+        time: new Date(context.timeRange.start.getTime() + s * 1000).toISOString(),
+        value: '1',
+      })),
+    }),
+  });
+  return SQLTimeSeriesQuery.getTimeSeriesData({ query: 'SELECT 1' }, context);
+}
+
 async function sentQuery(sql: string, variableState: Record<string, unknown>): Promise<string> {
   global.fetch = vi.fn() as typeof fetch;
   (global.fetch as Mock).mockResolvedValue({ ok: true, json: async () => ({ columns: [], rows: [] }) });
@@ -252,6 +271,68 @@ describe('SQLTimeSeriesQuery', () => {
       expect(series.map((s) => s.name)).toEqual(['requests{status="200"}']);
     });
 
+    // MySQL and MariaDB report these for functions such as JSON_UNQUOTE and CONCAT
+    it.each(['TINYTEXT', 'MEDIUMTEXT', 'LONGTEXT'])('treats a %s column holding digits as a label', async (type) => {
+      const series = await query(
+        [
+          ['time', 'DATETIME'],
+          ['status', type],
+          ['requests', 'INT'],
+        ],
+        [{ time, status: '200', requests: 5 }],
+      );
+
+      expect(series.map((s) => s.name)).toEqual(['requests{status="200"}']);
+    });
+
+    it.each([undefined, ['host']])(
+      'leaves other date and time columns out (labelColumns: %s)',
+      async (labelColumns) => {
+        const series = await query(
+          [
+            ['time', 'DATETIME'],
+            ['updated_at', 'DATETIME'],
+            ['host', 'VARCHAR'],
+            ['cpu', 'DECIMAL'],
+          ],
+          [{ time, updated_at: time, host: 'web-1', cpu: '1' }],
+          { labelColumns },
+        );
+
+        expect(series.map((s) => s.name)).toEqual(['cpu{host="web-1"}']);
+      },
+    );
+
+    it('does not read a value from a text which only starts with a number', async () => {
+      const series = await query(
+        [
+          ['time', 'DATETIME'],
+          ['address', 'VARCHAR'],
+          ['status', 'INT'],
+          ['requests', 'INT'],
+        ],
+        [{ time, address: '10.0.0.1', status: 200, requests: 3 }],
+        { labelColumns: ['status'] },
+      );
+
+      expect(series.map((s) => s.name)).toEqual(['requests{status="200"}']);
+    });
+
+    it('keeps a numeric column holding NaN a value column', async () => {
+      const series = await query(
+        [
+          ['time', 'TIMESTAMPTZ'],
+          ['ratio', 'NUMERIC'],
+        ],
+        [
+          { time, ratio: 'NaN' },
+          { time: '2026-01-25T10:01:00Z', ratio: '2' },
+        ],
+      );
+
+      expect(series.map((s) => s.name)).toEqual(['ratio']);
+    });
+
     it('treats a column with non-numeric values as a label, whatever its type is called', async () => {
       const series = await query(
         [
@@ -347,6 +428,46 @@ describe('SQLTimeSeriesQuery', () => {
       Math.ceil((time - context.timeRange.start.getTime()) / 12_000),
     );
     expect(steps).toEqual(steps.map((_, i) => i));
+  });
+
+  it('leaves no empty step between regular rows which are many intervals apart', async () => {
+    const data = await queryRowsAt(Array.from({ length: 12 }, (_, i) => 290 + i * 300));
+
+    expect(data.stepMs).toBe(300_000);
+    const steps = data.series[0]!.values.map(([time]) =>
+      Math.ceil((time - context.timeRange.start.getTime()) / data.stepMs!),
+    );
+    expect(steps).toEqual(steps.map((_, i) => i + 1));
+  });
+
+  it('draws the newest row when its step ends after the time range', async () => {
+    // Rows every 21s up to 5s before the end of the hour, which is not a multiple of 21s
+    const data = await queryRowsAt(Array.from({ length: 10 }, (_, i) => 3595 - (9 - i) * 21));
+
+    const scale = getCommonTimeScale([data])!;
+    const drawn = getTimeSeriesValues(data.series[0]!, scale).filter(([, value]) => value !== null);
+
+    expect(drawn).toHaveLength(10);
+    expect(drawn.at(-1)![0]).toBeLessThanOrEqual(scale.endMs);
+  });
+
+  it('lists a value once when the result has its column twice', async () => {
+    global.fetch = vi.fn() as typeof fetch;
+    (global.fetch as Mock).mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        columns: [
+          { name: 'time', type: 'DATETIME' },
+          { name: 'value', type: 'INT' },
+          { name: 'value', type: 'INT' },
+        ],
+        rows: [{ time: '2026-01-25T10:05:00Z', value: 1 }],
+      }),
+    });
+
+    const data = await SQLTimeSeriesQuery.getTimeSeriesData({ query: 'SELECT 1' }, { ...context, mode: 'instant' });
+
+    expect(data.series[0]!.values).toHaveLength(1);
   });
 
   it('does not let rows outside of the range shift or flood the chart', async () => {

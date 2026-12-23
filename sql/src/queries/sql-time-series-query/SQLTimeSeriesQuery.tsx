@@ -27,7 +27,10 @@ const ZONELESS_DATETIME = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/;
 const TIME_COLUMN_TYPE = /^(TIMESTAMPTZ|TIMESTAMP|DATETIME|DATE)$/i;
 
 // Text types of PostgreSQL (BPCHAR is CHAR), MySQL and MariaDB
-const TEXT_COLUMN_TYPE = /^(BPCHAR|CHAR|VARCHAR|NVARCHAR|TEXT|NAME|UUID|ENUM|SET)$/i;
+const TEXT_COLUMN_TYPE = /^(BPCHAR|CHAR|VARCHAR|NVARCHAR|(TINY|MEDIUM|LONG)?TEXT|NAME|UUID|ENUM|SET)$/i;
+// Columns which are neither labels nor values: as labels they would give every row a series of its own, and as values
+// they would be read as their year or hour
+const NEITHER_LABEL_NOR_VALUE_TYPE = /^(TIMESTAMPTZ|TIMESTAMP|DATETIME|DATE|TIMETZ|TIME)$/i;
 
 interface SQLQueryResponse {
   columns: Array<{ name: string; type: string }>;
@@ -105,23 +108,31 @@ const getTimeSeriesData: TimeSeriesQueryPlugin<SQLTimeSeriesQuerySpec>['getTimeS
   const stepMs = inferStepMs(series, intervalMs);
 
   // A table lists the rows themselves, so only a chart needs them to fit its steps
-  if (context.mode !== 'instant') {
-    for (const s of series) {
-      s.values = keepOneValuePerStep(s.values, timeRange.start.getTime(), timeRange.end.getTime(), stepMs);
-    }
+  if (context.mode === 'instant') {
+    return { series, timeRange, stepMs };
+  }
+
+  // The chart counts the steps from the start of the range. Start a little earlier where needed, so that the range ends
+  // on a step: the newest row would otherwise be drawn after the end, where it is cut off.
+  const endMs = timeRange.end.getTime();
+  const startMs = endMs - Math.ceil((endMs - timeRange.start.getTime()) / stepMs) * stepMs;
+  for (const s of series) {
+    s.values = keepOneValuePerStep(s.values, startMs, endMs, stepMs);
   }
 
   return {
     series,
-    timeRange,
+    timeRange: { start: new Date(startMs), end: timeRange.end },
     stepMs,
   };
 };
 
 // Share of the gaps between two rows that the step covers. The wider ones show up as gaps in the chart.
 const STEP_GAP_QUANTILE = 0.9;
-// Rows arrive with some jitter: a spacing that exceeds a multiple of the interval by this share still counts as it
+// Rows arrive with some jitter: a spacing that exceeds a multiple of the interval by this share of itself still counts
+// as it, as long as the excess is also small next to the interval
 const SPACING_TOLERANCE = 0.01;
+const MAX_TOLERATED_INTERVALS = 0.1;
 
 // The chart expects one value per step and draws a gap for every missing one. Rows are stored at whatever rate the
 // database has them, so use their typical spacing: the smallest one would leave the rows of irregular data isolated
@@ -140,8 +151,10 @@ function inferStepMs(series: TimeSeries[], intervalMs: number): number {
   }
   gaps.sort((a, b) => a - b);
   const spacing = gaps[Math.floor((gaps.length - 1) * STEP_GAP_QUANTILE)] ?? intervalMs;
+  const intervals = spacing / intervalMs;
+  const tolerated = Math.min(intervals * SPACING_TOLERANCE, MAX_TOLERATED_INTERVALS);
   // Rounding up, as a step narrower than the spacing leaves steps without a row, which the chart draws as gaps
-  return Math.max(1, Math.ceil((spacing * (1 - SPACING_TOLERANCE)) / intervalMs)) * intervalMs;
+  return Math.max(1, Math.ceil(intervals - tolerated)) * intervalMs;
 }
 
 // The chart draws every value at a step of its own, counting from the start of the range, so a second value within a
@@ -179,15 +192,17 @@ function transformToTimeSeries(result: SQLQueryResponse, spec: SQLTimeSeriesQuer
     throw new Error(`Time column "${timeColumn}" not found in query result`);
   }
 
-  // Unless chosen in the spec, the text columns are the labels and every other column is a value
+  // Unless chosen in the spec, the text columns are the labels and every other column, dates and times aside, is a value
+  const candidates = columns.filter((col) => col.name !== timeColumn && !NEITHER_LABEL_NOR_VALUE_TYPE.test(col.type));
   const labelColumns =
     spec.labelColumns ??
-    columns
-      .filter((col) => col.name !== timeColumn && !spec.valueColumns?.includes(col.name) && isLabelColumn(col, rows))
+    candidates
+      .filter((col) => !spec.valueColumns?.includes(col.name) && isLabelColumn(col, rows))
       .map((col) => col.name);
-  const valueColumns =
-    spec.valueColumns ??
-    columns.map((col) => col.name).filter((name) => name !== timeColumn && !labelColumns.includes(name));
+  // A result can name a column twice, but a row holds it once
+  const valueColumns = new Set(
+    spec.valueColumns ?? candidates.filter((col) => !labelColumns.includes(col.name)).map((col) => col.name),
+  );
 
   // Group rows by label combination
   const seriesMap = new Map<string, TimeSeries>();
@@ -219,7 +234,7 @@ function transformToTimeSeries(result: SQLQueryResponse, spec: SQLTimeSeriesQuer
       }
 
       const series = seriesMap.get(seriesKey)!;
-      const value = parseFloat(String(row[valueCol]));
+      const value = parseValue(row[valueCol]);
 
       if (!isNaN(value)) {
         series.values.push([timeValue, value]);
@@ -238,6 +253,12 @@ function transformToTimeSeries(result: SQLQueryResponse, spec: SQLTimeSeriesQuer
   return seriesArray;
 }
 
+// The whole text has to be a number: an address such as 10.0.0.1 must not be read as 10
+function parseValue(value: unknown): number {
+  const text = String(value).trim();
+  return text ? Number(text) : Number.NaN;
+}
+
 // The type decides for text columns, as they can hold digits (e.g. a status code). The values decide for the types
 // that are not named after text, such as booleans or the enums of PostgreSQL.
 function isLabelColumn(column: SQLQueryResponse['columns'][number], rows: SQLQueryResponse['rows']): boolean {
@@ -249,7 +270,8 @@ function isLabelColumn(column: SQLQueryResponse['columns'][number], rows: SQLQue
     if (value === null || value === undefined) {
       return false;
     }
-    return typeof value === 'boolean' || Number.isNaN(Number(value));
+    // PostgreSQL returns a numeric NaN as a string
+    return typeof value === 'boolean' || (value !== 'NaN' && Number.isNaN(Number(value)));
   });
 }
 

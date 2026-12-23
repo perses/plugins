@@ -146,8 +146,6 @@ SQL macros are processed in `src/model/replace-sql-builtin-variables.ts`.
 npm test
 # Watch mode
 npm test -- --watch
-# With coverage
-npm test -- --coverage
 ```
 
 ### Type Checking

@@ -21,7 +21,7 @@ kind: #kind
 spec: close(__closeAll({
 	ds.#selector...
 	query:         string
-	minStep?:      int
+	minStep?:      int & >=0
 	timeColumn?:   string
 	labelColumns?: [...string]
 	valueColumns?: [...string]
