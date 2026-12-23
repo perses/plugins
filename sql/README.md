@@ -83,7 +83,7 @@ Add a panel to your dashboard:
 2. Select **Query Type**: Time Series Query
 3. Select **Plugin**: SQL Time Series Query
 4. Select **Datasource**: Your SQL datasource
-5. Write your query:
+5. Write your query, which runs once you leave the field or press Ctrl+Enter (Cmd+Enter on macOS):
 
 ```sql
 -- TimescaleDB, which provides time_bucket()
@@ -175,6 +175,8 @@ Your query must return:
 - **Label columns** (optional): Every text or boolean column splits the series by its values, so selecting `host`
   next to `cpu` gives `cpu{host="server-1"}`, `cpu{host="server-2"}`, and so on
 
+Date and time columns besides the time column are left out, unless named in `labelColumns` or `valueColumns`.
+
 Rows do not have to be evenly spaced. The chart draws one value per step, which follows the typical spacing of the
 rows and is never shorter than the query interval. When several rows of a series fall into one step, only the last of
 them is kept. Tables list every row, but charts, and panels calculating from the series such as Stat or Gauge, only see
@@ -251,9 +253,6 @@ The volumes of the test databases outlive the containers. After a change of the 
 ```bash
 # Run all tests
 npm test
-
-# Run with coverage
-npm test -- --coverage
 
 # Start test databases
 make db-up

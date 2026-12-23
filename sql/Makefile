@@ -1,6 +1,19 @@
+# Copyright The Perses Authors
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 # Makefile for SQL Plugin Testing
 
-.PHONY: help test test-watch test-coverage db-up db-down db-restart db-logs db-clean unit-tests integration-tests
+.PHONY: help test test-watch db-up db-down db-restart db-logs db-clean
 
 help: ## Show this help message
 	@echo 'Usage: make [target]'
@@ -35,17 +48,11 @@ db-status: ## Show status of database containers
 	docker compose -f docker-compose.test.yaml ps
 
 # Testing
-unit-tests: ## Run unit tests
-	npm test -- replace-sql-builtin-variables.test.ts
-
 test: ## Run all tests
 	npm test
 
 test-watch: ## Run tests in watch mode
 	npm test -- --watch
-
-test-coverage: ## Run tests with coverage report
-	npm test -- --coverage
 
 test-verbose: ## Run tests with verbose output
 	npm test -- --reporter=verbose
@@ -106,6 +113,6 @@ type-check: ## Run TypeScript type checking
 	npm run type-check
 
 # Complete test workflow
-full-test: clean-all install db-up verify-all test test-coverage ## Complete test workflow
+full-test: clean-all install db-up verify-all test ## Complete test workflow
 	@echo ""
 	@echo "✅ Full test workflow completed!"

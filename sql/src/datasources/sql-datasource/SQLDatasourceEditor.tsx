@@ -54,6 +54,11 @@ export function SQLDatasourceEditor(props: OptionsEditorProps<SQLDatasourceSpec>
   const driver = config.driver || 'postgres';
   // MySQL and MariaDB share their options, but each driver stores them under its own key.
   const mysqlConfig = driver === 'mariadb' ? config.mariadb : config.mysql;
+  // A tls parameter written by hand, such as `true`, is listed too, so that the field does not look unset
+  const tlsParam = mysqlConfig?.params?.tls ?? '';
+  const tlsModes = TLS_MODES.some((mode) => mode.value === tlsParam)
+    ? TLS_MODES
+    : [...TLS_MODES, { value: tlsParam, label: tlsParam }];
 
   const handleChange = (field: keyof SQLProxySpec, fieldValue: unknown): void => {
     onChange({
@@ -195,12 +200,12 @@ export function SQLDatasourceEditor(props: OptionsEditorProps<SQLDatasourceSpec>
             select
             fullWidth
             label="TLS"
-            value={mysqlConfig?.params?.tls ?? ''}
+            value={tlsParam}
             onChange={(e) => handleTLSChange(e.target.value)}
             helperText="Ignored when the secret defines a TLS config"
             slotProps={selectProps}
           >
-            {TLS_MODES.map((mode) => (
+            {tlsModes.map((mode) => (
               <MenuItem key={mode.value} value={mode.value}>
                 {mode.label}
               </MenuItem>

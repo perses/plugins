@@ -44,7 +44,7 @@ sslMode: <enum = "disable" | "allow" | "prefer" | "require" | "verify-ca" | "ver
 
 maxConns: <int> # Optional
 connectTimeout: <duration> # Optional
-prepareThreshold: <int> # Optional
+prepareThreshold: <int> # Optional, the SQL proxy does not use it
 
 # Command line options sent to the server when the connection starts
 options: <string> # Optional
@@ -106,7 +106,7 @@ spec:
   # Lower bound, in seconds, of the interval behind $__interval
   minStep: <int> # Optional
 
-  # Columns turned into series. Every column that is neither the time nor a label when not set.
+  # Columns turned into series. When not set, every column that is not a label, a date or a time.
   valueColumns:
     - <string> # Optional
 
