@@ -80,6 +80,15 @@
         }
       },
       {
+        "kind": "Variable",
+        "spec": {
+          "display": {
+            "name": "Alert Manager Label Values Variable"
+          },
+          "name": "AlertManagerLabelValuesVariable"
+        }
+      },
+      {
         "kind": "Panel",
         "spec": {
           "display": {

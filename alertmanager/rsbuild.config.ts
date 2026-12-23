@@ -23,6 +23,8 @@ export default createConfigForPlugin({
       './AlertManagerDatasource': './src/plugins/alertmanager-datasource.tsx',
       './AlertManagerAlertsQuery': './src/plugins/alertmanager-alerts-query/AlertManagerAlertsQuery.ts',
       './AlertManagerSilencesQuery': './src/plugins/alertmanager-silences-query/AlertManagerSilencesQuery.ts',
+      './AlertManagerLabelValuesVariable':
+        './src/plugins/alertmanager-label-values-variable/AlertManagerLabelValuesVariable.ts',
       './AlertTable': './src/plugins/alert-table/AlertTable.ts',
       './SilenceTable': './src/plugins/silence-table/SilenceTable.ts',
       './AlertManagerAlertsExplorer': './src/explore/AlertManagerAlertsExplorer.tsx',
