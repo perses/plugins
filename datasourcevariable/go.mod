@@ -1,8 +1,8 @@
 module github.com/perses/plugins/datasourcevariable
 
-go 1.27.3
+go 1.27.5
 
-require github.com/perses/perses v0.55.1
+require github.com/perses/perses v0.55.2
 
 require (
 	github.com/beorn7/perks v1.0.1 // indirect
