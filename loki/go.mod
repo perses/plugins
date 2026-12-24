@@ -1,12 +1,12 @@
 module github.com/perses/plugins/loki
 
-go 1.27.3
+go 1.27.5
 
 require (
-	github.com/google/jsonschema-go v0.4.3
-	github.com/modelcontextprotocol/go-sdk v1.9.0
+	github.com/google/jsonschema-go v0.4.4
+	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/perses/mcp-server/sdk v0.1.0
-	github.com/perses/perses v0.55.1
+	github.com/perses/perses v0.55.2
 	github.com/perses/spec v0.4.0-beta.2
 	github.com/prometheus/common v0.74.0
 )
@@ -34,7 +34,7 @@ require (
 	go.yaml.in/yaml/v2 v2.4.5 // indirect
 	golang.org/x/net v0.62.0 // indirect
 	golang.org/x/oauth2 v0.38.0 // indirect
-	golang.org/x/sync v0.24.0 // indirect
+	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.49.0 // indirect
 	golang.org/x/text v0.43.0 // indirect
 	golang.org/x/time v0.15.0 // indirect

@@ -1,5 +1,5 @@
-github.com/perses/perses v0.55.1 h1:FuXS5KB1gT4OGx/GJS7u/UVhZ1aGqVlDRSjIzEaYXcY=
-github.com/perses/perses v0.55.1/go.mod h1:/8Ow2NFrG3ViGK0KgTau6L9a1WVLpB293oQ5x5Bhe50=
+github.com/perses/perses v0.55.2 h1:hs9oGtxvPAV4nkkexgdswTUl6m74ARIFE/ZPHxKUwZc=
+github.com/perses/perses v0.55.2/go.mod h1:gsF86snWFgWGwn/acOTw/BQdmXPyPimGWB09iHOesRU=
 github.com/perses/spec v0.4.0-beta.2 h1:drN5/inDKwutEEKTbKWeRHa3GkYqn9P4XhPsG6mGsLI=
 github.com/perses/spec v0.4.0-beta.2/go.mod h1:bbTvfdCprae8P4JHknL2VnIkLkTLXqV4stpOlZyxibo=
 github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=
