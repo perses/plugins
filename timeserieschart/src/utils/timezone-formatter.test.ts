@@ -13,67 +13,35 @@
 
 import { createTimezoneAwareAxisFormatter } from './timezone-formatter';
 
-// Mock formatWithTimeZone since it's from @perses-dev/components
-vi.mock('@perses-dev/components', () => ({
-  formatWithTimeZone: vi.fn((date: Date, format: string, timeZone: string) => {
-    // Simple mock that returns format pattern with timezone
-    return `${format}[${timeZone}]`;
-  }),
-}));
+const DAY_MS = 86400000;
+const TIMESTAMP = Date.UTC(2026, 5, 15, 22, 45);
+
+// Some ICU versions put a narrow no-break space before AM/PM.
+function format(rangeMs: number, timeZone: string, locale: string): string {
+  return createTimezoneAwareAxisFormatter(rangeMs, timeZone, locale)(TIMESTAMP).replace(/\s/g, ' ');
+}
 
 describe('createTimezoneAwareAxisFormatter', () => {
-  const testTimestamp = 1640995200000; // 2022-01-01 00:00:00 UTC
-  const timeZone = 'America/New_York';
-
-  it('should format for ranges > 5 years with year format', () => {
-    const formatter = createTimezoneAwareAxisFormatter(6 * 365 * 24 * 60 * 60 * 1000, timeZone);
-    const result = formatter(testTimestamp);
-    expect(result).toBe('yyyy[America/New_York]');
+  it.each([
+    ['1 day', 1, '10:45 PM', '22:45'],
+    ['2 days', 2, '10:45 PM', '22:45'],
+    ['5 days', 5, '06/15, 10:45 PM', '15.06., 22:45'],
+    ['30 days', 30, '06/15', '15.06.'],
+    ['3 years', 1095, 'Jun 2026', 'Juni 2026'],
+    ['5 years', 1825, 'Jun 2026', 'Juni 2026'],
+    ['6 years', 2190, '2026', '2026'],
+  ])('formats labels for a %s range', (_, days, enUS, de) => {
+    expect(format(days * DAY_MS, 'UTC', 'en-US')).toBe(enUS);
+    expect(format(days * DAY_MS, 'UTC', 'de-DE')).toBe(de);
   });
 
-  it('should format for ranges > 2 years with month-year format', () => {
-    const formatter = createTimezoneAwareAxisFormatter(3 * 365 * 24 * 60 * 60 * 1000, timeZone);
-    const result = formatter(testTimestamp);
-    expect(result).toBe('MMM yyyy[America/New_York]');
+  it('formats labels in the given time zone', () => {
+    expect(format(DAY_MS, 'Asia/Tokyo', 'en-US')).toBe('07:45 AM');
+    expect(format(DAY_MS, 'Asia/Tokyo', 'de-DE')).toBe('07:45');
   });
 
-  it('should format for ranges between 10 days and 6 months with day-month format', () => {
-    const formatter = createTimezoneAwareAxisFormatter(30 * 24 * 60 * 60 * 1000, timeZone); // 30 days
-    const result = formatter(testTimestamp);
-    expect(result).toBe('dd.MM[America/New_York]');
-  });
-
-  it('should format for ranges between 2-10 days with day-month-time format', () => {
-    const formatter = createTimezoneAwareAxisFormatter(5 * 24 * 60 * 60 * 1000, timeZone); // 5 days
-    const result = formatter(testTimestamp);
-    expect(result).toBe('dd.MM HH:mm[America/New_York]');
-  });
-
-  it('should format for ranges <= 2 days with time format', () => {
-    const formatter = createTimezoneAwareAxisFormatter(6 * 60 * 60 * 1000, timeZone); // 6 hours
-    const result = formatter(testTimestamp);
-    expect(result).toBe('HH:mm[America/New_York]');
-  });
-
-  it('should handle different timezones', () => {
-    const formatter = createTimezoneAwareAxisFormatter(6 * 60 * 60 * 1000, 'Europe/Prague');
-    const result = formatter(testTimestamp);
-    expect(result).toBe('HH:mm[Europe/Prague]');
-  });
-
-  it('should handle edge case at exactly 5 years', () => {
-    const fiveYears = 5 * 365 * 24 * 60 * 60 * 1000;
-    const formatter = createTimezoneAwareAxisFormatter(fiveYears, timeZone);
-    const result = formatter(testTimestamp);
-    // Should use MMM yyyy format (not > 5 years)
-    expect(result).toBe('MMM yyyy[America/New_York]');
-  });
-
-  it('should handle edge case at exactly 2 days', () => {
-    const twoDays = 2 * 24 * 60 * 60 * 1000;
-    const formatter = createTimezoneAwareAxisFormatter(twoDays, timeZone);
-    const result = formatter(testTimestamp);
-    // Should use HH:mm format (not > 2 days)
-    expect(result).toBe('HH:mm[America/New_York]');
+  it("uses the browser's locale by default", () => {
+    const expected = new Intl.DateTimeFormat(undefined, { day: '2-digit', month: '2-digit', timeZone: 'UTC' });
+    expect(createTimezoneAwareAxisFormatter(30 * DAY_MS, 'UTC')(TIMESTAMP)).toBe(expected.format(TIMESTAMP));
   });
 });

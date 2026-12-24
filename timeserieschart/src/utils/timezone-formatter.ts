@@ -11,39 +11,47 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { formatWithTimeZone } from '@perses-dev/components';
+import { dateFormatOptionsWithTimeZone } from '@perses-dev/components';
 
 const DAY_MS = 86400000;
 const MONTH_MS = 2629440000;
 const YEAR_MS = 31536000000;
 
+function getDateFormatOptions(rangeMs: number): Intl.DateTimeFormatOptions {
+  // more than 5 years
+  if (rangeMs > YEAR_MS * 5) {
+    return { year: 'numeric' };
+  }
+
+  // more than 2 years
+  if (rangeMs > YEAR_MS * 2) {
+    return { month: 'short', year: 'numeric' };
+  }
+
+  // between 10 days to 6 months
+  if (rangeMs > DAY_MS * 10 && rangeMs < MONTH_MS * 6) {
+    return { day: '2-digit', month: '2-digit' };
+  }
+
+  // between 2 and 10 days
+  if (rangeMs > DAY_MS * 2 && rangeMs <= DAY_MS * 10) {
+    return { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' };
+  }
+
+  return { hour: '2-digit', minute: '2-digit' };
+}
+
 /**
- * Creates a timezone-aware axis formatter function for different time ranges
+ * Creates an axis label formatter for the given time range, using the browser's locale by default
  */
-export function createTimezoneAwareAxisFormatter(rangeMs: number, timeZone: string) {
-  return function (value: number): string {
-    const timeStamp = new Date(Number(value));
-
-    // more than 5 years
-    if (rangeMs > YEAR_MS * 5) {
-      return formatWithTimeZone(timeStamp, 'yyyy', timeZone);
-    }
-
-    // more than 2 years
-    if (rangeMs > YEAR_MS * 2) {
-      return formatWithTimeZone(timeStamp, 'MMM yyyy', timeZone);
-    }
-
-    // between 10 days to 6 months
-    if (rangeMs > DAY_MS * 10 && rangeMs < MONTH_MS * 6) {
-      return formatWithTimeZone(timeStamp, 'dd.MM', timeZone);
-    }
-
-    // between 2 and 10 days
-    if (rangeMs > DAY_MS * 2 && rangeMs <= DAY_MS * 10) {
-      return formatWithTimeZone(timeStamp, 'dd.MM HH:mm', timeZone);
-    }
-
-    return formatWithTimeZone(timeStamp, 'HH:mm', timeZone);
-  };
+export function createTimezoneAwareAxisFormatter(
+  rangeMs: number,
+  timeZone: string,
+  locale?: string,
+): (value: number) => string {
+  const dateFormat = new Intl.DateTimeFormat(
+    locale,
+    dateFormatOptionsWithTimeZone(getDateFormatOptions(rangeMs), timeZone),
+  );
+  return (value) => dateFormat.format(new Date(Number(value)));
 }
