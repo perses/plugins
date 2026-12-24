@@ -31,7 +31,10 @@ function shortenEnd(line: Line, amount: number): Line {
   const len = Math.hypot(dx, dy);
   if (len <= amount) return line;
   const t = (len - amount) / len;
-  return { start: line.start, end: { x: line.start.x + dx * t, y: line.start.y + dy * t } };
+  return {
+    start: line.start,
+    end: { x: line.start.x + dx * t, y: line.start.y + dy * t },
+  };
 }
 
 function lineLength(line: Line): number {
@@ -52,32 +55,47 @@ export function arrowScaleForSegment(segmentLength: number, strokeWidth: number)
   return Math.max(0, segmentLength / arrowLength);
 }
 
+/** Line left under a fully shrunk arrowhead, so the marker still has a direction to orient along. */
+const MIN_LINE_LENGTH = 0.5;
+
+/**
+ * How far to trim a segment's end so the arrowhead (scaled to fit) ends exactly on its tip. A
+ * segment too short for a full arrowhead is trimmed by the scaled arrowhead's length, not left
+ * whole: left whole, the marker would be drawn past the node boundary.
+ */
+export function arrowTrim(segmentLength: number, strokeWidth: number): number {
+  const arrowLength = ARROW_SW_W * strokeWidth * arrowScaleForSegment(segmentLength, strokeWidth);
+  return Math.min(arrowLength, Math.max(segmentLength - MIN_LINE_LENGTH, 0));
+}
+
 function computeEdgeGeometry(
   pts: Line,
   bidirectional: boolean,
   fwdStrokeWidth: number,
   bwdStrokeWidth: number,
 ): EdgeGeometry {
-  const fwdShorten = ARROW_SW_W * fwdStrokeWidth;
-  const bwdShorten = ARROW_SW_W * bwdStrokeWidth;
-
   if (!bidirectional) {
-    const fwd = shortenEnd(pts, fwdShorten);
-    return { fwd, bwd: null, fwdArrowScale: arrowScaleForSegment(lineLength(pts), fwdStrokeWidth), bwdArrowScale: 1 };
+    const fwd = shortenEnd(pts, arrowTrim(lineLength(pts), fwdStrokeWidth));
+    return {
+      fwd,
+      bwd: null,
+      fwdArrowScale: arrowScaleForSegment(lineLength(pts), fwdStrokeWidth),
+      bwdArrowScale: 1,
+    };
   }
   const mid = midpoint(pts);
   const fwdFull = { start: pts.start, end: mid };
   const bwdFull = { start: pts.end, end: mid };
   return {
-    fwd: shortenEnd(fwdFull, fwdShorten),
-    bwd: shortenEnd(bwdFull, bwdShorten),
+    fwd: shortenEnd(fwdFull, arrowTrim(lineLength(fwdFull), fwdStrokeWidth)),
+    bwd: shortenEnd(bwdFull, arrowTrim(lineLength(bwdFull), bwdStrokeWidth)),
     fwdArrowScale: arrowScaleForSegment(lineLength(fwdFull), fwdStrokeWidth),
     bwdArrowScale: arrowScaleForSegment(lineLength(bwdFull), bwdStrokeWidth),
   };
 }
 
-const ARROW_SW_W = 2.5;
-const ARROW_SW_H = 1.75;
+const ARROW_SW_W = 3.75;
+const ARROW_SW_H = 2.625;
 
 export interface LineStyle {
   stroke: string;

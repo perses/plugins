@@ -171,13 +171,34 @@ export function buildGraphFromQueries(
     }
   }
 
-  // Serialize sorted id arrays via JSON so the key is unambiguous (no separator collision between,
-  // e.g., ids `a`,`b` and a single id `a,gen-node:b`) and independent of series order, so merely
-  // reordering the same series does not change the topology and rerun the layout.
-  const topologyKey = JSON.stringify({
-    nodes: nodes.map((n) => n.id).toSorted(),
-    edges: edges.map((e) => e.id).toSorted(),
-  });
+  // The key is independent of series order, so merely reordering the same series does not change
+  // the topology and rerun the layout.
+  const topologyKey = topologyKeyOf(nodes, edges);
 
   return { nodes, edges, seriesByItemId, reverseSeriesByItemId, topologyKey };
+}
+
+/**
+ * The endpoints a layout uses for an edge. A bidirectional edge has no inherent direction, but a
+ * generated one takes its source/target from whichever query row arrived first, so its endpoints are
+ * put in id order; otherwise the same topology would lay out differently as rows change order. The
+ * edge itself (and its series bindings) is untouched.
+ */
+export function layoutEndpoints(edge: EdgeSpec): [string, string] | undefined {
+  if (edge.target === undefined) return undefined;
+  return edge.bidirectional && edge.target < edge.source ? [edge.target, edge.source] : [edge.source, edge.target];
+}
+
+/**
+ * Stable key for a set of nodes and edges, independent of their order. Layout results are cached
+ * under it, so it changes only when a node or edge is added, removed or reconnected. Metric values
+ * are not part of it. With `dimensions`, node sizes are too, for layouts that space by size.
+ */
+export function topologyKeyOf(nodes: NodeSpec[], edges: EdgeSpec[], dimensions = false): string {
+  return JSON.stringify({
+    nodes: nodes
+      .map((n) => (dimensions ? [n.id, n.width, n.height] : [n.id]))
+      .toSorted((a, b) => (String(a[0]) < String(b[0]) ? -1 : 1)),
+    edges: edges.map((e) => [e.id, ...(layoutEndpoints(e) ?? [e.source])]).toSorted(),
+  });
 }

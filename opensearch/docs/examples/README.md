@@ -16,7 +16,7 @@ the logs panel re-runs and shows logs for that trace.
 OpenSearch indexes vary in how they name fields. Common defaults:
 
 | Source                       | timestamp    | message   | trace id   |
-| ---------------------------- | ------------ | --------- | ---------- |
+|------------------------------|--------------|-----------|------------|
 | OpenTelemetry / Data Prepper | `@timestamp` | `body`    | `traceId`  |
 | AWS / X-Ray exporter         | `@timestamp` | `message` | `traceId`  |
 | Legacy / custom              | `time`       | `message` | `trace_id` |

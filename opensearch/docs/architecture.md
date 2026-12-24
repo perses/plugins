@@ -24,10 +24,10 @@ The package `@perses-dev/opensearch-plugin` publishes **one plugin module** name
 `OpenSearch`. That module registers **two plugins** that Perses loads and uses
 independently:
 
-| Plugin | Kind | Responsibility |
-| --- | --- | --- |
-| `OpenSearchDatasource` | `Datasource` | Knows *how to reach* a cluster. Produces a client. |
-| `OpenSearchLogQuery` | `LogQuery` | Knows *how to ask* for logs with PPL, SQL, Lucene, or Query DSL and normalize the answer. |
+| Plugin                 | Kind         | Responsibility                                                                            |
+|------------------------|--------------|-------------------------------------------------------------------------------------------|
+| `OpenSearchDatasource` | `Datasource` | Knows *how to reach* a cluster. Produces a client.                                        |
+| `OpenSearchLogQuery`   | `LogQuery`   | Knows *how to ask* for logs with PPL, SQL, Lucene, or Query DSL and normalize the answer. |
 
 They are declared in the `perses` block of `package.json`, and everything else in
 the repo exists to support these two.
@@ -110,10 +110,10 @@ the backend, and dashboards-as-code all agree on the shape.
 The plugin talks to one of **three endpoints**, chosen by the query's language,
 and gets back one of **two response shapes**:
 
-| Language(s) | Endpoint | Response shape |
-| --- | --- | --- |
-| PPL | `POST /_plugins/_ppl` | `{ schema, datarows }` — a table |
-| SQL | `POST /_plugins/_sql` | `{ schema, datarows }` — a table |
+| Language(s)       | Endpoint                | Response shape                        |
+|-------------------|-------------------------|---------------------------------------|
+| PPL               | `POST /_plugins/_ppl`   | `{ schema, datarows }` — a table      |
+| SQL               | `POST /_plugins/_sql`   | `{ schema, datarows }` — a table      |
 | Lucene, Query DSL | `POST /{index}/_search` | `{ hits: { hits: […] } }` — documents |
 
 For example, a PPL request/response pair:
@@ -256,7 +256,7 @@ source=otel-logs-demo
 Because the index and timestamp field are user-editable, they are treated as
 untrusted before being spliced into the string: `escapeIdentifier` doubles any
 backtick in the timestamp field, `sanitizeIndex` strips characters that could open
-a new PPL stage (`` ` ``, `|`, quotes, whitespace) from the index, and
+a new PPL stage (```, `|`, quotes, whitespace) from the index, and
 `joinPPLStages` drops empty segments so there is never a dangling `… |`.
 
 ## The inbound transform: `convert/`
