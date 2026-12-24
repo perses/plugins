@@ -171,6 +171,7 @@ type PluginSpec struct {
 	Thresholds             *common.Thresholds   `json:"thresholds,omitempty" yaml:"thresholds,omitempty"`
 	EdgeThresholds         *common.Thresholds   `json:"edgeThresholds,omitempty" yaml:"edgeThresholds,omitempty"`
 	Format                 *common.Format       `json:"format,omitempty" yaml:"format,omitempty"`
+	EdgeFormat             *common.Format       `json:"edgeFormat,omitempty" yaml:"edgeFormat,omitempty"`
 	EdgeThresholdWidths    []EdgeThresholdStep  `json:"edgeThresholdWidths,omitempty" yaml:"edgeThresholdWidths,omitempty"`
 	EdgeDefaultStrokeWidth *float64             `json:"edgeDefaultStrokeWidth,omitempty" yaml:"edgeDefaultStrokeWidth,omitempty"`
 	NodeThresholdSizes     []NodeThresholdStep  `json:"nodeThresholdSizes,omitempty" yaml:"nodeThresholdSizes,omitempty"`
@@ -236,6 +237,15 @@ func WithThresholds(thresholds common.Thresholds) Option {
 func WithEdgeThresholds(thresholds common.Thresholds) Option {
 	return func(builder *Builder) error {
 		builder.EdgeThresholds = &thresholds
+		return nil
+	}
+}
+
+// WithEdgeFormat sets the format applied to edge values (labels and the edge legend). When unset,
+// edges fall back to the panel format.
+func WithEdgeFormat(format common.Format) Option {
+	return func(builder *Builder) error {
+		builder.EdgeFormat = &format
 		return nil
 	}
 }

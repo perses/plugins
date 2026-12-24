@@ -155,7 +155,10 @@ export interface CanvasSpec {
   thresholds?: ThresholdOptions;
   /** Color scheme applied to edges. Falls back to `thresholds` when unset. */
   edgeThresholds?: ThresholdOptions;
+  /** Format for node values. Also used for edge values when `edgeFormat` is unset. */
   format?: FormatOptions;
+  /** Format for edge values (labels and the edge legend). Falls back to `format` when unset. */
+  edgeFormat?: FormatOptions;
   edgeThresholdWidths?: EdgeThresholdStep[];
   edgeDefaultStrokeWidth?: number;
   /** Threshold steps that scale node size by the node's bound value. */

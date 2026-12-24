@@ -23,6 +23,7 @@ spec: close({
 	thresholds?:             common.#thresholds
 	edgeThresholds?:         common.#thresholds
 	format?:                 common.#format
+	edgeFormat?:             common.#format
 	querySettings?:          #querySettings
 	edgeDefaultStrokeWidth?: number & >0
 	edgeThresholdWidths?:    [...#edgeThresholdStep]
