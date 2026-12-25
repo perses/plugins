@@ -1,0 +1,13 @@
+{
+  "kind": "InfluxDBDatasource",
+  "spec": {
+    "version": "v1",
+    "database": "testdb",
+    "proxy": {
+      "kind": "HTTPProxy",
+      "spec": {
+        "url": "http://localhost:8086"
+      }
+    }
+  }
+}
