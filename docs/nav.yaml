@@ -38,6 +38,12 @@
             - Log Query: greptimedb/go-sdk/log-query.md
             - Time Series Query: greptimedb/go-sdk/timeseries-query.md
             - Trace Query: greptimedb/go-sdk/trace-query.md
+    - InfluxDB:
+        - Overview: influxdb/README.md
+        - Model: influxdb/model.md
+        - Go SDK:
+            - Datasource: influxdb/go-sdk/datasource.md
+            - Time Series Query: influxdb/go-sdk/timeseries-query.md
     - Jaeger:
         - Overview: jaeger/README.md
         - Model: jaeger/model.md

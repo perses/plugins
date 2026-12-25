@@ -1,0 +1,11 @@
+{
+  "kind": "InfluxDBTimeSeriesQuery",
+  "spec": {
+    "query": "SELECT \"value\" FROM \"cpu\"",
+    "datasource": {
+      "kind": "InfluxDBDatasource",
+      "name": "influx"
+    },
+    "seriesNameFormat": "{{host}}"
+  }
+}

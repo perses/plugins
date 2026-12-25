@@ -1,0 +1,510 @@
+[
+  {
+    "kind": "Project",
+    "metadata": {
+      "name": "e2einfluxdb"
+    },
+    "spec": {}
+  },
+  {
+    "kind": "Secret",
+    "metadata": {
+      "name": "influxdb-token",
+      "project": "e2einfluxdb"
+    },
+    "spec": {
+      "authorization": {
+        "type": "Token",
+        "credentials": "test-token-12345"
+      }
+    }
+  },
+  {
+    "kind": "GlobalSecret",
+    "metadata": {
+      "name": "influxdb-token"
+    },
+    "spec": {
+      "authorization": {
+        "type": "Token",
+        "credentials": "test-token-12345"
+      }
+    }
+  },
+  {
+    "kind": "Datasource",
+    "metadata": {
+      "name": "influxdb-v1",
+      "project": "e2einfluxdb"
+    },
+    "spec": {
+      "default": true,
+      "plugin": {
+        "kind": "InfluxDBDatasource",
+        "spec": {
+          "version": "v1",
+          "database": "testdb",
+          "proxy": {
+            "kind": "HTTPProxy",
+            "spec": {
+              "url": "http://127.0.0.1:8086",
+              "allowedEndpoints": [
+                {
+                  "endpointPattern": "/query",
+                  "method": "GET"
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "kind": "GlobalDatasource",
+    "metadata": {
+      "name": "influxdb-global-v1"
+    },
+    "spec": {
+      "default": true,
+      "plugin": {
+        "kind": "InfluxDBDatasource",
+        "spec": {
+          "version": "v1",
+          "database": "testdb",
+          "proxy": {
+            "kind": "HTTPProxy",
+            "spec": {
+              "url": "http://127.0.0.1:8086",
+              "allowedEndpoints": [
+                {
+                  "endpointPattern": "/query",
+                  "method": "GET"
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "kind": "Datasource",
+    "metadata": {
+      "name": "influxdb-v3",
+      "project": "e2einfluxdb"
+    },
+    "spec": {
+      "default": false,
+      "plugin": {
+        "kind": "InfluxDBDatasource",
+        "spec": {
+          "version": "v3",
+          "bucket": "testdb",
+          "proxy": {
+            "kind": "HTTPProxy",
+            "spec": {
+              "url": "http://127.0.0.1:8181",
+              "allowedEndpoints": [
+                {
+                  "endpointPattern": "/query",
+                  "method": "GET"
+                },
+                {
+                  "endpointPattern": "/api/v3/query_sql",
+                  "method": "POST"
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "kind": "GlobalDatasource",
+    "metadata": {
+      "name": "influxdb-global-v3"
+    },
+    "spec": {
+      "default": false,
+      "plugin": {
+        "kind": "InfluxDBDatasource",
+        "spec": {
+          "version": "v3",
+          "bucket": "testdb",
+          "proxy": {
+            "kind": "HTTPProxy",
+            "spec": {
+              "url": "http://127.0.0.1:8181",
+              "allowedEndpoints": [
+                {
+                  "endpointPattern": "/query",
+                  "method": "GET"
+                },
+                {
+                  "endpointPattern": "/api/v3/query_sql",
+                  "method": "POST"
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "kind": "Datasource",
+    "metadata": {
+      "name": "influxdb-v2",
+      "project": "e2einfluxdb"
+    },
+    "spec": {
+      "default": false,
+      "plugin": {
+        "kind": "InfluxDBDatasource",
+        "spec": {
+          "version": "v3",
+          "bucket": "testbucket",
+          "organization": "testorg",
+          "proxy": {
+            "kind": "HTTPProxy",
+            "spec": {
+              "url": "http://127.0.0.1:8087",
+              "allowedEndpoints": [
+                {
+                  "endpointPattern": "/query",
+                  "method": "GET"
+                },
+                {
+                  "endpointPattern": "/api/v2/query",
+                  "method": "POST"
+                }
+              ],
+              "secret": "influxdb-token"
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "kind": "GlobalDatasource",
+    "metadata": {
+      "name": "influxdb-global-v2"
+    },
+    "spec": {
+      "default": false,
+      "plugin": {
+        "kind": "InfluxDBDatasource",
+        "spec": {
+          "version": "v3",
+          "bucket": "testbucket",
+          "organization": "testorg",
+          "proxy": {
+            "kind": "HTTPProxy",
+            "spec": {
+              "url": "http://127.0.0.1:8087",
+              "allowedEndpoints": [
+                {
+                  "endpointPattern": "/query",
+                  "method": "GET"
+                },
+                {
+                  "endpointPattern": "/api/v2/query",
+                  "method": "POST"
+                }
+              ],
+              "secret": "influxdb-token"
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "kind": "Secret",
+    "metadata": {
+      "name": "influxdb-tls-ca",
+      "project": "e2einfluxdb"
+    },
+    "spec": {
+      "tlsConfig": {
+        "caFile": "/certs/ca.crt"
+      }
+    }
+  },
+  {
+    "kind": "Secret",
+    "metadata": {
+      "name": "influxdb-tls-other-ca",
+      "project": "e2einfluxdb"
+    },
+    "spec": {
+      "tlsConfig": {
+        "caFile": "/certs/other-ca.crt"
+      }
+    }
+  },
+  {
+    "kind": "Secret",
+    "metadata": {
+      "name": "influxdb-tls-token",
+      "project": "e2einfluxdb"
+    },
+    "spec": {
+      "authorization": {
+        "type": "Token",
+        "credentials": "test-token-12345"
+      },
+      "tlsConfig": {
+        "caFile": "/certs/ca.crt"
+      }
+    }
+  },
+  {
+    "kind": "Secret",
+    "metadata": {
+      "name": "influxdb-tls-client",
+      "project": "e2einfluxdb"
+    },
+    "spec": {
+      "tlsConfig": {
+        "caFile": "/certs/ca.crt",
+        "certFile": "/certs/client.crt",
+        "keyFile": "/certs/client.key"
+      }
+    }
+  },
+  {
+    "kind": "Secret",
+    "metadata": {
+      "name": "influxdb-tls-insecure",
+      "project": "e2einfluxdb"
+    },
+    "spec": {
+      "tlsConfig": {
+        "insecureSkipVerify": true
+      }
+    }
+  },
+  {
+    "kind": "Datasource",
+    "metadata": {
+      "name": "influxdb-v1-tls",
+      "project": "e2einfluxdb"
+    },
+    "spec": {
+      "default": false,
+      "plugin": {
+        "kind": "InfluxDBDatasource",
+        "spec": {
+          "version": "v1",
+          "database": "testdb",
+          "proxy": {
+            "kind": "HTTPProxy",
+            "spec": {
+              "url": "https://127.0.0.1:8186",
+              "allowedEndpoints": [
+                {
+                  "endpointPattern": "/query",
+                  "method": "GET"
+                }
+              ],
+              "secret": "influxdb-tls-ca"
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "kind": "Datasource",
+    "metadata": {
+      "name": "influxdb-v1-tls-untrusted",
+      "project": "e2einfluxdb"
+    },
+    "spec": {
+      "default": false,
+      "plugin": {
+        "kind": "InfluxDBDatasource",
+        "spec": {
+          "version": "v1",
+          "database": "testdb",
+          "proxy": {
+            "kind": "HTTPProxy",
+            "spec": {
+              "url": "https://127.0.0.1:8186",
+              "allowedEndpoints": [
+                {
+                  "endpointPattern": "/query",
+                  "method": "GET"
+                }
+              ],
+              "secret": "influxdb-tls-other-ca"
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "kind": "Datasource",
+    "metadata": {
+      "name": "influxdb-v1-tls-insecure",
+      "project": "e2einfluxdb"
+    },
+    "spec": {
+      "default": false,
+      "plugin": {
+        "kind": "InfluxDBDatasource",
+        "spec": {
+          "version": "v1",
+          "database": "testdb",
+          "proxy": {
+            "kind": "HTTPProxy",
+            "spec": {
+              "url": "https://127.0.0.1:8186",
+              "allowedEndpoints": [
+                {
+                  "endpointPattern": "/query",
+                  "method": "GET"
+                }
+              ],
+              "secret": "influxdb-tls-insecure"
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "kind": "Datasource",
+    "metadata": {
+      "name": "influxdb-v1-mtls",
+      "project": "e2einfluxdb"
+    },
+    "spec": {
+      "default": false,
+      "plugin": {
+        "kind": "InfluxDBDatasource",
+        "spec": {
+          "version": "v1",
+          "database": "testdb",
+          "proxy": {
+            "kind": "HTTPProxy",
+            "spec": {
+              "url": "https://127.0.0.1:8187",
+              "allowedEndpoints": [
+                {
+                  "endpointPattern": "/query",
+                  "method": "GET"
+                }
+              ],
+              "secret": "influxdb-tls-client"
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "kind": "Datasource",
+    "metadata": {
+      "name": "influxdb-v1-mtls-no-client-cert",
+      "project": "e2einfluxdb"
+    },
+    "spec": {
+      "default": false,
+      "plugin": {
+        "kind": "InfluxDBDatasource",
+        "spec": {
+          "version": "v1",
+          "database": "testdb",
+          "proxy": {
+            "kind": "HTTPProxy",
+            "spec": {
+              "url": "https://127.0.0.1:8187",
+              "allowedEndpoints": [
+                {
+                  "endpointPattern": "/query",
+                  "method": "GET"
+                }
+              ],
+              "secret": "influxdb-tls-ca"
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "kind": "Datasource",
+    "metadata": {
+      "name": "influxdb-v3-tls",
+      "project": "e2einfluxdb"
+    },
+    "spec": {
+      "default": false,
+      "plugin": {
+        "kind": "InfluxDBDatasource",
+        "spec": {
+          "version": "v3",
+          "bucket": "testdb",
+          "proxy": {
+            "kind": "HTTPProxy",
+            "spec": {
+              "url": "https://127.0.0.1:8182",
+              "allowedEndpoints": [
+                {
+                  "endpointPattern": "/query",
+                  "method": "GET"
+                },
+                {
+                  "endpointPattern": "/api/v3/query_sql",
+                  "method": "POST"
+                }
+              ],
+              "secret": "influxdb-tls-ca"
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "kind": "Datasource",
+    "metadata": {
+      "name": "influxdb-v2-tls",
+      "project": "e2einfluxdb"
+    },
+    "spec": {
+      "default": false,
+      "plugin": {
+        "kind": "InfluxDBDatasource",
+        "spec": {
+          "version": "v3",
+          "bucket": "testbucket",
+          "organization": "testorg",
+          "proxy": {
+            "kind": "HTTPProxy",
+            "spec": {
+              "url": "https://127.0.0.1:8088",
+              "allowedEndpoints": [
+                {
+                  "endpointPattern": "/query",
+                  "method": "GET"
+                },
+                {
+                  "endpointPattern": "/api/v2/query",
+                  "method": "POST"
+                }
+              ],
+              "secret": "influxdb-tls-token"
+            }
+          }
+        }
+      }
+    }
+  }
+]

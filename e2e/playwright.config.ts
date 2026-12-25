@@ -20,7 +20,8 @@ export default defineConfig({
   reporter: 'list',
 
   use: {
-    baseURL: 'http://localhost:8080',
+    // PERSES_BASE_URL points the tests to a server which does not listen on the default address
+    baseURL: process.env.PERSES_BASE_URL ?? 'http://localhost:8080',
     trace: 'off',
     screenshot: 'only-on-failure',
     video: 'off',
