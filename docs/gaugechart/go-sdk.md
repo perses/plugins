@@ -76,6 +76,39 @@ gauge.Legend(gauge.LegendSpec{Show: true})
 
 Configure whether to show the gauge legend.
 
+### Mode
+
+```golang
+import gauge "github.com/perses/plugins/gaugechart/sdk/go"
+
+gauge.Mode(gauge.ModeRing) // or gauge.ModeClassic
+```
+
+Define the gauge visualization mode (`classic` by default, or `ring`).
+
+### Ring
+
+```golang
+import gauge "github.com/perses/plugins/gaugechart/sdk/go"
+
+showThresholds := true
+startAngle := 200.0
+endAngle := -20.0
+thickness := 12.0
+roundCap := true
+
+gauge.Ring(gauge.RingSpec{
+	Layout:         gauge.RingLayoutConcentric, // or gauge.RingLayoutStack
+	ShowThresholds: &showThresholds,
+	StartAngle:     &startAngle,
+	EndAngle:       &endAngle,
+	Thickness:      &thickness,
+	RoundCap:       &roundCap,
+})
+```
+
+Configure ring-mode options when `Mode(gauge.ModeRing)` is used.
+
 ## Example
 
 ```golang

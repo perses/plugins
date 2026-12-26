@@ -24,8 +24,24 @@ spec: close({
 	thresholds?: common.#thresholds
 	max?:        number // determines end value of last threshold color segment when unit is not a percent
 	legend?:     #legend
+	mode?:       "classic" | "ring"
+	ring?:       #ring
 })
 
 #legend: {
 	show?: bool | *true
 }
+
+#ring: close({
+	layout?:         "stack" | "concentric"
+	showThresholds?: bool
+	startAngle?:     number
+	endAngle?:       number
+	thickness?:      number & >0 // width of each ring, in pixels
+	roundCap?:       bool
+
+	// equal angles would draw an empty arc
+	if startAngle != _|_ && endAngle != _|_ {
+		_angles: startAngle & !=endAngle
+	}
+})

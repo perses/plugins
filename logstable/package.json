@@ -1,6 +1,6 @@
 {
   "name": "@perses-dev/logs-table-plugin",
-  "version": "0.5.0-beta.1",
+  "version": "0.5.0-beta.5",
   "license": "Apache-2.0",
   "homepage": "https://github.com/perses/plugins/blob/main/README.md",
   "repository": {
@@ -26,7 +26,7 @@
   "types": "lib/index.d.ts",
   "dependencies": {
     "ansi_up": "^6.0.0",
-    "dompurify": "^3.4.15",
+    "dompurify": "^3.5.2",
     "react-compiler-runtime": "^1.0.0"
   },
   "peerDependencies": {

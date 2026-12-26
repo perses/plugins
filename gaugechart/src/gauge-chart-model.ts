@@ -18,12 +18,27 @@ import type { Definition } from '@perses-dev/spec';
 export const DEFAULT_FORMAT: FormatOptions = { unit: 'percent-decimal' };
 export const DEFAULT_MAX_PERCENT = 100;
 export const DEFAULT_MAX_PERCENT_DECIMAL = 1;
+export const DEFAULT_RING_START_ANGLE = 90;
+export const DEFAULT_RING_END_ANGLE = -270;
 
 /**
  * The schema for a GaugeChart panel.
  */
 export interface GaugeChartDefinition extends Definition<GaugeChartOptions> {
   kind: 'GaugeChart';
+}
+
+export type GaugeChartMode = 'classic' | 'ring';
+
+export type GaugeRingLayout = 'stack' | 'concentric';
+
+export interface GaugeRingOptions {
+  layout?: GaugeRingLayout;
+  showThresholds?: boolean;
+  startAngle?: number;
+  endAngle?: number;
+  thickness?: number;
+  roundCap?: boolean;
 }
 
 /**
@@ -35,6 +50,8 @@ export interface GaugeChartOptions {
   thresholds?: ThresholdOptions;
   max?: number;
   legend?: { show?: boolean };
+  mode?: GaugeChartMode;
+  ring?: GaugeRingOptions;
 }
 
 export type GaugeChartOptionsEditorProps = OptionsEditorProps<GaugeChartOptions>;

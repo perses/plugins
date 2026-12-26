@@ -1,0 +1,8 @@
+{
+  "kind": "GaugeChart",
+  "spec": {
+    "calculation": "last-number",
+    "mode": "ring",
+    "ring": { "startAngle": 90, "endAngle": 90 }
+  }
+}

@@ -1,8 +1,8 @@
 module github.com/perses/plugins/logstable
 
-go 1.27.3
+go 1.27.5
 
-require github.com/perses/perses v0.55.1
+require github.com/perses/perses v0.55.2
 
 require (
 	github.com/kr/pretty v0.3.1 // indirect
