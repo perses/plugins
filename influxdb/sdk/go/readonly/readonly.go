@@ -11,8 +11,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Package client checks queries before they are sent to InfluxDB.
-package client
+// Package readonly checks queries before they are sent to InfluxDB. It is compiled to WebAssembly for the browser, so
+// it must not depend on more than the check needs.
+package readonly
 
 import (
 	"errors"

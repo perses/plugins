@@ -20,12 +20,12 @@ package main
 import (
 	"syscall/js"
 
-	"github.com/perses/plugins/influxdb/sdk/go/client"
+	"github.com/perses/plugins/influxdb/sdk/go/readonly"
 )
 
 func main() {
 	js.Global().Set("persesAssertReadOnlyInfluxQL", js.FuncOf(func(_ js.Value, args []js.Value) any {
-		if err := client.AssertReadOnlyInfluxQL(args[0].String()); err != nil {
+		if err := readonly.AssertReadOnlyInfluxQL(args[0].String()); err != nil {
 			return err.Error()
 		}
 		return ""

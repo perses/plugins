@@ -11,13 +11,13 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package client_test
+package readonly_test
 
 import (
 	"strings"
 	"testing"
 
-	"github.com/perses/plugins/influxdb/sdk/go/client"
+	"github.com/perses/plugins/influxdb/sdk/go/readonly"
 )
 
 // The cases of src/model/read-only-influxql.test.ts, and queries which the TypeScript check gets wrong.
@@ -34,7 +34,7 @@ func TestAssertReadOnlyInfluxQL(t *testing.T) {
 		`SELECT * FROM "mydb"."rp"./c;pu/`,
 		"SELECT * FROM mydb../c;pu/",
 	} {
-		if err := client.AssertReadOnlyInfluxQL(query); err != nil {
+		if err := readonly.AssertReadOnlyInfluxQL(query); err != nil {
 			t.Errorf("%q: %v", query, err)
 		}
 	}
@@ -64,7 +64,7 @@ func TestAssertReadOnlyInfluxQL(t *testing.T) {
 		`SELECT v../ 2 FROM m WHERE h =~ /"a/; DROP DATABASE victim -- /`,
 		"EXPLAIN SELECT v INTO c FROM m",
 	} {
-		err := client.AssertReadOnlyInfluxQL(query)
+		err := readonly.AssertReadOnlyInfluxQL(query)
 		if err == nil || !strings.Contains(err.Error(), "only read-only queries are allowed") {
 			t.Errorf("%q: %v", query, err)
 		}
