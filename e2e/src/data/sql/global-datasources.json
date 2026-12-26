@@ -1,0 +1,56 @@
+[
+  {
+    "kind": "GlobalDatasource",
+    "metadata": {
+      "name": "sql-global-postgres"
+    },
+    "spec": {
+      "default": true,
+      "plugin": {
+        "kind": "SQLDatasource",
+        "spec": {
+          "proxy": {
+            "kind": "SQLProxy",
+            "spec": {
+              "driver": "postgres",
+              "host": "127.0.0.1:5432",
+              "database": "perses_test",
+              "secret": "sql-credentials",
+              "postgres": {
+                "sslMode": "disable"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "kind": "GlobalDatasource",
+    "metadata": {
+      "name": "sql-global-mariadb"
+    },
+    "spec": {
+      "default": false,
+      "plugin": {
+        "kind": "SQLDatasource",
+        "spec": {
+          "proxy": {
+            "kind": "SQLProxy",
+            "spec": {
+              "driver": "mariadb",
+              "host": "127.0.0.1:3307",
+              "database": "perses_test",
+              "secret": "sql-credentials",
+              "mariadb": {
+                "params": {
+                  "tls": "false"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+]

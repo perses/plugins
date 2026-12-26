@@ -1,0 +1,16 @@
+{
+  "kind": "SQLDatasource",
+  "spec": {
+    "proxy": {
+      "kind": "SQLProxy",
+      "spec": {
+        "driver": "mysql",
+        "host": "localhost:3306",
+        "database": "metrics",
+        "mysql": {
+          "readTimeout": "5s"
+        }
+      }
+    }
+  }
+}

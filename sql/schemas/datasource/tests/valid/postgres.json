@@ -1,0 +1,19 @@
+{
+  "kind": "SQLDatasource",
+  "spec": {
+    "proxy": {
+      "kind": "SQLProxy",
+      "spec": {
+        "driver": "postgres",
+        "host": "localhost:5432",
+        "database": "metrics",
+        "secret": "db",
+        "postgres": {
+          "sslMode": "require",
+          "maxConns": 10,
+          "connectTimeout": "30s"
+        }
+      }
+    }
+  }
+}
