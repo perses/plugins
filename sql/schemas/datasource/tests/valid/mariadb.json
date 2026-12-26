@@ -1,0 +1,16 @@
+{
+  "kind": "SQLDatasource",
+  "spec": {
+    "proxy": {
+      "kind": "SQLProxy",
+      "spec": {
+        "driver": "mariadb",
+        "host": "localhost:3307",
+        "database": "metrics",
+        "mariadb": {
+          "readTimeout": "5s"
+        }
+      }
+    }
+  }
+}
