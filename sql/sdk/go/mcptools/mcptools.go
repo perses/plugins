@@ -222,7 +222,9 @@ func describeTable(ctx context.Context, env toolset.Env, input describeInput) (a
 	if !validName.MatchString(input.Table) || (input.Schema != "" && !validName.MatchString(input.Schema)) {
 		return nil, errors.New("table and schema names can't be empty nor contain quotes, backslashes or control characters")
 	}
+	var postgres bool
 	ref, result, err := run(ctx, env, func(driver datasourceSQL.Driver) string {
+		postgres = driver == datasourceSQL.DriverPostgreSQL
 		where := scope(driver) + " AND table_name = '" + input.Table + "'"
 		if input.Schema != "" {
 			where += " AND table_schema = '" + input.Schema + "'"
@@ -237,7 +239,11 @@ func describeTable(ctx context.Context, env toolset.Env, input describeInput) (a
 		return nil, discoveryError(err)
 	}
 	if len(result.Rows) == 0 {
-		return nil, fmt.Errorf("no table %q found in %s: list the tables with %s (a PostgreSQL materialized view is not listed, but can be queried)", input.Table, ref, ListTablesToolName)
+		hint := ""
+		if postgres {
+			hint = " (a PostgreSQL materialized view is not listed, but can be queried)"
+		}
+		return nil, fmt.Errorf("no table %q found in %s: list the tables with %s%s", input.Table, ref, ListTablesToolName, hint)
 	}
 	columns := make([]column, len(result.Rows))
 	for i, row := range result.Rows {
