@@ -59,7 +59,7 @@ func TestListTables(t *testing.T) {
 	const columns = "SELECT table_schema AS schema_name, table_name AS table_name, table_type AS table_type FROM information_schema.tables WHERE "
 	const order = " ORDER BY table_schema, table_name"
 	for driver, scope := range map[string]string{
-		"postgres": "table_schema NOT IN ('pg_catalog', 'information_schema')",
+		"postgres": "table_schema NOT IN ('pg_catalog', 'information_schema') AND table_schema NOT LIKE '%timescaledb%'",
 		"mysql":    "table_schema = DATABASE()",
 		"mariadb":  "table_schema = DATABASE()",
 	} {
@@ -91,7 +91,7 @@ func TestDescribeTable(t *testing.T) {
 		t.Errorf("result = %s, want %s", got, want)
 	}
 	wantQuery := "SELECT table_schema AS schema_name, table_name AS table_name, column_name AS column_name, data_type AS data_type, is_nullable AS is_nullable " +
-		"FROM information_schema.columns WHERE table_schema NOT IN ('pg_catalog', 'information_schema') AND table_name = 'my-table é' " +
+		"FROM information_schema.columns WHERE table_schema NOT IN ('pg_catalog', 'information_schema') AND table_schema NOT LIKE '%timescaledb%' AND table_name = 'my-table é' " +
 		"AND table_schema = 'public' ORDER BY table_schema, table_name, ordinal_position"
 	if len(db.queries) != 1 || db.queries[0] != wantQuery {
 		t.Errorf("queries = %q", db.queries)
