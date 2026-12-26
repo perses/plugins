@@ -1,0 +1,7 @@
+{
+  "kind": "InfluxDBTimeSeriesQuery",
+  "spec": {
+    "query": "x",
+    "queryLanguage": "promql"
+  }
+}
