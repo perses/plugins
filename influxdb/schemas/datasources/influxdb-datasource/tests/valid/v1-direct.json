@@ -1,0 +1,8 @@
+{
+  "kind": "InfluxDBDatasource",
+  "spec": {
+    "version": "v1",
+    "database": "testdb",
+    "directUrl": "http://localhost:8086"
+  }
+}
