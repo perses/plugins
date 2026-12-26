@@ -248,8 +248,8 @@ percli plugin start .
 
 ### Upgrading the test databases
 
-The volumes of the test databases outlive the containers. After a change of the image versions, remove them with
-`make db-clean` and start again. The data is generated on the first start.
+The data is generated when a database starts for the first time. `make db-down` discards it, so the next `make db-up`
+starts with fresh data.
 
 ### Testing
 

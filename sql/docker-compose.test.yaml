@@ -1,4 +1,14 @@
+# Test databases of the SQL plugin, for `make db-up` and, included by .github/dev/docker-compose.ci.yml, for CI.
+# Test use only: well-known credentials, and only reachable from this machine.
 services:
+  # Creates the certificates of the databases and of the datasources which use TLS
+  sql-certs:
+    image: mariadb:11.8.10
+    entrypoint: ['bash', '/generate-certs.sh']
+    volumes:
+      - ./test-data/generate-certs.sh:/generate-certs.sh:ro
+      - sql-certs:/certs
+
   # PostgreSQL with TimescaleDB for time-series testing
   postgres:
     image: timescale/timescaledb:2.32.3-pg16
@@ -7,12 +17,27 @@ services:
       POSTGRES_DB: perses_test
       POSTGRES_USER: perses
       POSTGRES_PASSWORD: perses_test_password
+    command:
+      - postgres
+      - -c
+      - ssl=on
+      - -c
+      - ssl_ca_file=/certs/ca.crt
+      - -c
+      - ssl_cert_file=/certs/server.crt
+      - -c
+      - ssl_key_file=/certs/postgres.key
+    depends_on:
+      sql-certs:
+        condition: service_completed_successfully
     ports:
       - '127.0.0.1:5432:5432'
     volumes:
       - ./test-data/postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql
       - ./test-data/postgres/sample-data.sql:/docker-entrypoint-initdb.d/02-sample-data.sql
-      - postgres-data:/var/lib/postgresql/data
+      - ./test-data/postgres/e2e.sql:/docker-entrypoint-initdb.d/20-e2e.sql:ro
+      - ./test-data/postgres-hba.sh:/docker-entrypoint-initdb.d/30-hba.sh:ro
+      - sql-certs:/certs:ro
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U perses -d perses_test']
       interval: 5s
@@ -28,12 +53,17 @@ services:
       MYSQL_DATABASE: perses_test
       MYSQL_USER: perses
       MYSQL_PASSWORD: perses_test_password
+    command: ['--ssl-ca=/certs/ca.crt', '--ssl-cert=/certs/server.crt', '--ssl-key=/certs/mysql.key']
+    depends_on:
+      sql-certs:
+        condition: service_completed_successfully
     ports:
       - '127.0.0.1:3306:3306'
     volumes:
       - ./test-data/mysql/init.sql:/docker-entrypoint-initdb.d/01-init.sql
       - ./test-data/mysql/sample-data.sql:/docker-entrypoint-initdb.d/02-sample-data.sql
-      - mysql-data:/var/lib/mysql
+      - ./test-data/mysql/e2e.sql:/docker-entrypoint-initdb.d/20-e2e.sql:ro
+      - sql-certs:/certs:ro
     healthcheck:
       test: ['CMD', 'mysqladmin', 'ping', '-h', '127.0.0.1', '-u', 'root', '-proot_password']
       interval: 5s
@@ -49,20 +79,26 @@ services:
       MARIADB_DATABASE: perses_test
       MARIADB_USER: perses
       MARIADB_PASSWORD: perses_test_password
+    command: ['--ssl-ca=/certs/ca.crt', '--ssl-cert=/certs/server.crt', '--ssl-key=/certs/mysql.key']
+    depends_on:
+      sql-certs:
+        condition: service_completed_successfully
     ports:
       - '127.0.0.1:3307:3306'
     volumes:
       - ./test-data/mariadb/init.sql:/docker-entrypoint-initdb.d/01-init.sql
       - ./test-data/mariadb/sample-data.sql:/docker-entrypoint-initdb.d/02-sample-data.sql
-      - mariadb-data:/var/lib/mysql
+      - ./test-data/mysql/e2e.sql:/docker-entrypoint-initdb.d/20-e2e.sql:ro
+      - sql-certs:/certs:ro
     healthcheck:
       test: ['CMD', 'healthcheck.sh', '--connect', '--innodb_initialized']
       interval: 5s
       timeout: 5s
       retries: 60
 
-  # Adminer for database management UI
+  # Adminer for database management UI, not started in CI
   adminer:
+    profiles: [ui]
     image: adminer:5.5.1
     container_name: perses-sql-test-adminer
     ports:
@@ -75,6 +111,4 @@ services:
       ADMINER_DEFAULT_SERVER: postgres
 
 volumes:
-  postgres-data:
-  mysql-data:
-  mariadb-data:
+  sql-certs:

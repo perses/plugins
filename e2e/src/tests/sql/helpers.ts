@@ -14,7 +14,7 @@
 import { expect } from '@playwright/test';
 import type { APIRequestContext, Locator, Page, TestInfo } from '@playwright/test';
 
-// Provisioned from e2e/src/data/sql. The databases are seeded by .github/dev/sql.
+// Provisioned from e2e/src/data/sql. The databases are seeded by the e2e.sql files in sql/test-data.
 export const PROJECT = 'e2esql';
 export const SECRET = 'sql-credentials';
 

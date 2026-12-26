@@ -1,3 +1,7 @@
+# The databases of the SQL plugin tests, shared with `make db-up` in sql/
+include:
+  - ../../sql/docker-compose.test.yaml
+
 services:
   perses:
     image: persesdev/perses:main-2026-12-22-8f307597-distroless-debug
@@ -23,90 +27,3 @@ services:
         condition: service_healthy
       mariadb:
         condition: service_healthy
-
-  # Creates the certificates of the databases and of the datasources which use TLS
-  sql-certs:
-    image: mariadb:11.8.10
-    entrypoint: ['bash', '/generate-certs.sh']
-    volumes:
-      - ./sql/generate-certs.sh:/generate-certs.sh:ro
-      - sql-certs:/certs
-
-  # Databases of the SQL plugin tests
-  postgres:
-    image: timescale/timescaledb:2.32.3-pg16
-    environment:
-      POSTGRES_DB: perses_test
-      POSTGRES_USER: perses
-      POSTGRES_PASSWORD: perses_test_password
-    command:
-      - postgres
-      - -c
-      - ssl=on
-      - -c
-      - ssl_ca_file=/certs/ca.crt
-      - -c
-      - ssl_cert_file=/certs/server.crt
-      - -c
-      - ssl_key_file=/certs/postgres.key
-    depends_on:
-      sql-certs:
-        condition: service_completed_successfully
-    ports:
-      - '127.0.0.1:5432:5432'
-    volumes:
-      - ./sql/postgres.sql:/docker-entrypoint-initdb.d/20-e2e.sql:ro
-      - ./sql/postgres-hba.sh:/docker-entrypoint-initdb.d/30-hba.sh:ro
-      - sql-certs:/certs:ro
-    healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U perses -d perses_test']
-      interval: 5s
-      timeout: 5s
-      retries: 60
-
-  mysql:
-    image: mysql:8.4.13
-    environment:
-      MYSQL_ROOT_PASSWORD: root_password
-      MYSQL_DATABASE: perses_test
-      MYSQL_USER: perses
-      MYSQL_PASSWORD: perses_test_password
-    command: ['--ssl-ca=/certs/ca.crt', '--ssl-cert=/certs/server.crt', '--ssl-key=/certs/mysql.key']
-    depends_on:
-      sql-certs:
-        condition: service_completed_successfully
-    ports:
-      - '127.0.0.1:3306:3306'
-    volumes:
-      - ./sql/mysql.sql:/docker-entrypoint-initdb.d/20-e2e.sql:ro
-      - sql-certs:/certs:ro
-    healthcheck:
-      test: ['CMD', 'mysqladmin', 'ping', '-h', '127.0.0.1', '-u', 'root', '-proot_password']
-      interval: 5s
-      timeout: 5s
-      retries: 60
-
-  mariadb:
-    image: mariadb:11.8.10
-    environment:
-      MARIADB_ROOT_PASSWORD: root_password
-      MARIADB_DATABASE: perses_test
-      MARIADB_USER: perses
-      MARIADB_PASSWORD: perses_test_password
-    command: ['--ssl-ca=/certs/ca.crt', '--ssl-cert=/certs/server.crt', '--ssl-key=/certs/mysql.key']
-    depends_on:
-      sql-certs:
-        condition: service_completed_successfully
-    ports:
-      - '127.0.0.1:3307:3306'
-    volumes:
-      - ./sql/mysql.sql:/docker-entrypoint-initdb.d/20-e2e.sql:ro
-      - sql-certs:/certs:ro
-    healthcheck:
-      test: ['CMD', 'healthcheck.sh', '--connect', '--innodb_initialized']
-      interval: 5s
-      timeout: 5s
-      retries: 60
-
-volumes:
-  sql-certs:

@@ -22,8 +22,10 @@ help: ## Show this help message
 	@awk 'BEGIN {FS = ":.*?## "} /^[a-zA-Z_-]+:.*?## / {printf "  %-20s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 # Database Management
+COMPOSE = docker compose -f docker-compose.test.yaml --profile ui
+
 db-up: ## Start all test databases
-	docker compose -f docker-compose.test.yaml up -d --wait
+	$(COMPOSE) up -d --wait
 	@echo "Databases are ready!"
 	@echo ""
 	@echo "PostgreSQL: localhost:5432"
@@ -31,21 +33,21 @@ db-up: ## Start all test databases
 	@echo "MariaDB:    localhost:3307"
 	@echo "Adminer UI: http://localhost:8081"
 
-db-down: ## Stop all test databases
-	docker compose -f docker-compose.test.yaml down
+db-down: ## Stop all test databases and discard their data
+	$(COMPOSE) down -v
 
 db-restart: ## Restart all test databases
-	docker compose -f docker-compose.test.yaml restart
+	$(COMPOSE) restart
 
 db-logs: ## Show database logs
-	docker compose -f docker-compose.test.yaml logs -f
+	$(COMPOSE) logs -f
 
 db-clean: ## Stop and remove all databases and volumes
-	docker compose -f docker-compose.test.yaml down -v
+	$(COMPOSE) down -v
 	@echo "All database containers and volumes removed"
 
 db-status: ## Show status of database containers
-	docker compose -f docker-compose.test.yaml ps
+	$(COMPOSE) ps
 
 # Testing
 test: ## Run all tests

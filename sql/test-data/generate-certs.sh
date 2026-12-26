@@ -12,9 +12,14 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Creates the certificates of the SQL plugin end-to-end tests. They only exist in the volume of the test containers.
+# Creates the certificates of the SQL plugin test databases. They only exist in the volume of the test containers.
 set -euo pipefail
 cd /certs
+
+# This runs again with every `docker compose up`: keep certificates which the running databases may have loaded
+if [[ -f mysql.key ]] && openssl x509 -checkend 86400 -noout -in ca.crt >/dev/null; then
+  exit 0
+fi
 
 authority() {
   openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj "/CN=$2" -keyout "$1.key" -out "$1.crt" 2>/dev/null
