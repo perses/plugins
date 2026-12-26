@@ -219,6 +219,20 @@ and keep the database server on UTC if you filter a `TIMESTAMP` column of MySQL 
 - TLS/SSL support
 - Connection, read and write timeouts
 
+## MCP tools
+
+The Go package `sdk/go/mcptools` provides the tools of the SQL datasources for the
+[Perses MCP server](https://github.com/perses/mcp-server). The datasource needs a SQL proxy.
+
+| Tool | What it does |
+|------|--------------|
+| `perses_list_sql_tables` | Lists the tables and views |
+| `perses_describe_sql_table` | Lists the columns of a table, with their types |
+| `perses_query_sql` | Runs a read-only query and returns up to 1000 rows |
+
+Dashboard macros and variables are not available in `perses_query_sql`. As in dashboards, a query that fails only
+returns "internal server error": the reason is in the logs of the Perses server.
+
 ## Development
 
 ### Prerequisites

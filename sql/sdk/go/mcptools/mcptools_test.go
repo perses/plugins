@@ -21,6 +21,7 @@ import (
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/perses/mcp-server/sdk/toolset"
 	"github.com/perses/mcp-server/sdk/toolset/toolsettest"
 	"github.com/perses/plugins/sql/sdk/go/mcptools"
 )
@@ -111,5 +112,35 @@ func TestDescribeTable(t *testing.T) {
 	res, got = toolsettest.CallTool(t, session, mcptools.DescribeTableToolName, map[string]any{"table": "missing"})
 	if !res.IsError || !strings.Contains(got, mcptools.ListTablesToolName) {
 		t.Errorf("missing table = %s", got)
+	}
+}
+
+func TestQuery(t *testing.T) {
+	db := &database{response: `{"columns":[{"name":"id","type":"INT8"},{"name":"note","type":"TEXT"}],
+		"rows":[{"id":9007199254740993,"note":"a<b"},{"id":2,"note":null},{"id":3,"note":"c"}]}`}
+	session := connect(t, "postgres", db)
+	const query = "SELECT id, note FROM t WHERE note <> '--'"
+	res, got := toolsettest.CallTool(t, session, mcptools.QueryToolName, map[string]any{"query": query, "limit": 2})
+	want := `{"datasource":{"name":"db"},"columns":[{"name":"id","type":"INT8"},{"name":"note","type":"TEXT"}],"rows":[[9007199254740993,"a<b"],[2,null]],"total":3,"returned":2,"truncated":true}`
+	if res.IsError || got != want {
+		t.Errorf("result = %s, want %s", got, want)
+	}
+	if len(db.queries) != 1 || db.queries[0] != query {
+		t.Errorf("queries = %q", db.queries)
+	}
+	if res, got = toolsettest.CallTool(t, session, mcptools.QueryToolName, map[string]any{"query": "  "}); !res.IsError || len(db.queries) != 1 {
+		t.Errorf("blank query = %s, queries = %q", got, db.queries)
+	}
+
+	db.response = `{"columns":[{"name":"id","type":"INT8"},{"name":"id","type":"INT8"}],"rows":[{"id":2}]}`
+	res, got = toolsettest.CallTool(t, session, mcptools.QueryToolName, map[string]any{"query": "SELECT a.id, b.id FROM a, b"})
+	if res.IsError || !strings.Contains(got, `"warnings":[`) || !strings.Contains(got, "alias") {
+		t.Errorf("duplicate columns = %s", got)
+	}
+
+	db.response = `{"rows":[{"a":"` + strings.Repeat("x", toolset.MaxBodyBytes) + `"}]}`
+	res, got = toolsettest.CallTool(t, session, mcptools.QueryToolName, map[string]any{"query": "SELECT a FROM t"})
+	if !res.IsError || !strings.Contains(got, "LIMIT") {
+		t.Errorf("large response = %.200s", got)
 	}
 }
