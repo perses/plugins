@@ -59,7 +59,7 @@ func TestListTables(t *testing.T) {
 	const columns = "SELECT table_schema AS schema_name, table_name AS table_name, table_type AS table_type FROM information_schema.tables WHERE "
 	const order = " ORDER BY table_schema, table_name"
 	for driver, scope := range map[string]string{
-		"postgres": "table_schema NOT IN ('pg_catalog', 'information_schema') AND table_schema NOT LIKE '%timescaledb%'",
+		"postgres": "table_schema NOT IN ('pg_catalog', 'information_schema') AND table_schema NOT IN ('timescaledb_information', 'timescaledb_experimental') AND table_schema NOT LIKE '\\_timescaledb\\_%'",
 		"mysql":    "table_schema = DATABASE()",
 		"mariadb":  "table_schema = DATABASE()",
 	} {
@@ -86,12 +86,12 @@ func TestDescribeTable(t *testing.T) {
 		{"schema_name":"public","table_name":"my-table é","column_name":"at","data_type":"timestamp","is_nullable":"YES"}]}`}
 	session := connect(t, "postgres", db)
 	res, got := toolsettest.CallTool(t, session, mcptools.DescribeTableToolName, map[string]any{"table": "my-table é", "schema": "public"})
-	want := `{"datasource":{"name":"db"},"columns":[{"schema":"public","table":"my-table é","name":"id","type":"bigint","nullable":false},{"schema":"public","table":"my-table é","name":"at","type":"timestamp","nullable":true}]}`
+	want := `{"datasource":{"name":"db"},"columns":[{"schema":"public","table":"my-table é","name":"id","type":"bigint","nullable":false},{"schema":"public","table":"my-table é","name":"at","type":"timestamp","nullable":true}],"total":2,"returned":2,"truncated":false}`
 	if res.IsError || got != want {
 		t.Errorf("result = %s, want %s", got, want)
 	}
 	wantQuery := "SELECT table_schema AS schema_name, table_name AS table_name, column_name AS column_name, data_type AS data_type, is_nullable AS is_nullable " +
-		"FROM information_schema.columns WHERE table_schema NOT IN ('pg_catalog', 'information_schema') AND table_schema NOT LIKE '%timescaledb%' AND table_name = 'my-table é' " +
+		"FROM information_schema.columns WHERE table_schema NOT IN ('pg_catalog', 'information_schema') AND table_schema NOT IN ('timescaledb_information', 'timescaledb_experimental') AND table_schema NOT LIKE '\\_timescaledb\\_%' AND table_name = 'my-table é' " +
 		"AND table_schema = 'public' ORDER BY table_schema, table_name, ordinal_position"
 	if len(db.queries) != 1 || db.queries[0] != wantQuery {
 		t.Errorf("queries = %q", db.queries)
@@ -108,9 +108,14 @@ func TestDescribeTable(t *testing.T) {
 		t.Errorf("invalid names reached the database: %q", db.queries[1:])
 	}
 
+	res, got = toolsettest.CallTool(t, session, mcptools.DescribeTableToolName, map[string]any{"table": "my-table é", "limit": 1})
+	if res.IsError || !strings.Contains(got, `"total":2,"returned":1,"truncated":true`) {
+		t.Errorf("limited columns = %s", got)
+	}
+
 	db.response = `{"rows":[]}`
 	res, got = toolsettest.CallTool(t, session, mcptools.DescribeTableToolName, map[string]any{"table": "missing"})
-	if !res.IsError || !strings.Contains(got, mcptools.ListTablesToolName) {
+	if !res.IsError || !strings.Contains(got, mcptools.ListTablesToolName) || !strings.Contains(got, "materialized view") {
 		t.Errorf("missing table = %s", got)
 	}
 }

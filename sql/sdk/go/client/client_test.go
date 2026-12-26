@@ -105,7 +105,7 @@ func TestQuery(t *testing.T) {
 func TestQueryError(t *testing.T) {
 	for status, want := range map[int]string{
 		http.StatusBadRequest:          "only read-only queries",
-		http.StatusInternalServerError: "does not report why",
+		http.StatusInternalServerError: "the query or the connection to the database failed",
 	} {
 		c := resolve(t, func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(status)
