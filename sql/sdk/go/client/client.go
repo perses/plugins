@@ -124,7 +124,7 @@ func (c *Client) query(ctx context.Context, query string) (*Response, error) {
 		}
 		httpErr := &toolset.HTTPError{Status: resp.Status, Message: toolset.ErrorMessage(message)}
 		if resp.StatusCode == http.StatusInternalServerError {
-			return nil, fmt.Errorf("%w (the SQL proxy does not report why a query failed: check the tables and columns it names; the details are in the logs of the Perses server)", httpErr)
+			return nil, fmt.Errorf("%w (the SQL proxy does not report why: the query or the connection to the database failed; the details are in the logs of the Perses server)", httpErr)
 		}
 		return nil, httpErr
 	}

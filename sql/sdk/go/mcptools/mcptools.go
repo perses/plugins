@@ -39,6 +39,9 @@ const (
 	defaultListLimit = 100
 	maxListLimit     = 500
 
+	defaultColumnsLimit = 500
+	maxColumnsLimit     = 1000
+
 	QueryToolName    = "perses_query_sql"
 	defaultRowsLimit = 100
 	maxRowsLimit     = 1000
@@ -57,15 +60,16 @@ func Toolset() *toolset.Toolset {
 		DisplayName: "SQL",
 		Parse:       client.Parse,
 		Tools: []toolset.Tool{
-			toolset.NewTool(readOnlyTool(ListTablesToolName, "List the tables and views of a SQL datasource (PostgreSQL, MySQL or MariaDB).",
+			toolset.NewTool(readOnlyTool(ListTablesToolName, "List the tables and views of a SQL datasource (PostgreSQL, MySQL or MariaDB). PostgreSQL materialized views are not listed.",
 				map[string]*jsonschema.Schema{
 					"search": stringSchema("Case-insensitive substring filter on the schema-qualified name."),
 					"limit":  limitSchema(defaultListLimit, maxListLimit),
 				}, nil), listTables),
-			toolset.NewTool(readOnlyTool(DescribeTableToolName, "List the columns of a table or view of a SQL datasource, with their types.",
+			toolset.NewTool(readOnlyTool(DescribeTableToolName, "List the columns of a table or view of a SQL datasource, with their types. PostgreSQL materialized views are not covered.",
 				map[string]*jsonschema.Schema{
 					"table":  {Type: "string", Pattern: namePattern, Description: "Table name, without schema, in its exact case."},
 					"schema": {Type: "string", Pattern: namePattern, Description: "Schema of the table. Defaults to all schemas in scope."},
+					"limit":  limitSchema(defaultColumnsLimit, maxColumnsLimit),
 				}, []string{"table"}), describeTable),
 			toolset.NewTool(readOnlyTool(QueryToolName, "Run a read-only query on a SQL datasource, written in the dialect of its database. "+
 				"Dashboard macros such as $__timeFilter and dashboard variables are not available: write the values in the query. "+
@@ -138,6 +142,7 @@ type tablesOutput struct {
 type describeInput struct {
 	Table  string `json:"table"`
 	Schema string `json:"schema,omitempty"`
+	Limit  int    `json:"limit,omitempty"`
 }
 
 type column struct {
@@ -151,13 +156,16 @@ type column struct {
 type columnsOutput struct {
 	Datasource toolset.Ref `json:"datasource"`
 	Columns    []column    `json:"columns"`
+	page
 }
 
 // scope is the condition that keeps the tables of the user in information_schema.
 func scope(driver datasourceSQL.Driver) string {
 	if driver == datasourceSQL.DriverPostgreSQL {
-		// TimescaleDB keeps its own tables in schemas named after it: they would crowd out those of the user.
-		return "table_schema NOT IN ('pg_catalog', 'information_schema') AND table_schema NOT LIKE '%timescaledb%'"
+		// The schemas of TimescaleDB would crowd out the tables of the user. They are named one by one, or by their
+		// "_timescaledb_" prefix, so that a schema of the user with "timescaledb" in its name stays visible.
+		return "table_schema NOT IN ('pg_catalog', 'information_schema') " +
+			`AND table_schema NOT IN ('timescaledb_information', 'timescaledb_experimental') AND table_schema NOT LIKE '\_timescaledb\_%'`
 	}
 	return "table_schema = DATABASE()"
 }
@@ -223,10 +231,13 @@ func describeTable(ctx context.Context, env toolset.Env, input describeInput) (a
 			"FROM information_schema.columns WHERE " + where + " ORDER BY table_schema, table_name, ordinal_position"
 	})
 	if err != nil {
+		if errors.Is(err, toolset.ErrResponseTooLarge) && input.Schema == "" {
+			err = fmt.Errorf("%w: pass the schema of the table", err)
+		}
 		return nil, discoveryError(err)
 	}
 	if len(result.Rows) == 0 {
-		return nil, fmt.Errorf("no table %q found in %s: list the tables with %s", input.Table, ref, ListTablesToolName)
+		return nil, fmt.Errorf("no table %q found in %s: list the tables with %s (a PostgreSQL materialized view is not listed, but can be queried)", input.Table, ref, ListTablesToolName)
 	}
 	columns := make([]column, len(result.Rows))
 	for i, row := range result.Rows {
@@ -235,7 +246,9 @@ func describeTable(ctx context.Context, env toolset.Env, input describeInput) (a
 			Type: text(row, "data_type"), Nullable: text(row, "is_nullable") == "YES",
 		}
 	}
-	return &columnsOutput{Datasource: ref, Columns: columns}, nil
+	// Without schema, the tables of the same name of all schemas are described.
+	columns, resultPage := truncate(columns, input.Limit, defaultColumnsLimit, maxColumnsLimit)
+	return &columnsOutput{Datasource: ref, Columns: columns, page: resultPage}, nil
 }
 
 type queryInput struct {

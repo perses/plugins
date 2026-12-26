@@ -230,6 +230,7 @@ The Go package `sdk/go/mcptools` provides the tools of the SQL datasources for t
 | `perses_describe_sql_table` | Lists the columns of a table, with their types |
 | `perses_query_sql` | Runs a read-only query and returns up to 1000 rows |
 
+PostgreSQL materialized views are not listed nor described, but `perses_query_sql` can read them.
 Dashboard macros and variables are not available in `perses_query_sql`. As in dashboards, a query that fails only
 returns "internal server error": the reason is in the logs of the Perses server.
 
