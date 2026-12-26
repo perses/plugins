@@ -41,6 +41,10 @@ Everyone who can edit a dashboard can run queries with these credentials, so giv
 rejects InfluxQL which is not a single `SELECT` (without `INTO`), `SHOW` or `EXPLAIN` statement, but whoever can reach
 the datasource can send requests without the plugin, and SQL and Flux queries are not inspected.
 
+InfluxQL is read by the parser of InfluxDB 1.x, compiled to WebAssembly and loaded with the first InfluxQL query (about
+1.4 MB compressed). InfluxQL which only InfluxDB 3 understands is refused too. A `Content-Security-Policy` of the UI
+must allow WebAssembly with `'unsafe-eval'`, as the default one does, or `'wasm-unsafe-eval'`.
+
 | Server       | Protection against writes                                                                                                                                  |
 |--------------|------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | InfluxDB 1.x | only the permissions of the user: give it `READ` on the database and nothing else. Without authentication, statements such as `DROP DATABASE` are executed |

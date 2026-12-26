@@ -11,8 +11,19 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import { resolve } from 'node:path';
+
+import { mergeConfig } from 'vitest/config';
+
 import { definePackageVitestConfig } from '../vitest.shared.ts';
 
-export default definePackageVitestConfig({
-  packageDir: import.meta.dirname,
+export default mergeConfig(definePackageVitestConfig({ packageDir: import.meta.dirname }), {
+  resolve: {
+    alias: [
+      {
+        find: /^\.\/read-only-wasm-source$/,
+        replacement: resolve(import.meta.dirname, 'src/model/read-only-wasm-source.test.node.ts'),
+      },
+    ],
+  },
 });

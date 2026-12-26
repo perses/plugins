@@ -31,6 +31,8 @@ jobs:
       - uses: ./.github/perses-ci/actions/setup_environment
         with:
           enable_npm: true
+          # The InfluxDB plugin compiles a part of its check of InfluxQL from Go.
+          enable_go: true
       - run: npm ci
       - run: npm run test
 
@@ -58,6 +60,7 @@ jobs:
       - uses: ./.github/perses-ci/actions/setup_environment
         with:
           enable_npm: true
+          enable_go: true
       - run: npm ci
       - run: npm install --no-save react@^19 react-dom@^19 @types/react@^19 @types/react-dom@^19
       # Fail fast if peer resolution silently kept React 18.

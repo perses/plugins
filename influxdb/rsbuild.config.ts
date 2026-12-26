@@ -17,6 +17,8 @@ export default createConfigForPlugin({
   name: 'InfluxDB',
   rsbuildConfig: {
     server: { port: 3137 },
+    // Next to the other assets, in a folder which the npm package ships.
+    output: { distPath: { wasm: '__mf/wasm' } },
   },
   moduleFederation: {
     exposes: {
