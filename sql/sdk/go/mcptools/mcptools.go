@@ -11,7 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Package mcptools provides the MCP tools of the SQL datasources: discovery of the tables and their columns.
+// Package mcptools provides the MCP tools of the SQL datasources: discovery of the tables and their columns, and read-only queries.
 package mcptools
 
 import (
@@ -38,6 +38,10 @@ const (
 
 	defaultListLimit = 100
 	maxListLimit     = 500
+
+	QueryToolName    = "perses_query_sql"
+	defaultRowsLimit = 100
+	maxRowsLimit     = 1000
 )
 
 // A name is placed between single quotes in a query: without quote nor backslash, it can't end the string.
@@ -63,6 +67,13 @@ func Toolset() *toolset.Toolset {
 					"table":  {Type: "string", Pattern: namePattern, Description: "Table name, without schema, in its exact case."},
 					"schema": {Type: "string", Pattern: namePattern, Description: "Schema of the table. Defaults to all schemas in scope."},
 				}, []string{"table"}), describeTable),
+			toolset.NewTool(readOnlyTool(QueryToolName, "Run a read-only query on a SQL datasource, written in the dialect of its database. "+
+				"Dashboard macros such as $__timeFilter and dashboard variables are not available: write the values in the query. "+
+				"Add a LIMIT to large queries, and find the tables with "+ListTablesToolName+".",
+				map[string]*jsonschema.Schema{
+					"query": stringSchema("The SQL query. It must only read."),
+					"limit": limitSchema(defaultRowsLimit, maxRowsLimit),
+				}, []string{"query"}), runQuery),
 		},
 	}
 }
@@ -224,4 +235,51 @@ func describeTable(ctx context.Context, env toolset.Env, input describeInput) (a
 		}
 	}
 	return &columnsOutput{Datasource: ref, Columns: columns}, nil
+}
+
+type queryInput struct {
+	Query string `json:"query"`
+	Limit int    `json:"limit,omitempty"`
+}
+
+type queryOutput struct {
+	Datasource toolset.Ref     `json:"datasource"`
+	Columns    []client.Column `json:"columns"`
+	// Rows are the values of the rows, in the order of Columns.
+	Rows [][]any `json:"rows"`
+	page
+	Warnings []string `json:"warnings,omitempty"`
+}
+
+func runQuery(ctx context.Context, env toolset.Env, input queryInput) (any, error) {
+	if strings.TrimSpace(input.Query) == "" {
+		return nil, errors.New("query can't be empty")
+	}
+	ref, result, err := run(ctx, env, func(datasourceSQL.Driver) string { return input.Query })
+	if errors.Is(err, toolset.ErrResponseTooLarge) {
+		return nil, fmt.Errorf("%w: add a LIMIT to the query or select fewer columns", err)
+	}
+	if err != nil {
+		return nil, err
+	}
+	rows, resultPage := truncate(result.Rows, input.Limit, defaultRowsLimit, maxRowsLimit)
+	output := &queryOutput{Datasource: ref, Columns: result.Columns, Rows: make([][]any, len(rows)), page: resultPage}
+	if output.Columns == nil {
+		output.Columns = []client.Column{}
+	}
+	for i, row := range rows {
+		output.Rows[i] = make([]any, len(result.Columns))
+		for j, c := range result.Columns {
+			output.Rows[i][j] = row[c.Name]
+		}
+	}
+	// The proxy returns a row as an object: the columns of the same name share one value.
+	seen := map[string]bool{}
+	for _, c := range result.Columns {
+		if seen[c.Name] {
+			output.Warnings = append(output.Warnings, fmt.Sprintf("several columns are named %q and show the value of one of them: give each an alias", c.Name))
+		}
+		seen[c.Name] = true
+	}
+	return output, nil
 }

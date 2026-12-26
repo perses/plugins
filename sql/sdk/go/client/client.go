@@ -132,6 +132,9 @@ func (c *Client) query(ctx context.Context, query string) (*Response, error) {
 	decoder := json.NewDecoder(resp.Body)
 	decoder.UseNumber()
 	if err := decoder.Decode(&result); err != nil {
+		if errors.Is(err, toolset.ErrResponseTooLarge) {
+			return nil, err
+		}
 		return nil, fmt.Errorf("invalid SQL response: %w", err)
 	}
 	return &result, nil
