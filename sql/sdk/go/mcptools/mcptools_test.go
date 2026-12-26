@@ -149,3 +149,14 @@ func TestQuery(t *testing.T) {
 		t.Errorf("large response = %.200s", got)
 	}
 }
+
+// MySQL and MariaDB have no materialized views.
+func TestDescribeMissingTableWithoutMaterializedViews(t *testing.T) {
+	for _, driver := range []string{"mysql", "mariadb"} {
+		session := connect(t, driver, &database{response: `{"rows":[]}`})
+		res, got := toolsettest.CallTool(t, session, mcptools.DescribeTableToolName, map[string]any{"table": "missing"})
+		if !res.IsError || !strings.Contains(got, mcptools.ListTablesToolName) || strings.Contains(got, "materialized") {
+			t.Errorf("%s: missing table = %s", driver, got)
+		}
+	}
+}
