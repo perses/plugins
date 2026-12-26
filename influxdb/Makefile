@@ -15,11 +15,11 @@
 
 # InfluxDB 1.8, 3 Core and 2.x with sample data
 db-up:
-	docker compose -f test-data/docker-compose.yml up -d
-	docker compose -f test-data/docker-compose.yml wait seed
+	docker compose -f docker-compose.test.yaml up -d
+	docker compose -f docker-compose.test.yaml wait influxdb-seed
 
 db-clean:
-	docker compose -f test-data/docker-compose.yml down -v
+	docker compose -f docker-compose.test.yaml down -v
 
 verify:
 	npm run lint

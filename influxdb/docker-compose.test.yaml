@@ -1,4 +1,5 @@
-# InfluxDB instances to try the plugin against, filled with sample data by the `seed` service.
+# InfluxDB instances to try the plugin against, filled with sample data by the `influxdb-seed` service.
+# Also included by .github/dev/docker-compose.ci.yml.
 # Test use only: no or well-known credentials, and only reachable from this machine.
 name: perses-influxdb
 services:
@@ -31,7 +32,7 @@ services:
   influxdb-certs:
     image: influxdb:2.10.3
     entrypoint: ['bash', '/generate-certs.sh']
-    volumes: ['./generate-certs.sh:/generate-certs.sh:ro', 'influxdb-certs:/certs']
+    volumes: ['./test-data/generate-certs.sh:/generate-certs.sh:ro', 'influxdb-certs:/certs']
 
   influxdb-v1-tls:
     image: influxdb:1.8.10
@@ -78,17 +79,17 @@ services:
   influxdb-mtls:
     image: nginx:1.29-alpine
     ports: ['127.0.0.1:8187:8443']
-    volumes: ['./nginx-mtls.conf:/etc/nginx/conf.d/default.conf:ro', 'influxdb-certs:/certs:ro']
+    volumes: ['./test-data/nginx-mtls.conf:/etc/nginx/conf.d/default.conf:ro', 'influxdb-certs:/certs:ro']
     depends_on:
       influxdb-certs:
         condition: service_completed_successfully
       influxdb-v1:
         condition: service_started
 
-  seed:
+  influxdb-seed:
     image: influxdb:2.10.3
     entrypoint: ['bash', '/seed.sh']
-    volumes: ['./seed.sh:/seed.sh:ro', 'influxdb-certs:/certs:ro']
+    volumes: ['./test-data/seed.sh:/seed.sh:ro', 'influxdb-certs:/certs:ro']
     environment:
       V1_URL: http://influxdb-v1:8086
       V3_URL: http://influxdb-v3:8181
