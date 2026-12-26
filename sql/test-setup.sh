@@ -54,9 +54,9 @@ check_docker_compose() {
 start_databases() {
     echo ""
     echo -e "${BLUE}Starting test databases...${NC}"
-    if ! docker compose -f docker-compose.test.yaml up -d --wait; then
+    if ! docker compose -f docker-compose.test.yaml --profile ui up -d --wait; then
         echo -e "${RED}❌ Some databases failed to start healthy${NC}"
-        docker compose -f docker-compose.test.yaml ps
+        docker compose -f docker-compose.test.yaml --profile ui ps
         exit 1
     fi
     echo -e "${GREEN}✓${NC} All databases are running"
@@ -122,7 +122,7 @@ show_info() {
     echo "  make test-watch        - Run tests in watch mode"
     echo "  make verify-all        - Verify all database data"
     echo "  make db-logs           - Show database logs"
-    echo "  make db-down           - Stop databases"
+    echo "  make db-down           - Stop databases and discard their data"
     echo "  make db-clean          - Stop and remove databases"
     echo ""
 }

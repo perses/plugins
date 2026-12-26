@@ -167,6 +167,14 @@ make db-down
 make db-clean
 ```
 
+The same definitions are used by CI, see `.github/dev/docker-compose.ci.yml`. They contain the sample tables and the
+data of the end-to-end tests. The databases also accept TLS connections. To get the certificate authority, and the
+client certificate and key of the user `perses_x509`:
+
+```bash
+docker compose -f docker-compose.test.yaml cp postgres:/certs ./certs
+```
+
 ### Test Individual Database
 
 ```bash
