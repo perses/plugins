@@ -16,3 +16,6 @@ InfluxDB 3 has no Flux. See [docs/influxdb](../docs/influxdb/README.md) for the
 ## Development
 
 See [CONTRIBUTING.md](./CONTRIBUTING.md).
+
+Besides Node.js, building and testing this plugin needs Go: InfluxQL is checked with the parser of InfluxDB, which
+`npm run wasm` compiles to WebAssembly (`dev`, `build` and `test` run it).

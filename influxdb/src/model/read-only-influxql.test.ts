@@ -19,13 +19,14 @@ describe('assertReadOnlyInfluxQL', () => {
     "  select value from \"into;drop\" where host = 'a;b\\'c' ;",
     'SHOW MEASUREMENTS',
     'EXPLAIN ANALYZE SELECT * FROM cpu',
-    '-- drop; into\nSELECT 1 FROM cpu /* ; DROP DATABASE x */',
+    '-- drop; into\nSELECT v FROM cpu WHERE a = 1 /* ; DROP DATABASE x */',
     'SELECT * FROM /c;pu/ WHERE host =~ /a;b\\/c/ GROUP BY /ho;st/',
     'SELECT value / 2 / 4 FROM cpu',
     'SELECT * FROM mydb.rp./cpu;1.*/ WHERE x > 2.5',
     'SELECT * FROM "mydb"."rp"./c;pu/',
-  ])('allows %s', (query) => {
-    expect(() => assertReadOnlyInfluxQL(query)).not.toThrow();
+    'SELECT * FROM mydb../c;pu/',
+  ])('allows %s', async (query) => {
+    await expect(assertReadOnlyInfluxQL(query)).resolves.toBeUndefined();
   });
 
   it.each([
@@ -44,7 +45,19 @@ describe('assertReadOnlyInfluxQL', () => {
     'SELECT value*2./2 FROM cpu; DROP DATABASE testdb; SELECT value*2./2 FROM cpu',
     'SELECT value*2. /2 INTO copy FROM cpu WHERE x = 2./2',
     '',
-  ])('rejects %s', (query) => {
-    expect(() => assertReadOnlyInfluxQL(query)).toThrow('Only read-only queries are allowed');
+    // InfluxDB 1.8 ran the writes of these
+    "SELECT * FROM mydb../'/; DROP DATABASE x --'",
+    'SELECT v FROM m -- \x00; DROP DATABASE victim',
+    "SELECT v FROM m WHERE t = 'a' -- \x00 INTO c",
+    'SELECT v+1.5into c FROM m',
+    'SELECT v./ 2 FROM m WHERE h =~ /"a/; DROP DATABASE victim -- /',
+    'SELECT v../ 2 FROM m WHERE h =~ /"a/; DROP DATABASE victim -- /',
+    'EXPLAIN SELECT v INTO c FROM m',
+  ])('rejects %s', async (query) => {
+    await expect(assertReadOnlyInfluxQL(query)).rejects.toThrow('Only read-only queries are allowed');
   });
+});
+
+it('shows the error of the parser as InfluxDB words it', async () => {
+  await expect(assertReadOnlyInfluxQL('SELECT FROM')).rejects.toThrow('error parsing query: found FROM');
 });

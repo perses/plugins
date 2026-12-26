@@ -3,6 +3,7 @@ module github.com/perses/plugins/influxdb
 go 1.27.5
 
 require (
+	github.com/influxdata/influxql v1.1.0
 	github.com/perses/perses v0.55.2
 	github.com/perses/spec v0.4.0-beta.2
 	github.com/stretchr/testify v1.12.1
@@ -12,6 +13,7 @@ require (
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/go-jose/go-jose/v4 v4.1.7 // indirect
+	github.com/gogo/protobuf v1.3.2 // indirect
 	github.com/golang-jwt/jwt/v5 v5.3.1 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/jpillora/backoff v1.0.0 // indirect

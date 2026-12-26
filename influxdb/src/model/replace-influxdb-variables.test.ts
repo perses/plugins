@@ -49,12 +49,12 @@ describe('replaceInfluxDBVariables', () => {
     expect(replace('/$all/', state, 'influxql')).toBe('/.*/');
   });
 
-  it('cannot turn a value into a second statement', () => {
-    for (const value of ["'; DROP DATABASE d; --", '\\', '/; DROP DATABASE d; /']) {
-      const variables = { v: { value, loading: false } };
-      for (const query of ["SELECT v FROM m WHERE h = '$v'", 'SELECT v FROM m WHERE h =~ /^$v$/']) {
-        expect(() => assertReadOnlyInfluxQL(replace(query, variables, 'influxql'))).not.toThrow();
-      }
-    }
+  it('cannot turn a value into a second statement', async () => {
+    const queries = ["'; DROP DATABASE d; --", '\\', '/; DROP DATABASE d; /'].flatMap((value) =>
+      ["SELECT v FROM m WHERE h = '$v'", 'SELECT v FROM m WHERE h =~ /^$v$/'].map((query) =>
+        replace(query, { v: { value, loading: false } }, 'influxql'),
+      ),
+    );
+    await Promise.all(queries.map((query) => expect(assertReadOnlyInfluxQL(query)).resolves.toBeUndefined()));
   });
 });

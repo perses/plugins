@@ -20,7 +20,8 @@ import (
 )
 
 func main() {
-	l := license.DefaultLicense()
+	// wasm_exec.js is a script of Go, copied into the plugins which run WebAssembly.
+	l := license.DefaultLicense().AddExcludedFile("wasm_exec.js")
 	l.RegisterFlags()
 	flag.Parse()
 	l.Execute()

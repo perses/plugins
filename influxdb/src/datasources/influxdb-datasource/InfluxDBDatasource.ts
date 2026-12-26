@@ -50,7 +50,7 @@ const createClient: DatasourcePlugin<InfluxDBSpec, InfluxDBClient>['createClient
     options: { datasourceUrl },
     version: spec.version,
     queryInfluxQL: async (query, signal): Promise<InfluxDBV1Response> => {
-      assertReadOnlyInfluxQL(query);
+      await assertReadOnlyInfluxQL(query);
       // InfluxDB 3 serves the same API as 1.x, where the bucket is the database
       const database = spec.version === 'v1' ? spec.database : spec.bucket;
       if (!database) {
