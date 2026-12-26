@@ -8,7 +8,7 @@ make verify          # lint, type check, tests, build
 make db-clean
 ```
 
-`make db-up` starts `test-data/docker-compose.yml`. All servers only listen on this machine:
+`make db-up` starts `docker-compose.test.yaml`. All servers only listen on this machine:
 
 | Server       | Address                 | Credentials                                                           |
 |--------------|-------------------------|-----------------------------------------------------------------------|
@@ -28,7 +28,7 @@ The same servers also listen with TLS, using certificates created when they star
 To get the certificate authority, and the client certificate and key:
 
 ```bash
-docker compose -f test-data/docker-compose.yml cp influxdb-v1-tls:/certs ./certs
+docker compose -f docker-compose.test.yaml cp influxdb-v1-tls:/certs ./certs
 ```
 
 Perses blocks the loopback interface in its datasource proxy: add `127.0.0.1/32` to

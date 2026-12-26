@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Write CPU samples into the test instances of docker-compose.yml: one every 10s for three hosts, from two hours ago to
+# Write CPU samples into the test instances of docker-compose.test.yaml: one every 10s for three hosts, from two hours ago to
 # one hour ahead, so that a dashboard of the last hour stays filled for a while. Each host has constant values.
 set -euo pipefail
 
@@ -33,7 +33,7 @@ write "${V1_URL:-http://localhost:8086}/write?db=testdb&precision=s"
 write "${V3_URL:-http://localhost:8181}/api/v3/write_lp?db=testdb&precision=second"
 write "${V2_URL:-http://localhost:8087}/api/v2/write?org=testorg&bucket=testbucket&precision=s" \
   -H 'Authorization: Token test-token-12345'
-# The TLS servers, where their addresses are given (docker-compose.yml does)
+# The TLS servers, where their addresses are given (docker-compose.test.yaml does)
 if [[ -n "${CA_FILE:-}" ]]; then
   write "$V1_TLS_URL/write?db=testdb&precision=s" --cacert "$CA_FILE"
   write "$V3_TLS_URL/api/v3/write_lp?db=testdb&precision=second" --cacert "$CA_FILE"
