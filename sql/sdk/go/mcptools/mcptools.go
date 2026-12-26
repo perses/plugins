@@ -156,7 +156,8 @@ type columnsOutput struct {
 // scope is the condition that keeps the tables of the user in information_schema.
 func scope(driver datasourceSQL.Driver) string {
 	if driver == datasourceSQL.DriverPostgreSQL {
-		return "table_schema NOT IN ('pg_catalog', 'information_schema')"
+		// TimescaleDB keeps its own tables in schemas named after it: they would crowd out those of the user.
+		return "table_schema NOT IN ('pg_catalog', 'information_schema') AND table_schema NOT LIKE '%timescaledb%'"
 	}
 	return "table_schema = DATABASE()"
 }
