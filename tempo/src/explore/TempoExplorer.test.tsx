@@ -12,7 +12,7 @@
 // limitations under the License.
 
 import type * as PluginSystemModule from '@perses-dev/plugin-system';
-import type { QueryDefinition } from '@perses-dev/spec';
+import type { PanelDefinition, QueryDefinition } from '@perses-dev/spec';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { ReactElement, ReactNode } from 'react';
 
@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
   data: {} as { queries?: QueryDefinition[] },
   setData: vi.fn(),
   refresh: vi.fn(),
+  panel: vi.fn((_props: { definition: PanelDefinition }): null => null),
 }));
 
 vi.mock('@perses-dev/explore', () => ({
@@ -29,7 +30,7 @@ vi.mock('@perses-dev/explore', () => ({
 }));
 
 vi.mock('@perses-dev/dashboards', () => ({
-  Panel: (): null => null,
+  Panel: mocks.panel,
 }));
 
 vi.mock('@perses-dev/plugin-system', async (importOriginal) => {
@@ -37,7 +38,12 @@ vi.mock('@perses-dev/plugin-system', async (importOriginal) => {
   return {
     ...actual,
     useTimeRange: (): unknown => ({ refresh: mocks.refresh }),
-    useDataQueries: (): unknown => ({ queryResults: [], isFetching: false, isLoading: false }),
+    useDatasourceStore: (): unknown => ({ project: 'team-a' }),
+    useDataQueries: (): unknown => ({
+      queryResults: [{ data: { searchResult: [{ traceId: '0123456789abcdef' }] } }],
+      isFetching: false,
+      isPending: false,
+    }),
     DataQueriesProvider: ({ children }: { children: ReactNode }): ReactNode => children,
     MultiQueryEditor: ({
       onChange,
@@ -69,6 +75,29 @@ describe('TempoExplorer', () => {
   beforeEach(() => {
     mocks.setData.mockClear();
     mocks.refresh.mockClear();
+    mocks.panel.mockClear();
+  });
+
+  it('keeps the project in trace links from both search result panels', () => {
+    mocks.data = { queries: [makeQuery({ query: '{ status = error }' })] };
+    renderExplorer();
+
+    const trace = expect.stringMatching(/[?&]project=team-a(?:&|$)/);
+    expect(mocks.panel.mock.calls.map(([{ definition }]) => definition.spec.plugin)).toMatchObject([
+      { kind: 'ScatterChart', spec: { link: trace } },
+      { kind: 'TraceTable', spec: { links: { trace } } },
+    ]);
+  });
+
+  it('keeps the project when following a linked trace or span', () => {
+    mocks.data = { queries: [makeQuery({ query: '0123456789abcdef0123456789abcdef' })] };
+    renderExplorer();
+
+    const link = expect.stringMatching(/[?&]project=team-a(?:&|$)/);
+    expect(mocks.panel.mock.calls[0]?.[0].definition.spec.plugin).toMatchObject({
+      kind: 'TracingGanttChart',
+      spec: { links: { trace: link, span: link } },
+    });
   });
 
   it('refreshes the queries when Run Query is clicked again', () => {
