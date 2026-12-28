@@ -13,9 +13,9 @@
 
 module github.com/perses/plugins/canvas
 
-go 1.27.3
+go 1.27.5
 
-require github.com/perses/perses v0.55.1
+require github.com/perses/perses v0.55.2
 
 require (
 	github.com/perses/spec v0.4.0-beta.2 // indirect
