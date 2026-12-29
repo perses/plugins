@@ -1,0 +1,7 @@
+{
+  "kind": "InfluxDBTimeSeriesQuery",
+  "spec": {
+    "query": "SELECT 1",
+    "minStep": -1
+  }
+}

@@ -1,12 +1,122 @@
 services:
   perses:
-    image: persesdev/perses:main-2026-02-26-739dc289-distroless-debug
+    image: persesdev/perses:main-2026-12-22-8f307597-distroless-debug
     container_name: perses
     network_mode: host
     environment:
       - PERSES_PLUGIN_ENABLE_DEV=true
       - PERSES_PLUGIN_ARCHIVE_PATHS_0=/etc/perses/development-archives
       - PERSES_PROVISIONING_FOLDERS_0=/etc/perses/provisioning
+      - PERSES_FRONTEND_EXPLORER_ENABLE=true
+      # The InfluxDB test servers listen on the loopback interface, which the datasource proxy blocks by default
+      - PERSES_DATASOURCE_PROXY_ALLOWED_NETWORKS_0=127.0.0.1/32
+      # The secrets of the TLS tests refer to the generated certificates
+      - PERSES_SECURITY_SECRET_FILE_ALLOWED_DIRECTORIES_0=/certs
     volumes:
       - ../../plugins/development-archives:/etc/perses/development-archives
       - ../../e2e/src/data:/etc/perses/provisioning
+      - influxdb-certs:/certs:ro
+    depends_on:
+      influxdb-seed:
+        condition: service_completed_successfully
+
+  # Databases of the InfluxDB plugin tests
+  # InfluxQL
+  influxdb-v1:
+    image: influxdb:1.8.10
+    ports: ['127.0.0.1:8086:8086']
+    environment:
+      INFLUXDB_DB: testdb
+
+  # SQL and InfluxQL (InfluxDB 3 has no Flux)
+  influxdb-v3:
+    image: influxdb:3.12.4-core
+    ports: ['127.0.0.1:8181:8181']
+    command: ['influxdb3', 'serve', '--node-id', 'test', '--object-store', 'memory', '--without-auth']
+
+  # Flux and InfluxQL (InfluxDB 2)
+  influxdb-v2:
+    image: influxdb:2.10.3
+    ports: ['127.0.0.1:8087:8086']
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: admin
+      DOCKER_INFLUXDB_INIT_PASSWORD: password
+      DOCKER_INFLUXDB_INIT_ORG: testorg
+      DOCKER_INFLUXDB_INIT_BUCKET: testbucket
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: test-token-12345
+
+  # The same three servers behind TLS, and InfluxDB 1 behind a proxy which also requires a client certificate
+  influxdb-certs:
+    image: influxdb:2.10.3
+    entrypoint: ['bash', '/generate-certs.sh']
+    volumes: ['../../influxdb/test-data/generate-certs.sh:/generate-certs.sh:ro', 'influxdb-certs:/certs']
+
+  influxdb-v1-tls:
+    image: influxdb:1.8.10
+    ports: ['127.0.0.1:8186:8086']
+    environment:
+      INFLUXDB_DB: testdb
+      INFLUXDB_HTTP_HTTPS_ENABLED: 'true'
+      INFLUXDB_HTTP_HTTPS_CERTIFICATE: /certs/server.crt
+      INFLUXDB_HTTP_HTTPS_PRIVATE_KEY: /certs/server.key
+    volumes: ['influxdb-certs:/certs:ro']
+    depends_on:
+      influxdb-certs:
+        condition: service_completed_successfully
+
+  influxdb-v3-tls:
+    image: influxdb:3.12.4-core
+    ports: ['127.0.0.1:8182:8181']
+    command: ['influxdb3', 'serve', '--node-id', 'tls', '--object-store', 'memory', '--without-auth']
+    environment:
+      INFLUXDB3_TLS_CERT: /certs/server.crt
+      INFLUXDB3_TLS_KEY: /certs/server.key
+    volumes: ['influxdb-certs:/certs:ro']
+    depends_on:
+      influxdb-certs:
+        condition: service_completed_successfully
+
+  influxdb-v2-tls:
+    image: influxdb:2.10.3
+    ports: ['127.0.0.1:8088:8086']
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: admin
+      DOCKER_INFLUXDB_INIT_PASSWORD: password
+      DOCKER_INFLUXDB_INIT_ORG: testorg
+      DOCKER_INFLUXDB_INIT_BUCKET: testbucket
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: test-token-12345
+      INFLUXD_TLS_CERT: /certs/server.crt
+      INFLUXD_TLS_KEY: /certs/server.key
+    volumes: ['influxdb-certs:/certs:ro']
+    depends_on:
+      influxdb-certs:
+        condition: service_completed_successfully
+
+  influxdb-mtls:
+    image: nginx:1.29-alpine
+    ports: ['127.0.0.1:8187:8443']
+    volumes: ['../../influxdb/test-data/nginx-mtls.conf:/etc/nginx/conf.d/default.conf:ro', 'influxdb-certs:/certs:ro']
+    depends_on:
+      influxdb-certs:
+        condition: service_completed_successfully
+      influxdb-v1:
+        condition: service_started
+
+  influxdb-seed:
+    image: influxdb:2.10.3
+    entrypoint: ['bash', '/seed.sh']
+    volumes: ['../../influxdb/test-data/seed.sh:/seed.sh:ro', 'influxdb-certs:/certs:ro']
+    environment:
+      V1_URL: http://influxdb-v1:8086
+      V3_URL: http://influxdb-v3:8181
+      V2_URL: http://influxdb-v2:8086
+      V1_TLS_URL: https://influxdb-v1-tls:8086
+      V3_TLS_URL: https://influxdb-v3-tls:8181
+      V2_TLS_URL: https://influxdb-v2-tls:8086
+      CA_FILE: /certs/ca.crt
+    depends_on: [influxdb-v1, influxdb-v3, influxdb-v2, influxdb-v1-tls, influxdb-v3-tls, influxdb-v2-tls]
+
+volumes:
+  influxdb-certs:

@@ -1,0 +1,6 @@
+{
+  "kind": "InfluxDBTimeSeriesQuery",
+  "spec": {
+    "query": ""
+  }
+}

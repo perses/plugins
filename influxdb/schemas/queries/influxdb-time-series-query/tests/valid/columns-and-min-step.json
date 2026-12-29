@@ -1,0 +1,10 @@
+{
+  "kind": "InfluxDBTimeSeriesQuery",
+  "spec": {
+    "query": "SELECT 1",
+    "timeColumn": "time",
+    "valueColumns": ["value"],
+    "labelColumns": ["host"],
+    "minStep": 60
+  }
+}
