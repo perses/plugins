@@ -24,6 +24,7 @@ import { VirtuosoMockContext } from 'react-virtuoso';
 
 import type { TableOptions, TimeSeriesTableProps } from '../models';
 import { getPaletteColor } from '../models/tag-colors';
+import { Table } from '../Table';
 import {
   MOCK_MULTI_QUERY_DATA_EMPTY,
   MOCK_MULTI_QUERY_DATA_Q1,
@@ -292,7 +293,7 @@ describe('TablePanel', () => {
     const testPluginLoader: PluginLoader = dynamicImportPluginLoader([
       {
         resource: pluginResource as PluginModuleResource,
-        importPlugin: () => import('../Table').then((m) => ({ 'Panel:Table::0.1.0': m.Table })),
+        importPlugin: async () => ({ 'Panel:Table::0.1.0': Table }),
       },
     ]);
     render(

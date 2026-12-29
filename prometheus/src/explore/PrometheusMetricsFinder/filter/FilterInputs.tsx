@@ -23,7 +23,7 @@ import {
   TextField,
 } from '@mui/material';
 import type { DatasourceSelector } from '@perses-dev/spec';
-import DeleteIcon from 'mdi-material-ui/Delete';
+import { Delete as DeleteIcon } from 'mdi-material-ui';
 import type { HTMLAttributes, ReactElement, ReactNode, SyntheticEvent } from 'react';
 import { cloneElement, forwardRef, useCallback, useMemo, useState } from 'react';
 import { Virtuoso } from 'react-virtuoso';

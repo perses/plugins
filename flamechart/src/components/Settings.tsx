@@ -13,8 +13,7 @@
 
 import { Stack, Button, useTheme, MenuItem, Menu, Fade } from '@mui/material';
 import { ToolbarIconButton, InfoTooltip } from '@perses-dev/components';
-import PaletteIcon from 'mdi-material-ui/Palette';
-import RefreshIcon from 'mdi-material-ui/Refresh';
+import { Palette as PaletteIcon, Refresh as RefreshIcon } from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 import { useState, useMemo } from 'react';
 

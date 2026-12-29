@@ -15,7 +15,7 @@ import { IconButton } from '@mui/material';
 import { InfoTooltip } from '@perses-dev/components';
 import { escapeCsvValue, formatTimestampISO, sanitizeFilename } from '@perses-dev/plugin-system';
 import type { LogEntry } from '@perses-dev/spec';
-import FileDelimitedOutline from 'mdi-material-ui/FileDelimitedOutline';
+import { FileDelimitedOutline } from 'mdi-material-ui';
 import { useCallback, useMemo } from 'react';
 
 import type { LogsTableProps } from './model';

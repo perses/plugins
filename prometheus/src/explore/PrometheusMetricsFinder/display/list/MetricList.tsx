@@ -17,7 +17,7 @@ import type { FuzzyMatchingInterval } from '@nexucis/fuzzy';
 import { Fuzzy } from '@nexucis/fuzzy';
 import { useExplorerQueryParams } from '@perses-dev/explore';
 import type { DatasourceSelector } from '@perses-dev/spec';
-import CompassIcon from 'mdi-material-ui/Compass';
+import { Compass as CompassIcon } from 'mdi-material-ui';
 import type { ReactElement, ReactNode } from 'react';
 import { useMemo } from 'react';
 import { Link as RouterLink } from 'react-router-dom';

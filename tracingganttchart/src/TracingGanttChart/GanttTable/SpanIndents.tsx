@@ -12,8 +12,7 @@
 // limitations under the License.
 
 import { styled, useTheme } from '@mui/material';
-import ChevronDownIcon from 'mdi-material-ui/ChevronDown';
-import ChevronRightIcon from 'mdi-material-ui/ChevronRight';
+import { ChevronDown as ChevronDownIcon, ChevronRight as ChevronRightIcon } from 'mdi-material-ui';
 import type { MouseEvent, ReactElement } from 'react';
 import { useCallback } from 'react';
 

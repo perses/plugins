@@ -13,7 +13,7 @@
 
 import type { SelectChangeEvent } from '@mui/material';
 import { IconButton, MenuItem, Stack, TextField, Select, FormControl, InputLabel } from '@mui/material';
-import DeleteIcon from 'mdi-material-ui/Delete';
+import { Delete as DeleteIcon } from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 import { useId } from 'react';
 

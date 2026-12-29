@@ -13,7 +13,7 @@
 
 import { Stack, TextField, Button, Box, IconButton } from '@mui/material';
 import { produce } from 'immer';
-import TrashIcon from 'mdi-material-ui/TrashCan';
+import { TrashCan as TrashIcon } from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 
 type MatcherEditorProps = {

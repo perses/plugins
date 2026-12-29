@@ -15,9 +15,7 @@ import { Stack, Breadcrumbs } from '@mui/material';
 import Chip from '@mui/material/Chip';
 import { emphasize, styled } from '@mui/material/styles';
 import { formatValue } from '@perses-dev/components';
-import ChevronRightIcon from 'mdi-material-ui/ChevronRight';
-import CloseIcon from 'mdi-material-ui/Close';
-import EyeIcon from 'mdi-material-ui/EyeOutline';
+import { ChevronRight as ChevronRightIcon, Close as CloseIcon, EyeOutline as EyeIcon } from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 
 export interface CustomBreadcrumbProps {

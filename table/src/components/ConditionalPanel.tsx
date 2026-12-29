@@ -24,8 +24,7 @@ import {
   Grid2 as Grid,
 } from '@mui/material';
 import { OptionsColorPicker } from '@perses-dev/components';
-import DeleteIcon from 'mdi-material-ui/DeleteOutline';
-import AddIcon from 'mdi-material-ui/Plus';
+import { DeleteOutline as DeleteIcon, Plus as AddIcon } from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 import React from 'react';
 

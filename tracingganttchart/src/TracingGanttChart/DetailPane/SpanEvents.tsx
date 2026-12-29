@@ -12,8 +12,7 @@
 // limitations under the License.
 
 import { Collapse, Divider, List, ListItemButton, ListItemText } from '@mui/material';
-import ChevronDown from 'mdi-material-ui/ChevronDown';
-import ChevronUp from 'mdi-material-ui/ChevronUp';
+import { ChevronDown, ChevronUp } from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 import { Fragment, useLayoutEffect, useRef, useState } from 'react';
 

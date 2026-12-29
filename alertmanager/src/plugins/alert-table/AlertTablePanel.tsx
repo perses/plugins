@@ -43,13 +43,15 @@ import {
 } from '@perses-dev/plugin-system';
 import type { Alert, AlertsData } from '@perses-dev/spec';
 import { useQueryClient } from '@tanstack/react-query';
-import BellOffIcon from 'mdi-material-ui/BellOff';
-import BookOpenIcon from 'mdi-material-ui/BookOpen';
-import ChevronDownIcon from 'mdi-material-ui/ChevronDown';
-import ChevronRightIcon from 'mdi-material-ui/ChevronRight';
-import MagnifyIcon from 'mdi-material-ui/Magnify';
-import UnfoldLessHorizontalIcon from 'mdi-material-ui/UnfoldLessHorizontal';
-import UnfoldMoreHorizontalIcon from 'mdi-material-ui/UnfoldMoreHorizontal';
+import {
+  BellOff as BellOffIcon,
+  BookOpen as BookOpenIcon,
+  ChevronDown as ChevronDownIcon,
+  ChevronRight as ChevronRightIcon,
+  Magnify as MagnifyIcon,
+  UnfoldLessHorizontal as UnfoldLessHorizontalIcon,
+  UnfoldMoreHorizontal as UnfoldMoreHorizontalIcon,
+} from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 import { useCallback, useMemo, useState } from 'react';
 

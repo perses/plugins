@@ -29,8 +29,7 @@ import {
 import { OptionsEditorGroup } from '@perses-dev/components';
 import type { OptionsEditorProps } from '@perses-dev/plugin-system';
 import { produce } from 'immer';
-import DeleteIcon from 'mdi-material-ui/Delete';
-import PlusIcon from 'mdi-material-ui/Plus';
+import { Delete as DeleteIcon, Plus as PlusIcon } from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 import { useCallback } from 'react';
 

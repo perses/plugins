@@ -21,11 +21,13 @@ import { PromQLExtension } from '@prometheus-io/codemirror-promql';
 import type { UseQueryResult } from '@tanstack/react-query';
 import type { ReactCodeMirrorProps } from '@uiw/react-codemirror';
 import CodeMirror from '@uiw/react-codemirror';
-import CheckIcon from 'mdi-material-ui/Check';
-import CloseIcon from 'mdi-material-ui/Close';
-import ContentCopyIcon from 'mdi-material-ui/ContentCopy';
-import FileTreeIcon from 'mdi-material-ui/FileTree';
-import VariableBoxIcon from 'mdi-material-ui/VariableBox';
+import {
+  Check as CheckIcon,
+  Close as CloseIcon,
+  ContentCopy as ContentCopyIcon,
+  FileTree as FileTreeIcon,
+  VariableBox as VariableBoxIcon,
+} from 'mdi-material-ui';
 import type { ReactElement, ReactNode } from 'react';
 import { useEffect, useMemo, useState } from 'react';
 

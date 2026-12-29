@@ -23,12 +23,7 @@ import {
   useTheme,
 } from '@mui/material';
 import type { LogEntry } from '@perses-dev/spec';
-import Check from 'mdi-material-ui/Check';
-import ChevronDown from 'mdi-material-ui/ChevronDown';
-import ChevronRight from 'mdi-material-ui/ChevronRight';
-import CodeJson from 'mdi-material-ui/CodeJson';
-import ContentCopy from 'mdi-material-ui/ContentCopy';
-import FormatQuoteClose from 'mdi-material-ui/FormatQuoteClose';
+import { Check, ChevronDown, ChevronRight, CodeJson, ContentCopy, FormatQuoteClose } from 'mdi-material-ui';
 import type { ReactNode } from 'react';
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 

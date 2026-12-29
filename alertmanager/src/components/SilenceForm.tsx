@@ -12,7 +12,7 @@
 // limitations under the License.
 
 import { Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, TextField, Typography } from '@mui/material';
-import AddIcon from 'mdi-material-ui/Plus';
+import { Plus as AddIcon } from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 import { useState } from 'react';
 

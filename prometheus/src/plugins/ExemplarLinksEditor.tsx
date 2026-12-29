@@ -13,8 +13,7 @@
 
 import { Box, Button, IconButton, Stack, TextField, Typography } from '@mui/material';
 import { isSafeUrl } from '@perses-dev/components';
-import MinusIcon from 'mdi-material-ui/Minus';
-import PlusIcon from 'mdi-material-ui/Plus';
+import { Minus as MinusIcon, Plus as PlusIcon } from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 
 import {

@@ -12,7 +12,7 @@
 // limitations under the License.
 
 import { ToolbarIconButton } from '@perses-dev/components';
-import PlusIcon from 'mdi-material-ui/Plus';
+import { Plus as PlusIcon } from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 
 export interface AddFilterItemProps {

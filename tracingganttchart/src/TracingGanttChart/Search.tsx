@@ -13,9 +13,7 @@
 
 import { IconButton, InputAdornment, Stack, TextField } from '@mui/material';
 import type * as otlpcommonv1 from '@perses-dev/spec/dist/dashboard/query-type/otlp/common/v1/common';
-import ChevronDown from 'mdi-material-ui/ChevronDown';
-import ChevronUp from 'mdi-material-ui/ChevronUp';
-import Close from 'mdi-material-ui/Close';
+import { ChevronDown, ChevronUp, Close } from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 import { useCallback, useMemo, useState } from 'react';
 

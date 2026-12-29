@@ -16,7 +16,7 @@ import { Checkbox, FormControlLabel, Skeleton, Stack, Tab, Tabs, Tooltip } from 
 import { Panel } from '@perses-dev/dashboards';
 import { DataQueriesProvider, useSuggestedStepMs } from '@perses-dev/plugin-system';
 import type { DatasourceSelector, QueryDefinition } from '@perses-dev/spec';
-import HelpCircleOutlineIcon from 'mdi-material-ui/HelpCircleOutline';
+import { HelpCircleOutline as HelpCircleOutlineIcon } from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 import { useMemo, useState } from 'react';
 import { useResizeObserver } from 'use-resize-observer';

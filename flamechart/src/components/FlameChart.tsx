@@ -22,9 +22,7 @@ import type {
   CustomSeriesRenderItemReturn,
 } from 'echarts';
 import type { EChartsCoreOption } from 'echarts/core';
-import ContentCopyIcon from 'mdi-material-ui/ContentCopy';
-import EyeIcon from 'mdi-material-ui/EyeOutline';
-import RefreshIcon from 'mdi-material-ui/Refresh';
+import { ContentCopy as ContentCopyIcon, EyeOutline as EyeIcon, Refresh as RefreshIcon } from 'mdi-material-ui';
 import type { ReactElement, MouseEvent } from 'react';
 import { useState, useMemo, useCallback } from 'react';
 

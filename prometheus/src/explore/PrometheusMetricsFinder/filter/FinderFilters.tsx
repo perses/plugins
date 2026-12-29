@@ -20,7 +20,7 @@ import {
   useListDatasourceSelectItems,
 } from '@perses-dev/plugin-system';
 import type { DatasourceSelector } from '@perses-dev/spec';
-import PlusIcon from 'mdi-material-ui/Plus';
+import { Plus as PlusIcon } from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 
 import { PROM_DATASOURCE_KIND } from '../../../model/prometheus-selectors';

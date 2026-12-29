@@ -25,8 +25,7 @@ import {
 } from '@perses-dev/components';
 import { DEFAULT_ANNOTATION_COLOR } from '@perses-dev/plugin-system';
 import type { LineSeriesOption, MarkPointComponentOption, YAXisComponentOption } from 'echarts';
-import Pin from 'mdi-material-ui/Pin';
-import PinOutline from 'mdi-material-ui/PinOutline';
+import { Pin, PinOutline } from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 import { useResizeObserver } from 'use-resize-observer';
 

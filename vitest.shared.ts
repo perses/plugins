@@ -31,6 +31,11 @@ const sharedConfig = defineConfig({
         find: /^@perses-dev\/(client|components|dashboards|explore|plugin-system|spec)$/,
         replacement: resolve(repoRoot, 'node_modules/@perses-dev/$1/dist/index.js'),
       },
+      {
+        // Load the CommonJS entry natively instead of transforming the thousands of ES module icon files.
+        find: /^mdi-material-ui$/,
+        replacement: resolve(repoRoot, 'node_modules/mdi-material-ui/index.js'),
+      },
     ],
   },
   test: {

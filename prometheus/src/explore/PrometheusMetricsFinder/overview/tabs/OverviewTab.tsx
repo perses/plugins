@@ -30,9 +30,7 @@ import {
 } from '@mui/material';
 import { ErrorAlert } from '@perses-dev/components';
 import type { DatasourceSelector } from '@perses-dev/spec';
-import CheckIcon from 'mdi-material-ui/Check';
-import CloseIcon from 'mdi-material-ui/Close';
-import PlusIcon from 'mdi-material-ui/Plus';
+import { Check as CheckIcon, Close as CloseIcon, Plus as PlusIcon } from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 import { useMemo, useState } from 'react';
 

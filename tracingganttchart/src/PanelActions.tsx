@@ -14,7 +14,7 @@
 import { InfoTooltip } from '@perses-dev/components';
 import { HeaderIconButton } from '@perses-dev/dashboards';
 import type * as otlptracev1 from '@perses-dev/spec/dist/dashboard/query-type/otlp/trace/v1/trace';
-import DownloadIcon from 'mdi-material-ui/DownloadOutline';
+import { DownloadOutline as DownloadIcon } from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 import { useCallback } from 'react';
 

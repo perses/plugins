@@ -15,8 +15,7 @@
 
 import { Box, CircularProgress, List, ListItem, Stack, Tooltip, Typography, useTheme } from '@mui/material';
 import type { StatusError } from '@perses-dev/client';
-import AlertCircle from 'mdi-material-ui/AlertCircle';
-import CircleIcon from 'mdi-material-ui/Circle';
+import { AlertCircle, Circle as CircleIcon } from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 

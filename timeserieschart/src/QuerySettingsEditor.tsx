@@ -30,9 +30,7 @@ import type { FormatOptions } from '@perses-dev/components';
 import { FormatControls, OptionsColorPicker } from '@perses-dev/components';
 import { generateQueryNames, useDataQueriesContext } from '@perses-dev/plugin-system';
 import { produce } from 'immer';
-import CloseIcon from 'mdi-material-ui/Close';
-import DeleteIcon from 'mdi-material-ui/DeleteOutline';
-import AddIcon from 'mdi-material-ui/Plus';
+import { Close as CloseIcon, DeleteOutline as DeleteIcon, Plus as AddIcon } from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 

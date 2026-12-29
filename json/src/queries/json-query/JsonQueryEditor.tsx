@@ -26,8 +26,7 @@ import {
 import type { DatasourceSelectProps, OptionsEditorProps } from '@perses-dev/plugin-system';
 import { DatasourceSelect } from '@perses-dev/plugin-system';
 import { produce } from 'immer';
-import CloseIcon from 'mdi-material-ui/Close';
-import AddIcon from 'mdi-material-ui/Plus';
+import { Close as CloseIcon, Plus as AddIcon } from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 import { Controller, useFieldArray, useForm, useWatch } from 'react-hook-form';
 
