@@ -163,6 +163,74 @@ describe('TimeSeriesChartPanel', () => {
     };
   };
 
+  it.each([1001, 600, 1000])('limits series across the panel for %i results in the first query', (first) => {
+    const data: TimeSeriesData = {
+      timeRange: { start: new Date(0), end: new Date(1000) },
+      stepMs: 1000,
+      series: Array.from({ length: 1001 }, (_, i) => ({ name: `series-${i}`, values: [[0, i]] })),
+    };
+    const firstQuery = { ...data, series: data.series.slice(0, first) };
+    const rest = data.series.slice(first);
+    vi.mocked(getTimeSeriesValues).mockClear();
+    vi.mocked(getCalculations).mockClear();
+    const { rerenderPanel } = renderPanel(
+      firstQuery,
+      { legend: { position: 'right', mode: 'list', values: ['mean'] } },
+      rest.length ? [{ ...data, series: rest }] : [],
+    );
+
+    expect(getTimeSeriesValues).toHaveBeenCalledTimes(1000);
+    expect(getCalculations).toHaveBeenCalledTimes(1000);
+    expect(lastChartOption.current?.dataset).toHaveLength(1000);
+    expect(lastChartOption.current?.series).toHaveLength(1000);
+    expect(lastChartOption.current?.series).toHaveProperty('999.name', 'series-999');
+    expect(screen.getByRole('status')).toHaveTextContent('Limited to the first 1000 of 1001 series');
+    expect(firstQuery.series.length + rest.length).toBe(1001);
+
+    userEvent.click(getLegendByName('series-0'));
+    expect(lastChartOption.current?.series).toMatchObject([{ name: 'series-0' }]);
+    rerenderPanel({
+      queryResults: [{ definition: TEST_QUERY_DEFINITION, data: { ...data, series: data.series.slice(0, 1000) } }],
+    });
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(lastChartOption.current?.series).toMatchObject([{ name: 'series-0' }]);
+  });
+
+  it('keeps query settings for retained series and skips omitted exemplars and axes', () => {
+    const first: TimeSeriesData = {
+      timeRange: { start: new Date(0), end: new Date(1000) },
+      stepMs: 1000,
+      series: Array.from({ length: 999 }, (_, i) => ({ name: `first-${i}`, values: [[0, i]] })),
+    };
+    const second: TimeSeriesData = {
+      ...first,
+      series: [
+        { name: 'kept', labels: { job: 'api' }, values: [[0, 5]] },
+        { name: 'omitted', labels: { job: 'db' }, values: [[0, 6]] },
+      ],
+      exemplars: [{ seriesLabels: { job: 'db' }, exemplars: [{ timestamp: 0, value: 6, labels: { trace_id: 'db' } }] }],
+    };
+    renderPanel(
+      first,
+      {
+        querySettings: [
+          { queryIndex: 1, negativeY: true, colorMode: 'fixed-single', colorValue: '#ff0000' },
+          { queryIndex: 2, format: { unit: 'bytes' } },
+        ],
+      },
+      [second, { ...second, timeRange: { start: new Date(0), end: new Date(5000) } }],
+    );
+
+    const option = lastChartOption.current;
+    expect(option?.xAxis).toMatchObject({ max: 1000 });
+    expect(option?.yAxis).toHaveLength(1);
+    expect(option?.series).toHaveLength(1000);
+    expect(option?.series).toHaveProperty('999.name', 'kept');
+    expect(option?.series).not.toHaveProperty('999.color', '#ff0000');
+    expect(option?.dataset).toHaveProperty('999.source.0', [0, -5]);
+    expect(screen.getByRole('status')).toHaveTextContent('Limited to the first 1000 of 1003 series');
+  });
+
   it('reuses prepared data when dashboard hover recreates query wrappers', () => {
     vi.mocked(getTimeSeriesValues).mockClear();
     vi.mocked(getCalculations).mockClear();

@@ -11,7 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { Box, useTheme } from '@mui/material';
+import { Box, Typography, useTheme } from '@mui/material';
 import type {
   ChartInstance,
   ZoomEventData,
@@ -71,6 +71,9 @@ import { getSeriesColor } from './utils/palette-gen';
 
 export type TimeSeriesChartProps = PanelProps<TimeSeriesChartOptions, TimeSeriesData>;
 
+const MAX_SERIES = 1000;
+const SERIES_NOTICE_HEIGHT = 20;
+
 /**
  * Stable string key for a labels record, so exemplars can be matched to their
  * series regardless of the labels order.
@@ -94,9 +97,8 @@ function labelsKey(labels: Labels): string {
 
 function TimeSeriesChartPanelComponent(props: TimeSeriesChartProps): ReactElement | null {
   const {
-    spec: { thresholds, yAxis, tooltip, querySettings: querySettingsList },
+    spec: { thresholds, yAxis, tooltip, querySettings: allQuerySettings },
     contentDimensions,
-    queryResults,
   } = props;
   const chartsTheme = useChartsTheme();
   const muiTheme = useTheme();
@@ -108,6 +110,26 @@ function TimeSeriesChartPanelComponent(props: TimeSeriesChartProps): ReactElemen
   // Colors are manually applied since our legend and tooltip are built custom with React.
   const categoricalPalette = chartsTheme.echartsTheme.color;
 
+  // Keep query order and exclude fully omitted queries from both axes.
+  const { queryResults, querySettingsList, totalSeries } = useMemo(() => {
+    let count = 0;
+    let queryCount = 0;
+    for (const { data } of props.queryResults) {
+      if (count < MAX_SERIES) queryCount += 1;
+      count += data.series.length;
+    }
+    const results = count > MAX_SERIES ? props.queryResults.slice(0, queryCount) : props.queryResults;
+    return {
+      queryResults: results,
+      querySettingsList:
+        results.length < props.queryResults.length
+          ? allQuerySettings?.filter((settings) => settings.queryIndex < results.length)
+          : allQuerySettings,
+      totalSeries: count,
+    };
+  }, [props.queryResults, allQuerySettings]);
+  const notice = totalSeries > MAX_SERIES ? `Limited to the first ${MAX_SERIES} of ${totalSeries} series` : undefined;
+
   // TODO: consider refactoring how the layout/spacing/alignment are calculated
   // the next time significant changes are made to the time series panel (e.g.
   // when making improvements to the legend to more closely match designs).
@@ -117,7 +139,7 @@ function TimeSeriesChartPanelComponent(props: TimeSeriesChartProps): ReactElemen
   const adjustedContentDimensions: typeof contentDimensions = contentDimensions
     ? {
         width: contentDimensions.width - contentPadding * 2,
-        height: contentDimensions.height - contentPadding * 2,
+        height: Math.max(0, contentDimensions.height - contentPadding * 2 - (notice ? SERIES_NOTICE_HEIGHT : 0)),
       }
     : undefined;
 
@@ -175,7 +197,11 @@ function TimeSeriesChartPanelComponent(props: TimeSeriesChartProps): ReactElemen
     const queries = commonScale
       ? queryResults.map((result, queryIndex) => {
           const querySettings = settingsByQuery.get(queryIndex);
-          const series = result.data.series.map((timeSeries) => {
+          // Bound sample processing and legend calculations before building the chart.
+          const remaining = MAX_SERIES - seriesIndex;
+          const allSeries = result.data.series;
+          const included = allSeries.length > remaining ? allSeries.slice(0, remaining) : allSeries;
+          const series = included.map((timeSeries) => {
             const baseValues = getTimeSeriesValues(timeSeries, commonScale);
             const values = querySettings?.negativeY
               ? baseValues.map(([t, v]): TimeSeriesValueTuple => [t, v === null ? null : -v])
@@ -193,7 +219,12 @@ function TimeSeriesChartPanelComponent(props: TimeSeriesChartProps): ReactElemen
             seriesIndex += 1;
             return { timeSeries, seriesId, values, calculations, maxValue };
           });
-          return { querySettings, series, exemplars: result.data.exemplars };
+          return {
+            querySettings,
+            series,
+            exemplars: result.data.exemplars,
+            queryHasMultipleResults: allSeries.length > 1,
+          };
         })
       : [];
     return { timeScale: commonScale, preparedQueries: queries };
@@ -204,7 +235,7 @@ function TimeSeriesChartPanelComponent(props: TimeSeriesChartProps): ReactElemen
   const chartExemplars = useMemo(() => {
     const groups: ExemplarChartData[] = [];
     let seriesIndex = 0;
-    for (const { querySettings, series, exemplars } of preparedQueries) {
+    for (const { querySettings, series, exemplars, queryHasMultipleResults } of preparedQueries) {
       // Labels identify a series within a query, not across different queries.
       const seriesByLabels = new Map<string, ExemplarChartData>();
       for (const { timeSeries, seriesId } of series) {
@@ -220,7 +251,7 @@ function TimeSeriesChartPanelComponent(props: TimeSeriesChartProps): ReactElemen
               seriesName,
               seriesIndex,
               querySettings,
-              queryHasMultipleResults: series.length > 1,
+              queryHasMultipleResults,
             }),
             seriesLabels: timeSeries.labels,
             yAxisIndex: formatToYAxisIndex.get(querySettings?.format?.unit ?? '') ?? 0,
@@ -278,7 +309,7 @@ function TimeSeriesChartPanelComponent(props: TimeSeriesChartProps): ReactElemen
     // Index is counted across multiple queries which ensures the categorical color palette does not reset for every query
     let seriesIndex = 0;
 
-    for (const { querySettings, series } of preparedQueries) {
+    for (const { querySettings, series, queryHasMultipleResults } of preparedQueries) {
       for (const { timeSeries, seriesId, values, calculations, maxValue } of series) {
         // Format is determined by seriesNameFormat in query spec
         const formattedSeriesName = timeSeries.formattedName ?? timeSeries.name;
@@ -292,7 +323,7 @@ function TimeSeriesChartPanelComponent(props: TimeSeriesChartProps): ReactElemen
           seriesName: formattedSeriesName,
           seriesIndex,
           querySettings: querySettings,
-          queryHasMultipleResults: series.length > 1,
+          queryHasMultipleResults,
         });
 
         // When we initially load the chart, we want to show all series, but
@@ -523,6 +554,21 @@ function TimeSeriesChartPanelComponent(props: TimeSeriesChartProps): ReactElemen
 
   return (
     <Box sx={{ padding: `${contentPadding}px` }}>
+      {notice && (
+        <Typography
+          component="output"
+          variant="caption"
+          noWrap
+          title={notice}
+          sx={{
+            display: 'block',
+            color: muiTheme.palette.mode === 'dark' ? 'warning.light' : 'warning.dark',
+            lineHeight: `${SERIES_NOTICE_HEIGHT}px`,
+          }}
+        >
+          {notice}
+        </Typography>
+      )}
       <ContentWithLegend
         width={adjustedContentDimensions.width}
         height={adjustedContentDimensions.height}

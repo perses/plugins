@@ -18,10 +18,14 @@ npm install @perses-dev/timeseries-chart-plugin
 
 ## Dense charts
 
-With `visual.showPoints: auto` (the default), point markers are shown only for time ranges up to 15 minutes
-and at most 70 visible series. Denser charts keep all series and values, but omit individual point markers
-to reduce rendering work. Selecting fewer series in the legend restores automatic markers for short ranges.
-Use `visual.showPoints: always` to display every marker regardless of series count; this can slow down dense charts.
+The panel plots the first 1,000 series across all queries in query order. If the queries return more than
+1,000 series, a notice above the chart shows the limit and the total. The notice disappears when a refresh
+returns 1,000 series or fewer.
+
+Point markers apply only to the series shown in the chart. With `visual.showPoints: auto` (the default),
+markers appear for time ranges up to 15 minutes with at most 70 visible series. Selecting fewer series in
+the legend can restore markers for short ranges. Use `visual.showPoints: always` to show markers on all
+visible series. This can slow down dense charts and does not change the 1,000-series limit.
 
 Exemplar diamonds remain visible for selected series regardless of the point-marker setting. Legend selection
 reuses prepared samples, statistics, and exemplar markers; hovering or pinning exemplar tooltips does not resize
