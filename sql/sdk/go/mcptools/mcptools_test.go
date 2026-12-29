@@ -98,7 +98,7 @@ func TestDescribeTable(t *testing.T) {
 	}
 
 	for _, arguments := range []map[string]any{
-		{"table": "a'b"}, {"table": `a\b`}, {"table": "a\nb"}, {"table": ""}, {"table": "t", "schema": "a'b"},
+		{"table": "a\nb"}, {"table": ""}, {"table": "t", "schema": "a\x00b"},
 	} {
 		if res, got = toolsettest.CallTool(t, session, mcptools.DescribeTableToolName, arguments); !res.IsError {
 			t.Errorf("%q = %s, want an error", arguments, got)
@@ -137,10 +137,13 @@ func TestQuery(t *testing.T) {
 		t.Errorf("blank query = %s, queries = %q", got, db.queries)
 	}
 
-	db.response = `{"columns":[{"name":"id","type":"INT8"},{"name":"id","type":"INT8"}],"rows":[{"id":2}]}`
-	res, got = toolsettest.CallTool(t, session, mcptools.QueryToolName, map[string]any{"query": "SELECT a.id, b.id FROM a, b"})
-	if res.IsError || !strings.Contains(got, `"warnings":[`) || !strings.Contains(got, "alias") {
-		t.Errorf("duplicate columns = %s", got)
+	// The columns of the same name are returned once: repeating them would multiply the size of their value.
+	db.response = `{"columns":[{"name":"id","type":"INT4"},{"name":"note","type":"TEXT"},{"name":"id","type":"INT8"},{"name":"id","type":"INT8"}],"rows":[{"id":2,"note":"a"}]}`
+	res, got = toolsettest.CallTool(t, session, mcptools.QueryToolName, map[string]any{"query": "SELECT a.id, a.note, b.id, c.id FROM a, b, c"})
+	want = `{"datasource":{"name":"db"},"columns":[{"name":"id","type":"INT8"},{"name":"note","type":"TEXT"}],"rows":[[2,"a"]],"total":1,"returned":1,"truncated":false,` +
+		`"warnings":["several columns are named \"id\": only one of them is returned, give each an alias"]}`
+	if res.IsError || got != want {
+		t.Errorf("duplicate columns = %s, want %s", got, want)
 	}
 
 	db.response = `{"rows":[{"a":"` + strings.Repeat("x", toolset.MaxBodyBytes) + `"}]}`
@@ -157,6 +160,27 @@ func TestDescribeMissingTableWithoutMaterializedViews(t *testing.T) {
 		res, got := toolsettest.CallTool(t, session, mcptools.DescribeTableToolName, map[string]any{"table": "missing"})
 		if !res.IsError || !strings.Contains(got, mcptools.ListTablesToolName) || strings.Contains(got, "materialized") {
 			t.Errorf("%s: missing table = %s", driver, got)
+		}
+	}
+}
+
+// The names with a quote or a backslash are encoded as each database reads them, whatever its settings.
+func TestDescribeTableWithSpecialNames(t *testing.T) {
+	for driver, literals := range map[string][2]string{
+		"postgres": {`E'O''Brien'`, `E'a\\''--b'`},
+		"mysql":    {`_utf8mb4 X'4f27427269656e'`, `_utf8mb4 X'615c272d2d62'`},
+		"mariadb":  {`_utf8mb4 X'4f27427269656e'`, `_utf8mb4 X'615c272d2d62'`},
+	} {
+		db := &database{response: `{"rows":[{"schema_name":"s","table_name":"t","column_name":"id","data_type":"int","is_nullable":"NO"}]}`}
+		res, got := toolsettest.CallTool(t, connect(t, driver, db), mcptools.DescribeTableToolName,
+			map[string]any{"table": "O'Brien", "schema": `a\'--b`})
+		if res.IsError || len(db.queries) != 1 {
+			t.Fatalf("%s: result = %s, queries = %q", driver, got, db.queries)
+		}
+		for _, want := range []string{"table_name = " + literals[0] + " AND", "table_schema = " + literals[1] + " ORDER BY"} {
+			if !strings.Contains(db.queries[0], want) {
+				t.Errorf("%s: query = %s, want %s", driver, db.queries[0], want)
+			}
 		}
 	}
 }

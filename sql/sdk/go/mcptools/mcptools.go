@@ -47,8 +47,8 @@ const (
 	maxRowsLimit     = 1000
 )
 
-// A name is placed between single quotes in a query: without quote nor backslash, it can't end the string.
-const namePattern = `^[^'\\\x00-\x1f]+$`
+// Table and schema names can't contain control characters. The other characters are encoded by literal.
+const namePattern = `^[^\x00-\x1f]+$`
 
 var validName = regexp.MustCompile(namePattern)
 
@@ -73,10 +73,15 @@ func Toolset() *toolset.Toolset {
 				}, []string{"table"}), describeTable),
 			toolset.NewTool(readOnlyTool(QueryToolName, "Run a read-only query on a SQL datasource, written in the dialect of its database. "+
 				"Dashboard macros such as $__timeFilter and dashboard variables are not available: write the values in the query. "+
-				"Add a LIMIT to large queries, and find the tables with "+ListTablesToolName+".",
+				"Add a LIMIT to large queries, and find the tables with "+ListTablesToolName+". "+
+				"Functions with side effects, such as dblink_exec, are not blocked: do not call them.",
 				map[string]*jsonschema.Schema{
 					"query": stringSchema("The SQL query. It must only read."),
-					"limit": limitSchema(defaultRowsLimit, maxRowsLimit),
+					"limit": {
+						Type: "integer", Minimum: new(1.0), Maximum: new(float64(maxRowsLimit)),
+						Description: fmt.Sprintf("Maximum number of rows returned (default %d, max %d). It only shortens the result: "+
+							"the database still runs the whole query, so add a LIMIT to the query to read less.", defaultRowsLimit, maxRowsLimit),
+					},
 				}, []string{"query"}), runQuery),
 		},
 	}
@@ -170,6 +175,19 @@ func scope(driver datasourceSQL.Driver) string {
 	return "table_schema = DATABASE()"
 }
 
+// literal returns name as a string literal of the database.
+func literal(driver datasourceSQL.Driver, name string) string {
+	if !strings.ContainsAny(name, `'\`) {
+		return "'" + name + "'"
+	}
+	if driver == datasourceSQL.DriverPostgreSQL {
+		// The backslashes of an E'...' string are escapes whatever standard_conforming_strings is.
+		return "E'" + strings.NewReplacer(`\`, `\\`, `'`, `''`).Replace(name) + "'"
+	}
+	// How MySQL and MariaDB read a backslash depends on their sql_mode: a hexadecimal literal has nothing to escape.
+	return fmt.Sprintf("_utf8mb4 X'%x'", name)
+}
+
 // run resolves the datasource of a call and runs the query that build returns for its driver.
 func run(ctx context.Context, env toolset.Env, build func(datasourceSQL.Driver) string) (toolset.Ref, *client.Response, error) {
 	ds, err := env.Datasource(ctx)
@@ -220,14 +238,14 @@ func listTables(ctx context.Context, env toolset.Env, input listInput) (any, err
 
 func describeTable(ctx context.Context, env toolset.Env, input describeInput) (any, error) {
 	if !validName.MatchString(input.Table) || (input.Schema != "" && !validName.MatchString(input.Schema)) {
-		return nil, errors.New("table and schema names can't be empty nor contain quotes, backslashes or control characters")
+		return nil, errors.New("table and schema names can't be empty nor contain control characters")
 	}
 	var postgres bool
 	ref, result, err := run(ctx, env, func(driver datasourceSQL.Driver) string {
 		postgres = driver == datasourceSQL.DriverPostgreSQL
-		where := scope(driver) + " AND table_name = '" + input.Table + "'"
+		where := scope(driver) + " AND table_name = " + literal(driver, input.Table)
 		if input.Schema != "" {
-			where += " AND table_schema = '" + input.Schema + "'"
+			where += " AND table_schema = " + literal(driver, input.Schema)
 		}
 		return "SELECT table_schema AS schema_name, table_name AS table_name, column_name AS column_name, data_type AS data_type, is_nullable AS is_nullable " +
 			"FROM information_schema.columns WHERE " + where + " ORDER BY table_schema, table_name, ordinal_position"
@@ -283,23 +301,36 @@ func runQuery(ctx context.Context, env toolset.Env, input queryInput) (any, erro
 		return nil, err
 	}
 	rows, resultPage := truncate(result.Rows, input.Limit, defaultRowsLimit, maxRowsLimit)
-	output := &queryOutput{Datasource: ref, Columns: result.Columns, Rows: make([][]any, len(rows)), page: resultPage}
-	if output.Columns == nil {
-		output.Columns = []client.Column{}
-	}
+	columns, warnings := uniqueColumns(result.Columns)
+	output := &queryOutput{Datasource: ref, Columns: columns, Rows: make([][]any, len(rows)), page: resultPage, Warnings: warnings}
 	for i, row := range rows {
-		output.Rows[i] = make([]any, len(result.Columns))
-		for j, c := range result.Columns {
+		output.Rows[i] = make([]any, len(columns))
+		for j, c := range columns {
 			output.Rows[i][j] = row[c.Name]
 		}
 	}
-	// The proxy returns a row as an object: the columns of the same name share one value.
-	seen := map[string]bool{}
-	for _, c := range result.Columns {
-		if seen[c.Name] {
-			output.Warnings = append(output.Warnings, fmt.Sprintf("several columns are named %q and show the value of one of them: give each an alias", c.Name))
-		}
-		seen[c.Name] = true
-	}
 	return output, nil
+}
+
+// uniqueColumns returns one column per name, and a warning for each name of several columns. The proxy returns a row as
+// an object, in which these columns share the value of the last one: repeating it would multiply the size of the result.
+func uniqueColumns(columns []client.Column) ([]client.Column, []string) {
+	unique := []client.Column{}
+	var warnings []string
+	index := map[string]int{}
+	warned := map[string]bool{}
+	for _, c := range columns {
+		i, seen := index[c.Name]
+		if !seen {
+			index[c.Name] = len(unique)
+			unique = append(unique, c)
+			continue
+		}
+		unique[i] = c
+		if !warned[c.Name] {
+			warned[c.Name] = true
+			warnings = append(warnings, fmt.Sprintf("several columns are named %q: only one of them is returned, give each an alias", c.Name))
+		}
+	}
+	return unique, warnings
 }
