@@ -11,12 +11,35 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { IconButton, Tooltip, useTheme } from '@mui/material';
+import { IconButton, Menu, MenuItem, Tooltip, useTheme } from '@mui/material';
 import FitToPageOutline from 'mdi-material-ui/FitToPageOutline';
 import MagnifyMinusOutline from 'mdi-material-ui/MagnifyMinusOutline';
 import MagnifyPlusOutline from 'mdi-material-ui/MagnifyPlusOutline';
 import Restore from 'mdi-material-ui/Restore';
+import VectorPolyline from 'mdi-material-ui/VectorPolyline';
 import type { CSSProperties, MouseEvent, ReactElement } from 'react';
+import { useState } from 'react';
+
+import type { GraphLayoutKind } from '../../model';
+
+const PRESET = { kind: undefined, label: 'Preset' } as const;
+
+const LAYOUT_CHOICES: Array<{ kind: GraphLayoutKind | undefined; label: string }> = [
+  { kind: 'force', label: 'Force' },
+  { kind: 'top-down', label: 'Top down' },
+  { kind: 'left-right', label: 'Left to right' },
+];
+
+/** The viewer's layout menu. Choices are real layouts, plus Preset when a graph has its own positions. */
+export interface LayoutControl {
+  /** The layout in effect; `undefined` is a manual graph's own positions (*Preset*). */
+  current: GraphLayoutKind | undefined;
+  /** Whether the viewer has changed the layout the dashboard specifies. */
+  overridden: boolean;
+  /** Offer *Preset*: only a manual graph with no layout has positions of its own to show. */
+  showPreset: boolean;
+  onChange: (kind: GraphLayoutKind | undefined) => void;
+}
 
 interface ZoomControlsProps {
   onZoomIn: () => void;
@@ -25,6 +48,7 @@ interface ZoomControlsProps {
   onReset: () => void;
   canZoomIn: boolean;
   canZoomOut: boolean;
+  layoutControl?: LayoutControl;
 }
 
 /**
@@ -42,8 +66,10 @@ export function ZoomControls({
   onReset,
   canZoomIn,
   canZoomOut,
+  layoutControl,
 }: ZoomControlsProps): ReactElement {
   const theme = useTheme();
+  const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
 
   const containerStyle: CSSProperties = {
     position: 'absolute',
@@ -86,6 +112,36 @@ export function ZoomControls({
           <Restore fontSize="small" />
         </IconButton>
       </Tooltip>
+      {layoutControl ? (
+        <>
+          <Tooltip title="Layout" placement="left">
+            <IconButton
+              size="small"
+              aria-label="Layout"
+              aria-haspopup="menu"
+              aria-expanded={menuAnchor !== null}
+              color={layoutControl.overridden ? 'primary' : 'default'}
+              onClick={(e) => setMenuAnchor(e.currentTarget)}
+            >
+              <VectorPolyline fontSize="small" />
+            </IconButton>
+          </Tooltip>
+          <Menu anchorEl={menuAnchor} open={menuAnchor !== null} onClose={() => setMenuAnchor(null)}>
+            {(layoutControl.showPreset ? [PRESET, ...LAYOUT_CHOICES] : LAYOUT_CHOICES).map(({ kind, label }) => (
+              <MenuItem
+                key={label}
+                selected={kind === layoutControl.current}
+                onClick={() => {
+                  layoutControl.onChange(kind);
+                  setMenuAnchor(null);
+                }}
+              >
+                {label}
+              </MenuItem>
+            ))}
+          </Menu>
+        </>
+      ) : null}
     </div>
   );
 }

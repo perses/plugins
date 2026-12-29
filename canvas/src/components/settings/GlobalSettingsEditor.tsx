@@ -32,6 +32,7 @@ import type { CanvasSpec, GraphGenerationSpec } from '../../model';
 import { EditorItemsPanel } from '../editor/EditorItemsPanel';
 import { EdgeThicknessSettings } from './EdgeThicknessSettings';
 import { GraphGenerationSettings } from './GraphGenerationSettings';
+import { GraphLayoutSettings } from './GraphLayoutSettings';
 import { LegendSettings } from './LegendSettings';
 import { NodeSizeSettings } from './NodeSizeSettings';
 
@@ -201,6 +202,10 @@ export function GlobalSettingsEditor({ value, onChange }: GlobalSettingsEditorPr
         onEdgeThresholdsChange={onEdgeThresholdsChange}
         isDataMode={mode === 'auto'}
       />
+
+      <OptionsEditorGroup title="Layout">
+        <GraphLayoutSettings value={value} onChange={onChange} isGenerated={mode === 'auto'} />
+      </OptionsEditorGroup>
 
       <OptionsEditorGroup title="Items">
         {mode === 'auto' ? (

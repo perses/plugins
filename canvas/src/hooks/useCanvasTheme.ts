@@ -15,6 +15,8 @@ import { useTheme } from '@mui/material';
 import { useChartsTheme } from '@perses-dev/components';
 import { useMemo } from 'react';
 
+import type { ItemStatus } from '../model';
+
 export interface CanvasTheme {
   palette: string[];
   selection: string;
@@ -28,6 +30,10 @@ export interface CanvasTheme {
   labelText: string;
   nodeStroke: string;
   nodeDefaultFill: string;
+  /** Colour of each data-reported severity. */
+  status: Record<ItemStatus, string>;
+  /** Readable text colour on `background`, following the MUI theme's contrast rules. */
+  contrastText: (background: string) => string;
 }
 
 export function useCanvasTheme(): CanvasTheme {
@@ -47,6 +53,20 @@ export function useCanvasTheme(): CanvasTheme {
       labelText: muiTheme.palette.text.primary,
       nodeStroke: muiTheme.palette.background.paper,
       nodeDefaultFill: muiTheme.palette.primary.main,
+      status: {
+        ok: muiTheme.palette.success.main,
+        info: muiTheme.palette.info.main,
+        warning: muiTheme.palette.warning.main,
+        error: muiTheme.palette.error.main,
+      },
+      contrastText: (background: string): string => {
+        try {
+          return muiTheme.palette.getContrastText(background);
+        } catch {
+          // getContrastText throws on colours it cannot parse (e.g. 'currentColor' or a CSS variable).
+          return muiTheme.palette.text.primary;
+        }
+      },
     }),
     [muiTheme, chartsTheme],
   );
