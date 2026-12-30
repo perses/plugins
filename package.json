@@ -39,6 +39,7 @@
     "greptimedb",
     "heatmapchart",
     "histogramchart",
+    "iotdb",
     "jaeger",
     "json",
     "logexplorer",

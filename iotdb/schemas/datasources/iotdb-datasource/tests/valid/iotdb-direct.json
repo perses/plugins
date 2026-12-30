@@ -1,0 +1,6 @@
+{
+  "kind": "IoTDBDatasource",
+  "spec": {
+    "directUrl": "http://iotdb.example.com:18080"
+  }
+}

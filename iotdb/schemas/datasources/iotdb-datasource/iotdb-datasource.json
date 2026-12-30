@@ -1,0 +1,6 @@
+{
+  "kind": "IoTDBDatasource",
+  "spec": {
+    "directUrl": "http://localhost:18080"
+  }
+}
