@@ -1,0 +1,7 @@
+{
+  "kind": "AlertManagerLabelValuesVariable",
+  "spec": {
+    "datasource": "$alertmanager",
+    "labelName": "severity"
+  }
+}

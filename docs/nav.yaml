@@ -22,6 +22,7 @@
             - Datasource: alertmanager/go-sdk/datasource.md
             - Alerts Query: alertmanager/go-sdk/alerts-query.md
             - Silences Query: alertmanager/go-sdk/silences-query.md
+            - Label Values Variable: alertmanager/go-sdk/label-values-variable.md
             - Alert Table: alertmanager/go-sdk/alert-table.md
     - ClickHouse:
         - Overview: clickhouse/README.md

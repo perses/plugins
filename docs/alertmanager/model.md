@@ -116,6 +116,52 @@ spec:
     - team="platform"
 ```
 
+## AlertManagerLabelValuesVariable
+
+```yaml
+kind: "AlertManagerLabelValuesVariable"
+spec:
+  # Optional datasource selector. If not provided, the default AlertManagerDatasource is used.
+  # Can also be a datasource variable reference such as `$datasource`.
+  datasource: <Alertmanager Datasource selector> # Optional
+
+  # Name of the alert label whose unique values populate the variable. Can contain variables.
+  labelName: <string>
+
+  # Label matchers used to filter the alerts before extracting label values, such as `region="$region"`
+  filters:
+    - <string> # Optional
+
+  # Whether to include active alerts
+  active: <boolean> # Optional
+
+  # Whether to include silenced alerts
+  silenced: <boolean> # Optional
+
+  # Whether to include inhibited alerts
+  inhibited: <boolean> # Optional
+
+  # Whether to include unprocessed alerts
+  unprocessed: <boolean> # Optional
+```
+
+`filters`, `active`, `silenced`, `inhibited`, and `unprocessed` are sent to the Alertmanager `/api/v2/alerts` API endpoint. Unset state fields are omitted so Alertmanager defaults apply. `datasource`, `labelName`, and `filters` support variable interpolation.
+
+### Example
+
+```yaml
+kind: AlertManagerLabelValuesVariable
+spec:
+  datasource:
+    kind: AlertManagerDatasource
+    name: alertmanager-production
+  labelName: service
+  filters:
+    - region=~"$region"
+  active: true
+  silenced: false
+```
+
 ## AlertTable
 
 ```yaml

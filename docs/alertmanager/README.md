@@ -5,7 +5,7 @@ tags:
 
 # Alertmanager plugins
 
-The Alertmanager package includes several plugins that provide support for Prometheus Alertmanager in Perses: a datasource, two queries, two panels and two explorers.
+The Alertmanager package includes several plugins that provide support for Prometheus Alertmanager in Perses: a datasource, two queries, a variable, two panels and two explorers.
 
 ## Datasource (`AlertManagerDatasource`)
 
@@ -53,6 +53,15 @@ See also technical docs related to this plugin:
 
 - [Data model](./model.md#alertmanagersilencesquery)
 - [Dashboard-as-Code Go lib](./go-sdk/silences-query.md)
+
+## Label values variable (`AlertManagerLabelValuesVariable`)
+
+The label values variable plugin populates a dashboard list variable with the unique, sorted values of a given alert label from an Alertmanager instance, using the `/api/v2/alerts` API endpoint. It supports optional label matcher filters (which can reference other dashboard [variables](https://perses.dev/perses/docs/concepts/variable/#using-variables) for cascading dropdowns) and alert state toggles (`active`, `silenced`, `inhibited`, `unprocessed`).
+
+See also technical docs related to this plugin:
+
+- [Data model](./model.md#alertmanagerlabelvaluesvariable)
+- [Dashboard-as-Code Go lib](./go-sdk/label-values-variable.md)
 
 ## Alert Table panel (`AlertTable`)
 

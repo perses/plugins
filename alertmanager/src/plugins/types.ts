@@ -44,3 +44,16 @@ export interface AlertManagerSilencesQuerySpec {
   datasource?: DatasourceSelectValue<AlertManagerDatasourceSelector>;
   filters?: string[];
 }
+
+/**
+ * Options for the Alert Manager label values variable plugin.
+ */
+export interface AlertManagerLabelValuesVariableOptions {
+  datasource?: DatasourceSelectValue<AlertManagerDatasourceSelector>;
+  labelName: string;
+  filters?: string[];
+  active?: boolean;
+  silenced?: boolean;
+  inhibited?: boolean;
+  unprocessed?: boolean;
+}

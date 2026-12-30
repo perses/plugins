@@ -1,0 +1,15 @@
+{
+  "kind": "AlertManagerLabelValuesVariable",
+  "spec": {
+    "datasource": {
+      "kind": "AlertManagerDatasource",
+      "name": "alertmanager"
+    },
+    "labelName": "namespace",
+    "filters": ["cluster=\"$cluster\"", "severity=\"critical\""],
+    "active": true,
+    "silenced": false,
+    "inhibited": false,
+    "unprocessed": false
+  }
+}

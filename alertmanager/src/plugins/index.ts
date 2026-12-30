@@ -20,6 +20,8 @@ export * from './alertmanager-alerts-query/AlertManagerAlertsQueryEditor';
 export * from './alertmanager-silences-query/AlertManagerSilencesQuery';
 export * from './alertmanager-silences-query/get-silences-data';
 export * from './alertmanager-silences-query/AlertManagerSilencesQueryEditor';
+export * from './alertmanager-label-values-variable/AlertManagerLabelValuesVariable';
+export * from './alertmanager-label-values-variable/AlertManagerLabelValuesVariableEditor';
 export * from './alert-table/AlertTable';
 export * from './alert-table/alert-table-model';
 export * from './alert-table/AlertTablePanel';

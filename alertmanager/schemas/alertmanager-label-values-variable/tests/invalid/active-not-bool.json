@@ -1,0 +1,7 @@
+{
+  "kind": "AlertManagerLabelValuesVariable",
+  "spec": {
+    "labelName": "severity",
+    "active": "true"
+  }
+}
