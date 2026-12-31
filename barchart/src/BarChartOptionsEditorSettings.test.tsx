@@ -145,6 +145,7 @@ describe('BarChartOptionsEditorSettings', () => {
         calculation: 'first',
         sort: 'asc',
         mode: 'percentage',
+        visual: { colorOverrides: [{ regex: 'errors', color: '#ff0000' }] },
       },
       onChange,
     );
@@ -159,6 +160,7 @@ describe('BarChartOptionsEditorSettings', () => {
         calculation: 'last',
         sort: 'desc',
         mode: 'value',
+        visual: {},
       }),
     );
   });
@@ -196,5 +198,20 @@ describe('BarChartOptionsEditorSettings', () => {
         visual: { colorOverrides: [] },
       }),
     );
+  });
+
+  it('can edit a color override without changing other settings', () => {
+    const onChange = vi.fn();
+    const value: BarChartOptions = {
+      calculation: 'mean',
+      orientation: 'vertical',
+      visual: { colorOverrides: [{ regex: 'errors', color: '#ff0000' }] },
+    };
+    renderBarChartOptionsEditorSettings(value, onChange);
+    userEvent.type(screen.getByRole('textbox', { name: 'Regex' }), '$');
+    expect(onChange).toHaveBeenLastCalledWith({
+      ...value,
+      visual: { colorOverrides: [{ regex: 'errors$', color: '#ff0000' }] },
+    });
   });
 });

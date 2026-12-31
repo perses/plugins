@@ -11,7 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import type { FormatOptions, ModeOption, SortOption } from '@perses-dev/components';
+import type { ColorOverride, FormatOptions, ModeOption, SortOption } from '@perses-dev/components';
 import type { CalculationType, OptionsEditorProps } from '@perses-dev/plugin-system';
 import { DEFAULT_CALCULATION } from '@perses-dev/plugin-system';
 import type { Definition } from '@perses-dev/spec';
@@ -24,13 +24,7 @@ export const DEFAULT_GROUP_BY: string[] = [];
 export const DEFAULT_IS_STACKED = false;
 export const DEFAULT_VISUAL: BarChartVisual = {};
 
-/**
- * A regex-based color override for a series/bar.
- */
-export interface ColorOverride {
-  regex: string;
-  color: string;
-}
+export type { ColorOverride } from '@perses-dev/components';
 
 /**
  * Visual display options for a BarChart panel.
