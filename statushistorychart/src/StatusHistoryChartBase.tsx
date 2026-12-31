@@ -55,6 +55,7 @@ export interface StatusHistoryDataItem {
 }
 
 export interface StatusHistoryChartBaseProps {
+  width: number;
   height: number;
   data: StatusHistoryDataItem[];
   xAxisCategories: number[];
@@ -65,7 +66,7 @@ export interface StatusHistoryChartBaseProps {
 }
 
 export const StatusHistoryChartBase: FC<StatusHistoryChartBaseProps> = (props) => {
-  const { height, data, xAxisCategories, yAxisCategories, timeScale, colors } = props;
+  const { width, height, data, xAxisCategories, yAxisCategories, timeScale, colors } = props;
 
   const { timeZone } = useTimeZone();
   const chartsTheme = useChartsTheme();
@@ -120,6 +121,10 @@ export const StatusHistoryChartBase: FC<StatusHistoryChartBaseProps> = (props) =
       },
       axisLabel: {
         interval: 0,
+        // Long series names (e.g. full label sets) would otherwise take the whole panel width
+        // and squeeze the chart into a sliver. The tooltip still shows the full name.
+        overflow: 'truncate',
+        width: width / 3,
       },
     },
     visualMap: {
