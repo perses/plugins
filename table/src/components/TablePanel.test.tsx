@@ -812,6 +812,33 @@ describe('TablePanel', () => {
       },
       TEST_TIMEOUT,
     );
+
+    it(
+      'sorts formatted numeric filter options by magnitude rather than lexicographically',
+      async () => {
+        const MIB = 1024 * 1024;
+        const GIB = 1024 * MIB;
+        const bytesData = makeData({ 'ns-a': 1.5 * GIB, 'ns-b': 143 * MIB, 'ns-c': 25 * GIB });
+        renderPanel(bytesData, {
+          columnSettings: [
+            { name: 'timestamp', hide: true },
+            { name: 'namespace', header: 'Namespace' },
+            { name: 'value', header: 'Memory', format: { unit: 'bytes', decimalPlaces: 1 } },
+          ],
+          enableFiltering: true,
+        });
+
+        await screen.findByRole('cell', { name: 'ns-a' });
+
+        const memoryHeader = screen.getByRole('columnheader', { name: 'Memory' });
+        await userEvent.click(within(memoryHeader).getByRole('button', { name: 'filter column' }));
+
+        const checkboxes = await screen.findAllByRole('checkbox');
+        const optionLabels = checkboxes.slice(1).map((cb) => cb.closest('label')?.textContent?.trim());
+        expect(optionLabels).toEqual(['143 MiB', '1.5 GiB', '25 GiB']);
+      },
+      TEST_TIMEOUT,
+    );
     it(
       'filter dropdown shows mapped text (false/true) not raw values (0/1) — issue #4551',
       async () => {
@@ -890,6 +917,33 @@ describe('TablePanel', () => {
           expect(screen.queryByRole('cell', { name: 'ns-c' })).not.toBeInTheDocument();
         });
         expect(screen.getByRole('cell', { name: 'ns-b' })).toBeInTheDocument();
+      },
+      TEST_TIMEOUT,
+    );
+
+    it(
+      'sorts formatted numeric filter options by magnitude rather than lexicographically',
+      async () => {
+        const MIB = 1024 * 1024;
+        const GIB = 1024 * MIB;
+        const bytesData = makeData({ 'ns-a': 1.5 * GIB, 'ns-b': 143 * MIB, 'ns-c': 25 * GIB });
+        renderPanel(bytesData, {
+          columnSettings: [
+            { name: 'timestamp', hide: true },
+            { name: 'namespace', header: 'Namespace' },
+            { name: 'value', header: 'Memory', format: { unit: 'bytes', decimalPlaces: 1 } },
+          ],
+          enableFiltering: true,
+        });
+
+        await screen.findByRole('cell', { name: 'ns-a' });
+
+        const memoryHeader = screen.getByRole('columnheader', { name: 'Memory' });
+        await userEvent.click(within(memoryHeader).getByRole('button', { name: 'filter column' }));
+
+        const checkboxes = await screen.findAllByRole('checkbox');
+        const optionLabels = checkboxes.slice(1).map((cb) => cb.closest('label')?.textContent?.trim());
+        expect(optionLabels).toEqual(['143 MiB', '1.5 GiB', '25 GiB']);
       },
       TEST_TIMEOUT,
     );

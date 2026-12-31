@@ -277,15 +277,8 @@ function generateColumnConfig(
 
 type ColumnFilteringConfig = Pick<
   TableColumnConfig<Record<string, unknown>>,
-  'enableColumnFilter' | 'getUniqueValues' | 'filterFn'
+  'enableColumnFilter' | 'getUniqueValues' | 'filterFn' | 'filterLabelFormatter'
 >;
-
-function getDisplayValue(val: FilterableValue, format: FormatOptions | undefined): FilterableValue {
-  if (typeof val === 'number' && format) {
-    return formatValue(val, format);
-  }
-  return val;
-}
 
 function buildColumnFilteringConfig({
   name,
@@ -314,10 +307,14 @@ function buildFilteringConfig(
   format: FormatOptions | undefined,
   cellConfigs: TableCellConfigs,
 ): ColumnFilteringConfig {
-  const toDisplayValue = (val: FilterableValue): FilterableValue => getDisplayValue(val, format);
-
   return {
     enableColumnFilter: true,
+    ...(format
+      ? {
+          filterLabelFormatter: (val: unknown): string =>
+            typeof val === 'number' ? formatValue(val, format) : String(val),
+        }
+      : {}),
     getUniqueValues: (row: Record<string, unknown>, index: number): FilterableValue[] => {
       const cellConfig = cellConfigs[`${index}_${columnName}`];
       const val = cellConfig?.text ?? row[columnName];
@@ -325,7 +322,7 @@ function buildFilteringConfig(
         return [];
       }
       if (isFilterableValue(val)) {
-        return [toDisplayValue(val)];
+        return [val];
       }
       return [];
     },
@@ -337,7 +334,7 @@ function buildFilteringConfig(
       const cellConfig = cellConfigs[`${row.index}_${columnName}`];
       const val = cellConfig?.text ?? row.original[columnName];
 
-      return isFilterableValue(val) && filterValue.includes(toDisplayValue(val));
+      return isFilterableValue(val) && filterValue.includes(val);
     },
   };
 }
