@@ -1,0 +1,8 @@
+{
+  "kind": "InfluxDBTimeSeriesQuery",
+  "spec": {
+    "query": "SELECT time, value FROM cpu",
+    "queryLanguage": "sql",
+    "datasource": "$influx"
+  }
+}

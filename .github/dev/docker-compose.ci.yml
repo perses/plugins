@@ -1,12 +1,25 @@
+# The databases of the InfluxDB plugin tests, shared with `make db-up` in influxdb/
+include:
+  - ../../influxdb/docker-compose.test.yaml
+
 services:
   perses:
-    image: persesdev/perses:main-2026-02-26-739dc289-distroless-debug
+    image: persesdev/perses:main-2026-12-22-8f307597-distroless-debug
     container_name: perses
     network_mode: host
     environment:
       - PERSES_PLUGIN_ENABLE_DEV=true
       - PERSES_PLUGIN_ARCHIVE_PATHS_0=/etc/perses/development-archives
       - PERSES_PROVISIONING_FOLDERS_0=/etc/perses/provisioning
+      - PERSES_FRONTEND_EXPLORER_ENABLE=true
+      # The InfluxDB test servers listen on the loopback interface, which the datasource proxy blocks by default
+      - PERSES_DATASOURCE_PROXY_ALLOWED_NETWORKS_0=127.0.0.1/32
+      # The secrets of the TLS tests refer to the generated certificates
+      - PERSES_SECURITY_SECRET_FILE_ALLOWED_DIRECTORIES_0=/certs
     volumes:
       - ../../plugins/development-archives:/etc/perses/development-archives
       - ../../e2e/src/data:/etc/perses/provisioning
+      - influxdb-certs:/certs:ro
+    depends_on:
+      influxdb-seed:
+        condition: service_completed_successfully
