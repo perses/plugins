@@ -11,13 +11,166 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import type { SortOption } from '@perses-dev/components';
+import type { SortOption, VariableStateMap } from '@perses-dev/components';
+import { replaceVariablesInUrl } from '@perses-dev/components';
+import type { Link, URLLink } from '@perses-dev/spec';
 
 import type { ColorOverride } from './bar-chart-model';
 import { DEFAULT_SORT } from './bar-chart-model';
 import type { BarChartData } from './BarChartBase';
 
-export function calculatePercentages(data: BarChartData[]): Array<{ label: string; value: number }> {
+/** A category anchor is a data link with a URL. Header links stay in the panel menu. */
+export function isDataLink(link: Link): link is URLLink {
+  return link.placement === 'data' && typeof link.url === 'string' && link.url.length > 0;
+}
+
+const fieldLabelPattern = /\$\{__field\.labels\.([A-Za-z_][A-Za-z0-9_]*)\}/g;
+const fieldParamPattern = /[?&]([^=&]+)=([^&#]*\$\{__field\.labels\.[^}]+\}[^&#]*)/g;
+const variableValuePattern = /^\$(?<bare>\w+)$|^\$\{(?<braced>\w+)(?::[^}]+)?\}$/;
+const allSentinel = '$__all';
+
+export function fieldLinkParams(template: string): string[] {
+  return [...template.matchAll(fieldParamPattern)].flatMap((match) => (match[1] === undefined ? [] : [match[1]]));
+}
+
+// PluginProvider rewrites $__all to customAllValue and sets that field only for All.
+function isAllValue(state: VariableStateMap[string] | undefined): boolean {
+  const value = state?.value;
+  if (value === allSentinel || (Array.isArray(value) && value.length === 1 && value[0] === allSentinel)) {
+    return true;
+  }
+  return state?.customAllValue !== undefined && value === state.customAllValue;
+}
+
+// barLinkHref fills dashboard variables, then ${__field.labels.<name>} from the series.
+// All stays $__all so the next dashboard still selects its All option.
+// Field placeholders are held aside so the URL interpolator does not percent-encode them.
+export function barLinkHref(
+  template: string,
+  labels: Record<string, string>,
+  variables: VariableStateMap,
+  renderVariables = true,
+): string {
+  const fieldValues: string[] = [];
+  let source = template.replace(fieldLabelPattern, (_match, name: string) => {
+    const token = `__PERSES_FIELD_${fieldValues.length}__`;
+    fieldValues.push(encodeURIComponent(labels[name] ?? ''));
+    return token;
+  });
+  if (renderVariables) {
+    const names = Object.keys(variables).toSorted((a, b) => b.length - a.length);
+    for (const name of names) {
+      if (!isAllValue(variables[name])) {
+        continue;
+      }
+      source = source.replace(new RegExp(String.raw`\$${name}\b|\$\{${name}(?::[^}]+)?\}`, 'g'), allSentinel);
+    }
+  }
+  const withVars = renderVariables ? replaceVariablesInUrl(source, variables) : source;
+  return withVars
+    .replace(/__PERSES_FIELD_(\d+)__/g, (_match, index: string) => fieldValues[Number(index)] ?? '')
+    .replace(/%24/g, '$');
+}
+
+// variableBindings maps a var-* parameter to the dashboard variable written in the template.
+function variableBindings(template: string): Map<string, string> {
+  const query = template.split('#')[0]?.split('?')[1] ?? '';
+  const keys = new Map<string, string>();
+  for (const part of query.split('&')) {
+    const eq = part.indexOf('=');
+    if (eq <= 0) {
+      continue;
+    }
+    const key = part.slice(0, eq);
+    if (!key.startsWith('var-')) {
+      continue;
+    }
+    const name = variableValuePattern.exec(part.slice(eq + 1));
+    const variable = name?.groups?.bare ?? name?.groups?.braced;
+    if (variable !== undefined) {
+      keys.set(key, variable);
+    }
+  }
+  return keys;
+}
+
+// withQuery edits the query string and keeps the fragment.
+// An absolute link keeps its origin. A relative link keeps the text before ? or #.
+function withQuery(url: string, edit: (params: URLSearchParams) => void): string {
+  const isHttp = /^https?:\/\//i.test(url);
+  const isProtocolRelative = url.startsWith('//');
+  let base: URL;
+  try {
+    const parseInput = isProtocolRelative ? `http:${url}` : url;
+    base = new URL(parseInput, isHttp || isProtocolRelative ? undefined : 'http://perses.local');
+  } catch {
+    return url;
+  }
+  edit(base.searchParams);
+  const search = base.search.replace(/%24/g, '$');
+  if (isHttp) {
+    return `${base.origin}${base.pathname}${search}${base.hash}`;
+  }
+  if (isProtocolRelative) {
+    return `//${base.host}${base.pathname}${search}${base.hash}`;
+  }
+  const queryAt = url.indexOf('?');
+  const hashAt = url.indexOf('#');
+  let prefixEnd = url.length;
+  if (queryAt >= 0) {
+    prefixEnd = queryAt;
+  } else if (hashAt >= 0) {
+    prefixEnd = hashAt;
+  }
+  return `${url.slice(0, prefixEnd)}${search}${base.hash}`;
+}
+
+// withLiveDashboardVars copies the address bar onto a template variable.
+// A same-name parameter that interpolated to .* falls back to $__all. keepKeys are field-label params.
+export function withLiveDashboardVars(
+  url: string,
+  search: string,
+  keepKeys: readonly string[] = [],
+  template = '',
+): string {
+  const current = new URLSearchParams(search);
+  const binding = variableBindings(template);
+  return withQuery(url, (params) => {
+    for (const key of new Set(params.keys())) {
+      if (!key.startsWith('var-') || keepKeys.includes(key)) {
+        continue;
+      }
+      const name = binding.get(key);
+      if (name === undefined) {
+        continue;
+      }
+      const sameVariable = key === `var-${name}`;
+      const live = current.get(sameVariable ? key : `var-${name}`);
+      if (live !== null) {
+        params.set(key, live);
+        continue;
+      }
+      if (sameVariable && params.get(key) === '.*') {
+        params.set(key, allSentinel);
+      }
+    }
+  });
+}
+
+// withLocationTime keeps the current dashboard range on an in-app link.
+export function withLocationTime(url: string, search: string): string {
+  const current = new URLSearchParams(search);
+  return withQuery(url, (params) => {
+    for (const key of ['start', 'end', 'tz']) {
+      const value = current.get(key);
+      if (value && !params.has(key)) {
+        params.set(key, value);
+      }
+    }
+  });
+}
+
+export function calculatePercentages(data: BarChartData[]): BarChartData[] {
   const sum = data.reduce((accumulator, { value }) => accumulator + (value ?? 0), 0);
   return data.map((seriesData) => {
     const percentage = ((seriesData.value ?? 0) / sum) * 100;
