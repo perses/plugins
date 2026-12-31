@@ -1,0 +1,12 @@
+{
+  "kind": "SQLDatasource",
+  "spec": {
+    "proxy": {
+      "kind": "SQLProxy",
+      "spec": {
+        "driver": "postgres",
+        "database": "metrics"
+      }
+    }
+  }
+}
