@@ -40,11 +40,16 @@ Node colors come from the **Node color** thresholds configured for the panel, an
 thresholds can scale a node's size by its value (relative to the configurable default node size).
 Edges use the **Edge color** thresholds when set and otherwise fall back to the node thresholds, so
 edges can carry their own color scheme independent of the nodes. When edges use their own color
-scheme, the legend shows a separate **Edges** key alongside the **Nodes** key. Edge thickness is set
-per breakpoint under **Edge thickness**, which shares the same thresholds as the edge color (the edge
-thresholds when set, otherwise the node thresholds). Layout is deterministic: a given topology
-always settles to the same positions, so nodes stay put as their metric values change — they only
-move when nodes or edges are added or removed.
+scheme or their own format, the legend shows a separate **Edges** key alongside the **Nodes** key.
+Edge thickness is set per breakpoint under **Edge thickness**, which shares the same thresholds as
+the edge color (the edge thresholds when set, otherwise the node thresholds). Layout is
+deterministic: a given topology always settles to the same positions, so nodes stay put as their
+metric values change — they only move when nodes or edges are added or removed.
+
+Values are shown with the panel **Format** (unit and decimals). To show edges in a different unit
+than nodes (for example, nodes in percent and edges in seconds), turn on **Separate edge format**
+under **Edge format**. It applies to edge labels, the **Edges** legend and the **Edge thickness**
+breakpoints. When it is off, edges use the panel **Format**.
 
 ### How to install
 

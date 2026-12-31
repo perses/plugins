@@ -11,6 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import type { FormatOptions } from '@perses-dev/components';
 import type { TimeSeries } from '@perses-dev/spec';
 import type { ReactElement } from 'react';
 import { useMemo } from 'react';
@@ -18,12 +19,23 @@ import { useMemo } from 'react';
 import { useCanvasTheme } from '../../hooks/useCanvasTheme';
 import type { CanvasSpec, ThicknessMode } from '../../model';
 import { clipLineToNodes, edgeEndpoints, strokeWidthFromThresholds } from '../../utils/edgeUtils';
-import { colorFromThresholds, interpolateLabel } from '../../utils/panelUtils';
+import { colorFromThresholds, interpolateLabel, resolveEdgeFormat } from '../../utils/panelUtils';
 import { EdgeLabel } from '../shared/EdgeLabel';
 import type { LineStyle } from '../shared/EdgeLines';
 import { EdgeLines, edgeLabelPoints } from '../shared/EdgeLines';
 
 const NS_PREFIX = 'wm-panel';
+
+function resolveLabel(
+  series: TimeSeries | undefined,
+  template: string | undefined,
+  format: FormatOptions | undefined,
+): string | null {
+  if (!series) {
+    return null;
+  }
+  return interpolateLabel(template ?? '{{value}}', series, format);
+}
 
 function resolveEdgeStyle(
   series: TimeSeries | undefined,
@@ -79,6 +91,7 @@ export function PanelEdgeLayer({
   const edges = useMemo(() => spec.edges ?? [], [spec.edges]);
   const nodeById = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
   const { labelBackground, labelBorder, labelText, connection: fallbackColor } = useCanvasTheme();
+  const edgeFormat = resolveEdgeFormat(spec);
 
   return (
     <>
@@ -113,13 +126,6 @@ export function PanelEdgeLayer({
             return generatedSeries;
           }
           return queryIndex !== undefined ? seriesByQueryIndex.get(queryIndex) : undefined;
-        }
-
-        function resolveLabel(series: TimeSeries | undefined, template: string | undefined): string | null {
-          if (!series) {
-            return null;
-          }
-          return interpolateLabel(template ?? '{{value}}', series, spec.format);
         }
 
         const fwdSeries = resolveSeries(edge.sourceQueryIndex);
@@ -158,8 +164,8 @@ export function PanelEdgeLayer({
           scaledFwdStyle.strokeWidth,
           scaledBwdStyle.strokeWidth,
         );
-        const fwdLabel = resolveLabel(fwdSeries, edge.sourceLabelTemplate);
-        const bwdLabel = edge.bidirectional ? resolveLabel(bwdSeries, edge.targetLabelTemplate) : null;
+        const fwdLabel = resolveLabel(fwdSeries, edge.sourceLabelTemplate, edgeFormat);
+        const bwdLabel = edge.bidirectional ? resolveLabel(bwdSeries, edge.targetLabelTemplate, edgeFormat) : null;
 
         return (
           <g key={edge.id}>

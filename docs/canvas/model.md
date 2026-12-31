@@ -7,7 +7,10 @@ spec:
   thresholds: <Thresholds specification> # Optional
   # Color scheme for edges. Falls back to `thresholds` when unset.
   edgeThresholds: <Thresholds specification> # Optional
+  # Format for node values. Also used for edge values when `edgeFormat` is unset.
   format: <Format specification> # Optional
+  # Format for edge values (labels and the edge legend). Falls back to `format` when unset.
+  edgeFormat: <Format specification> # Optional
   # Base width/height (px) for generated nodes, scaled by `nodeThresholdSizes`. Must be > 0.
   nodeDefaultSize: <number | default = 48> # Optional
   nodeThresholdSizes:
@@ -28,8 +31,9 @@ spec:
 A node or edge bound to a query is colored, sized, and labeled from the **last value** of its series:
 threshold color from `thresholds` (nodes) or `edgeThresholds` (edges), size from `nodeThresholdSizes`,
 thickness from `edgeThresholdWidths`. Labels interpolate `{{<label_name>}}` (a series label) and
-`{{value}}` (the formatted last value); an unknown placeholder resolves to an empty string. Setting
-`graphGeneration.enabled` builds the graph from query results instead of the manual `nodes`/`edges`.
+`{{value}}` (the last value, formatted with `format` for nodes and `edgeFormat` for edges); an
+unknown placeholder resolves to an empty string. Setting `graphGeneration.enabled` builds the graph
+from query results instead of the manual `nodes`/`edges`.
 
 ## Legend specification
 

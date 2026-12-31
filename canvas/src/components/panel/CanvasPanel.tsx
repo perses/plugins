@@ -22,7 +22,7 @@ import { useZoom } from '../../hooks/useZoom';
 import type { CanvasProps, CanvasSpec, Point } from '../../model';
 import { buildGraphFromQueries } from '../../utils/graphGeneration';
 import { layoutGraph } from '../../utils/graphLayout';
-import { scaleFromThresholds } from '../../utils/panelUtils';
+import { edgeLegendThresholds, resolveEdgeFormat, scaleFromThresholds } from '../../utils/panelUtils';
 import { nodeBoundingBox } from '../../utils/resizeUtils';
 import { resolveMouseShortcut } from '../../utils/shortcuts';
 import { BackgroundLayer, GlobalBackgroundLayer } from '../shared/BackgroundLayer';
@@ -121,9 +121,7 @@ function PanelSvg({
 
   const showLegend = spec.legend !== undefined && spec.thresholds !== undefined;
   const thresholds = spec.thresholds ?? EMPTY_THRESHOLDS;
-  // Show a separate edge legend only when edges use their own color scheme; otherwise they share the
-  // node colors and a single legend already describes both.
-  const edgeThresholds = spec.edgeThresholds;
+  const edgeThresholds = edgeLegendThresholds(spec);
   const legendPosition = spec.legend?.position ?? 'bottom';
   const nodeLegendRows = (spec.thresholds?.steps?.length ?? 0) + 1;
   // Node and edge legends carry a title only when both are shown; a lone legend has none.
@@ -174,7 +172,7 @@ function PanelSvg({
         {showLegend && edgeThresholds ? (
           <ThresholdLegend
             thresholds={edgeThresholds}
-            format={spec.format}
+            format={resolveEdgeFormat(spec)}
             paletteColors={paletteColors}
             position={edgeLegendPos}
             title="Edges"
