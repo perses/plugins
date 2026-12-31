@@ -1,0 +1,11 @@
+{
+  "kind": "AlertTable",
+  "spec": {
+    "links": [
+      {
+        "name": "Logs",
+        "url": ""
+      }
+    ]
+  }
+}

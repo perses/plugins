@@ -26,6 +26,6 @@
         "sortMode": "date"
       }
     ],
-    "allowedActions": ["expire"]
+    "allowedActions": ["expire", "create"]
   }
 }

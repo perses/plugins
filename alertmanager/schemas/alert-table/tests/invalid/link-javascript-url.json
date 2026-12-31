@@ -1,0 +1,11 @@
+{
+  "kind": "AlertTable",
+  "spec": {
+    "links": [
+      {
+        "name": "Bad Link",
+        "url": "javascript:alert(1)"
+      }
+    ]
+  }
+}

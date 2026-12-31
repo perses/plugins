@@ -58,10 +58,10 @@ Define how the alerts returned by several queries are deduplicated.
 ```golang
 import amPanel "github.com/perses/plugins/alertmanager/sdk/go/panel"
 
-amPanel.AllowedActions(amPanel.SilenceAction, amPanel.RunbookAction)
+amPanel.AllowedActions(amPanel.SilenceAction, amPanel.RunbookAction, amPanel.SourceAction)
 ```
 
-Define the actions available on each alert.
+Define the actions available on each alert. Pass no arguments (`amPanel.AllowedActions()`) to disable all built-in actions.
 
 #### Runbook annotation key
 
@@ -90,6 +90,54 @@ amPanel.LabelColorMappings(
 ```
 
 Define how the values of labels are colored.
+
+#### Show labels
+
+```golang
+import amPanel "github.com/perses/plugins/alertmanager/sdk/go/panel"
+
+amPanel.ShowLabels(false)
+```
+
+Show or hide the `Labels` column in the table. All labels remain visible in the expanded alert details.
+
+#### Visible labels
+
+```golang
+import amPanel "github.com/perses/plugins/alertmanager/sdk/go/panel"
+
+amPanel.VisibleLabels("cluster", "region")
+```
+
+Define the label keys to show in the `Labels` column, in the given order. All labels are shown by default. Hidden labels
+are still omitted.
+
+#### Hidden labels
+
+```golang
+import amPanel "github.com/perses/plugins/alertmanager/sdk/go/panel"
+
+amPanel.HiddenLabels("prometheus", "replica")
+```
+
+Define label keys to omit from the `Labels` column.
+
+#### Links
+
+```golang
+import amPanel "github.com/perses/plugins/alertmanager/sdk/go/panel"
+
+openNewTab := true
+amPanel.Links(
+	amPanel.AlertLink{
+		Name:       "Service Logs",
+		URL:        "https://logs.example.com/?service=${labels.service}",
+		OpenNewTab: &openNewTab,
+	},
+)
+```
+
+Define custom per-alert links rendered in each alert row's links menu and expanded alert details.
 
 ## Example
 

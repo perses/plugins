@@ -13,9 +13,11 @@
 
 import type { Silence } from '@perses-dev/spec';
 
-export type SilenceAction = 'expire';
+export type SilenceAction = 'expire' | 'create';
 
-export const ALL_SILENCE_ACTIONS: SilenceAction[] = ['expire'];
+export const ALL_SILENCE_ACTIONS: SilenceAction[] = ['expire', 'create'];
+
+export const DEFAULT_SILENCE_ACTIONS: SilenceAction[] = ['expire'];
 
 export type SortDirection = 'asc' | 'desc';
 

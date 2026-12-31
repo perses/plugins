@@ -27,6 +27,7 @@ export * from './silence-table/SilenceTable';
 export {
   ALL_SILENCE_ACTIONS,
   DEFAULT_COLUMN_HEADERS,
+  DEFAULT_SILENCE_ACTIONS,
   DEFAULT_SILENCE_COLUMNS,
   getSilenceDuration,
   getSilenceFieldValue,

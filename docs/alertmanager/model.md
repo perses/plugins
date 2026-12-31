@@ -132,15 +132,32 @@ spec:
   # Defaults to the deduplication by fingerprint.
   deduplication: <Deduplication specification> # Optional
 
-  # Actions available on each alert. Defaults to all of them.
+  # Actions available on each alert. Defaults to all of them ("silence", "runbook", "source").
   allowedActions:
-    - <enum = "silence" | "runbook"> # Optional
+    - <enum = "silence" | "runbook" | "source"> # Optional
 
   # Annotation holding the runbook URL of an alert. Defaults to `runbook_url`.
   runbookAnnotationKey: <string> # Optional
 
   labelColorMappings:
     - <Label color mapping specification> # Optional
+
+  # Whether to display the Labels column in the table. Defaults to true.
+  # All alert labels remain visible in the expanded alert details.
+  showLabels: <boolean> # Optional
+
+  # Label keys to show in the Labels column, in this order. Defaults to all labels.
+  # `hiddenLabels` still applies. All labels remain visible in the expanded alert details.
+  visibleLabels:
+    - <string> # Optional
+
+  # Label keys to omit from the Labels column. All labels remain visible in the expanded alert details.
+  hiddenLabels:
+    - <string> # Optional
+
+  # Custom per-alert links rendered in each row's alert links menu and expanded alert details.
+  links:
+    - <Alert link specification> # Optional
 ```
 
 ### Alert column specification
@@ -197,6 +214,20 @@ overrides:
     color: <string>
 ```
 
+### Alert link specification
+
+```yaml
+# Display label for the link. Supports alert placeholders and dashboard variables; falls back to the resolved URL if empty.
+name: <string>
+
+# Target URL template. Supports `${sourceURL}`, `${alertname}`, `${labels.<key>}`, `${annotations.<key>}`,
+# and dashboard `$variables`. Only http, https, and relative URLs are rendered; links with missing placeholders are hidden.
+url: <string>
+
+# Whether to open the link in a new browser tab. Defaults to true.
+openNewTab: <boolean> # Optional
+```
+
 ### Example
 
 ```yaml
@@ -235,9 +266,10 @@ spec:
   columns:
     - <Silence column specification> # Optional
 
-  # Actions available on each silence. Defaults to all of them.
+  # Actions available in the Silence Table. Defaults to ["expire"].
+  # Add "create" to show a standalone "Create Silence" button in the panel toolbar and empty state.
   allowedActions:
-    - <enum = "expire"> # Optional
+    - <enum = "expire" | "create"> # Optional
 ```
 
 ### Silence column specification

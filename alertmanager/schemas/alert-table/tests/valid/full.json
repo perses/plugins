@@ -28,8 +28,23 @@
       "mode": "labels",
       "labels": ["alertname", "cluster"]
     },
-    "allowedActions": ["silence", "runbook"],
+    "allowedActions": ["silence", "runbook", "source"],
     "runbookAnnotationKey": "runbook_url",
+    "showLabels": true,
+    "visibleLabels": ["cluster", "region"],
+    "hiddenLabels": ["prometheus", "replica"],
+    "links": [
+      {
+        "name": "Logs",
+        "url": "https://logs.example.com/explore?pod=${labels.pod}&alert=${alertname}",
+        "openNewTab": true
+      },
+      {
+        "name": "Source",
+        "url": "${sourceURL}",
+        "openNewTab": false
+      }
+    ],
     "labelColorMappings": [
       {
         "labelKey": "severity",

@@ -1,0 +1,10 @@
+{
+  "kind": "AlertTable",
+  "spec": {
+    "links": [
+      {
+        "name": "Missing URL"
+      }
+    ]
+  }
+}
