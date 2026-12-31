@@ -12,7 +12,8 @@
 // limitations under the License.
 
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { createRequire } from 'node:module';
+import { dirname, resolve } from 'node:path';
 
 import type { ModuleFederationOptions } from '@module-federation/rsbuild-plugin';
 import { pluginModuleFederation } from '@module-federation/rsbuild-plugin';
@@ -108,6 +109,8 @@ export function createConfigForPlugin(options: PluginConfigOptions): RsbuildConf
   const mfConfig: ModuleFederationOptions = {
     ...getBaseModuleFederationConfig(name), // base config first
     ...moduleFederation, // then any user config overrides
+    // Normalize after the override so every plugin's shared map is covered.
+    shared: prepareSharedConfig(moduleFederation.shared),
   };
 
   const baseConfig: RsbuildConfig = getRsbuildConfig(name);
@@ -129,17 +132,111 @@ function getAssetPrefix(name: string, version?: string): string {
   return `${PLUGINS_PATH}/${identity}/`;
 }
 
+/** readPackageJson reads the plugin package.json from the directory currently being built. */
+function readPackageJson(): { version?: string; peerDependencies?: Record<string, string> } | undefined {
+  try {
+    return JSON.parse(readFileSync(resolve(process.cwd(), 'package.json'), 'utf-8'));
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Reads the plugin version from the `package.json` of the plugin currently being built. Returns `undefined` when it
  * cannot be determined, in which case asset paths fall back to the version-less prefix.
  */
 function getPluginVersion(): string | undefined {
+  const version = readPackageJson()?.version;
+  return typeof version === 'string' && version.length > 0 ? version : undefined;
+}
+
+/** readInstalledVersion returns the exact version of an installed shared package. */
+function readInstalledVersion(pkg: string): string | undefined {
   try {
-    const pkg = JSON.parse(readFileSync(resolve(process.cwd(), 'package.json'), 'utf-8'));
-    return typeof pkg.version === 'string' && pkg.version.length > 0 ? pkg.version : undefined;
+    const require = createRequire(resolve(process.cwd(), 'package.json'));
+    try {
+      return versionFromPackageJson(require.resolve(`${pkg}/package.json`));
+    } catch {
+      // Some packages do not export ./package.json. Walk up from the entry instead.
+      let dir = dirname(require.resolve(pkg));
+      for (;;) {
+        try {
+          const parsed = JSON.parse(readFileSync(resolve(dir, 'package.json'), 'utf-8')) as {
+            name?: string;
+            version?: string;
+          };
+          if (parsed.name === pkg) {
+            return typeof parsed.version === 'string' && parsed.version.length > 0 ? parsed.version : undefined;
+          }
+        } catch {
+          // This directory has no package.json; keep walking.
+        }
+        const parent = dirname(dir);
+        if (parent === dir) {
+          return undefined;
+        }
+        dir = parent;
+      }
+    }
   } catch {
     return undefined;
   }
+}
+
+/** versionFromPackageJson reads a non-empty version field from a package.json path. */
+function versionFromPackageJson(pkgJsonPath: string): string | undefined {
+  const parsed = JSON.parse(readFileSync(pkgJsonPath, 'utf-8')) as { version?: string };
+  return typeof parsed.version === 'string' && parsed.version.length > 0 ? parsed.version : undefined;
+}
+
+/**
+ * A shared package the expose imports while the module is still evaluating.
+ * `eager` puts it in the initial chunk so its binding exists before the expose
+ * export is read. Without it, Module Federation can throw
+ * `Cannot access '…' before initialization` from `federation.expose_*.js`.
+ */
+interface SharedEntry {
+  singleton?: boolean;
+  eager?: boolean;
+  requiredVersion?: string | false;
+  import?: string | false;
+  version?: string | false;
+  strictVersion?: boolean;
+  shareScope?: string;
+}
+
+/**
+ * prepareSharedConfig makes every shared package eager and gives it a real
+ * requiredVersion. An omitted version is emitted as `^undefined`, which the
+ * runtime cannot satisfy while the TimeSeriesChart expose is initializing.
+ */
+function prepareSharedConfig(shared: ModuleFederationOptions['shared']): ModuleFederationOptions['shared'] {
+  if (shared === undefined || shared === null || Array.isArray(shared) || typeof shared === 'function') {
+    return shared;
+  }
+
+  const peers = readPackageJson()?.peerDependencies ?? {};
+  const prepared: Record<string, SharedEntry | string> = {};
+  for (const [pkg, cfg] of Object.entries(shared as Record<string, SharedEntry | string>)) {
+    if (typeof cfg === 'string') {
+      prepared[pkg] = cfg;
+      continue;
+    }
+    const peer = peers[pkg] ?? (pkg === 'react/jsx-runtime' ? peers.react : undefined);
+    const installed = readInstalledVersion(pkg === 'react/jsx-runtime' ? 'react' : pkg);
+    const next: SharedEntry = {
+      ...cfg,
+      eager: true,
+      requiredVersion: cfg.requiredVersion ?? peer ?? (installed ? `^${installed}` : false),
+    };
+    // Set an exact installed version only when the plugin did not already declare one.
+    // `false` is not a version: Module Federation records it as 0.
+    if (next.version === undefined && installed) {
+      next.version = installed;
+    }
+    prepared[pkg] = next;
+  }
+  return prepared as ModuleFederationOptions['shared'];
 }
 
 function getRsbuildConfig(name: string): RsbuildConfig {
