@@ -16,7 +16,7 @@ import { InfoTooltip, transformData } from '@perses-dev/components';
 import type { PanelData } from '@perses-dev/plugin-system';
 import { escapeCsvValue, sanitizeFilename } from '@perses-dev/plugin-system';
 import type { QueryDataType } from '@perses-dev/spec';
-import DownloadIcon from 'mdi-material-ui/Download';
+import { Download as DownloadIcon } from 'mdi-material-ui';
 import React, { useCallback, useMemo } from 'react';
 
 import type { TableProps } from './components';

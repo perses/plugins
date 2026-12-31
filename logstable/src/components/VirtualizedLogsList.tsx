@@ -17,7 +17,7 @@ import { formatForDisplay, useSelectionItemActions } from '@perses-dev/dashboard
 import type { ActionOptions } from '@perses-dev/plugin-system';
 import { useAllVariableValues } from '@perses-dev/plugin-system';
 import type { LogEntry } from '@perses-dev/spec';
-import CloseIcon from 'mdi-material-ui/Close';
+import { Close as CloseIcon } from 'mdi-material-ui';
 import type { ReactNode } from 'react';
 import React, { useCallback, useState, useEffect, useRef } from 'react';
 import { Virtuoso } from 'react-virtuoso';

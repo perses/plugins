@@ -20,7 +20,7 @@ import type { PanelData } from '@perses-dev/plugin-system';
 import { replaceVariablesInString, useAllVariableValues, useRouterContext } from '@perses-dev/plugin-system';
 import type { QueryDefinition, ServiceStats, TraceData, TraceSearchResult } from '@perses-dev/spec';
 import { convertTimeToDuration, formatDuration } from '@perses-dev/spec';
-import InformationIcon from 'mdi-material-ui/Information';
+import { Information as InformationIcon } from 'mdi-material-ui';
 import type { ReactElement, ReactNode } from 'react';
 import { useCallback, useMemo } from 'react';
 

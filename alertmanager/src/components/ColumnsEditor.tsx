@@ -27,10 +27,12 @@ import {
   Typography,
 } from '@mui/material';
 import { OptionsEditorGroup } from '@perses-dev/components';
-import ArrowDownIcon from 'mdi-material-ui/ArrowDown';
-import ArrowUpIcon from 'mdi-material-ui/ArrowUp';
-import DeleteIcon from 'mdi-material-ui/Delete';
-import PlusIcon from 'mdi-material-ui/Plus';
+import {
+  ArrowDown as ArrowDownIcon,
+  ArrowUp as ArrowUpIcon,
+  Delete as DeleteIcon,
+  Plus as PlusIcon,
+} from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 import { useCallback, useState } from 'react';
 

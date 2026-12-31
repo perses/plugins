@@ -19,7 +19,7 @@ import { DataQueriesProvider, MultiQueryEditor, useDatasourceClient, useTimeRang
 import type { DatasourceSelector, QueryDefinition } from '@perses-dev/spec';
 import { useQueryClient } from '@tanstack/react-query';
 import isEqual from 'lodash/isEqual';
-import BellOffIcon from 'mdi-material-ui/BellOff';
+import { BellOff as BellOffIcon } from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 import { useCallback, useMemo, useState } from 'react';
 

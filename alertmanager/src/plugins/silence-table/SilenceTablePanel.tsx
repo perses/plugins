@@ -32,8 +32,7 @@ import type { PanelProps } from '@perses-dev/plugin-system';
 import { useDatasourceClient } from '@perses-dev/plugin-system';
 import type { Silence, SilencesData } from '@perses-dev/spec';
 import { useQueryClient } from '@tanstack/react-query';
-import DeleteIcon from 'mdi-material-ui/Delete';
-import MagnifyIcon from 'mdi-material-ui/Magnify';
+import { Delete as DeleteIcon, Magnify as MagnifyIcon } from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 import { useCallback, useMemo, useState } from 'react';
 

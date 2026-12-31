@@ -12,7 +12,7 @@
 // limitations under the License.
 
 import { TextField, InputAdornment, Chip } from '@mui/material';
-import Magnify from 'mdi-material-ui/Magnify';
+import { Magnify } from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 
 export interface SearchBarProps {

@@ -14,7 +14,7 @@
 import { IconButton, Menu, MenuItem } from '@mui/material';
 import { InfoTooltip, sanitizeUrl } from '@perses-dev/components';
 import { replaceVariablesInString, useAllVariableValues, useRouterContext } from '@perses-dev/plugin-system';
-import LaunchIcon from 'mdi-material-ui/Launch';
+import { Launch as LaunchIcon } from 'mdi-material-ui';
 import type { MouseEvent, ReactElement } from 'react';
 import { useState } from 'react';
 

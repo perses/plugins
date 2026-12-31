@@ -14,7 +14,7 @@
 import { IconButton } from '@mui/material';
 import { InfoTooltip } from '@perses-dev/components';
 import { sanitizeFilename } from '@perses-dev/plugin-system';
-import DownloadIcon from 'mdi-material-ui/Download';
+import { Download as DownloadIcon } from 'mdi-material-ui';
 import { useCallback, useMemo } from 'react';
 
 import type { LogsTableProps } from './model';

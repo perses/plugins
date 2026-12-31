@@ -22,7 +22,7 @@ import {
   ThresholdsEditor,
 } from '@perses-dev/components';
 import type { OptionsEditorProps } from '@perses-dev/plugin-system';
-import InformationOutlineIcon from 'mdi-material-ui/InformationOutline';
+import { InformationOutline as InformationOutlineIcon } from 'mdi-material-ui';
 import type { MouseEvent, ReactElement } from 'react';
 import React, { useCallback } from 'react';
 

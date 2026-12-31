@@ -13,7 +13,7 @@
 
 import { Autocomplete, Chip, IconButton, TextField, Typography } from '@mui/material';
 import type { VariablePlugin, VariableOption, OptionsEditorProps } from '@perses-dev/plugin-system';
-import PlusCircleIcon from 'mdi-material-ui/PlusCircle';
+import { PlusCircle as PlusCircleIcon } from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 import { useCallback, useState } from 'react';
 

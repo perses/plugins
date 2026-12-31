@@ -12,10 +12,7 @@
 // limitations under the License.
 
 import { IconButton, Tooltip, useTheme } from '@mui/material';
-import FitToPageOutline from 'mdi-material-ui/FitToPageOutline';
-import MagnifyMinusOutline from 'mdi-material-ui/MagnifyMinusOutline';
-import MagnifyPlusOutline from 'mdi-material-ui/MagnifyPlusOutline';
-import Restore from 'mdi-material-ui/Restore';
+import { FitToPageOutline, MagnifyMinusOutline, MagnifyPlusOutline, Restore } from 'mdi-material-ui';
 import type { CSSProperties, MouseEvent, ReactElement } from 'react';
 
 interface ZoomControlsProps {

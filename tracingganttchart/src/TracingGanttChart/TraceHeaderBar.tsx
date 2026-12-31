@@ -13,7 +13,7 @@
 
 import { IconButton, Stack, Tooltip, Typography } from '@mui/material';
 import { useTimeZone } from '@perses-dev/components';
-import MagnifyIcon from 'mdi-material-ui/Magnify';
+import { Magnify as MagnifyIcon } from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 import { useMemo, useState } from 'react';
 

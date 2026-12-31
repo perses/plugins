@@ -12,7 +12,7 @@
 // limitations under the License.
 
 import { Box, Stack } from '@mui/material';
-import AlertIcon from 'mdi-material-ui/AlertCircleOutline';
+import { AlertCircleOutline as AlertIcon } from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 import { useCallback } from 'react';
 

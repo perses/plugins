@@ -12,7 +12,7 @@
 // limitations under the License.
 
 import { ToolbarIconButton } from '@perses-dev/components';
-import CloseIcon from 'mdi-material-ui/Close';
+import { Close as CloseIcon } from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 
 export interface DeleteFilterItemProps {

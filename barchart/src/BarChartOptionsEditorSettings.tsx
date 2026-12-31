@@ -47,8 +47,7 @@ import { CalculationSelector, DEFAULT_CALCULATION } from '@perses-dev/plugin-sys
 import { produce } from 'immer';
 import merge from 'lodash/merge';
 import omit from 'lodash/omit';
-import DeleteIcon from 'mdi-material-ui/DeleteOutline';
-import AddIcon from 'mdi-material-ui/Plus';
+import { DeleteOutline as DeleteIcon, Plus as AddIcon } from 'mdi-material-ui';
 import type { MouseEventHandler, ReactElement } from 'react';
 
 import type { BarChartOptions, BarChartOptionsEditorProps } from './bar-chart-model';

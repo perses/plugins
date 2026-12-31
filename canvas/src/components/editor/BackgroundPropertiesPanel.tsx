@@ -28,8 +28,7 @@ import {
   Typography,
 } from '@mui/material';
 import { OptionsColorPicker } from '@perses-dev/components';
-import ArrowDownIcon from 'mdi-material-ui/ArrowDown';
-import ArrowUpIcon from 'mdi-material-ui/ArrowUp';
+import { ArrowDown as ArrowDownIcon, ArrowUp as ArrowUpIcon } from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 import React, { useCallback, useMemo } from 'react';
 

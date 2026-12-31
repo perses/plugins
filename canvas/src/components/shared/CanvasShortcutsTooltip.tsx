@@ -14,7 +14,7 @@
 import type { TooltipProps as MuiTooltipProps } from '@mui/material';
 import { Box, IconButton, Tooltip as MuiTooltip, tooltipClasses, Typography } from '@mui/material';
 import { styled } from '@mui/material/styles';
-import InformationOutlineIcon from 'mdi-material-ui/InformationOutline';
+import { InformationOutline as InformationOutlineIcon } from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 import { forwardRef, useMemo } from 'react';
 

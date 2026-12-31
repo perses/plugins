@@ -13,7 +13,7 @@
 
 import { Box, Chip, IconButton, Stack, Tab, Tabs, Typography } from '@mui/material';
 import type { ItemAction } from '@perses-dev/plugin-system';
-import CloseIcon from 'mdi-material-ui/Close';
+import { Close as CloseIcon } from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 import { useState } from 'react';
 
