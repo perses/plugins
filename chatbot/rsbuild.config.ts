@@ -1,0 +1,86 @@
+import type { ModuleFederationOptions } from "@module-federation/rsbuild-plugin";
+import { pluginModuleFederation } from "@module-federation/rsbuild-plugin";
+import { defineConfig } from "@rsbuild/core";
+import { pluginReact } from "@rsbuild/plugin-react";
+
+// percli statically regexes this file for a literal `name: "..."` token, so pluginModuleFederation's
+// `name` must stay a literal string below rather than reference this constant.
+const CHATBOT_PLUGIN_NAME = "Chatbot";
+export const assetPrefix = `/plugins/${CHATBOT_PLUGIN_NAME}/`;
+
+// Expose the components that will be used in the UI, either Perses UI or embedded.
+const exposedModules: ModuleFederationOptions["exposes"] = [
+  { "./ChatBot": "./src/explore/chat-bot" },
+];
+
+export default defineConfig({
+  server: {
+    port: 3000 + Math.floor(Math.random() * 1000),
+    strictPort: false,
+    printUrls: process.env.PERSES_CLI
+      ? ({ port, protocol }) => {
+          // custom output for `percli plugin start` to detect port for dev server
+          console.log(
+            `[PERSES_PLUGIN] NAME="${CHATBOT_PLUGIN_NAME}" PORT="${port}" PROTOCOL="${protocol}"\n`,
+          );
+          console.log(`Local: ${protocol}://localhost:${port}`);
+          return [];
+        }
+      : true,
+    cors: { origin: "*" },
+  },
+  dev: { assetPrefix },
+  source: { entry: { main: "./src/index-federation.ts" } },
+  output: {
+    assetPrefix,
+    copy: [
+      { from: "package.json" },
+      { from: "README.md" },
+      { from: "LICENSE", to: "./LICENSE", toType: "file" },
+    ],
+    distPath: {
+      root: "dist",
+      js: "__mf/js",
+      css: "__mf/css",
+      font: "__mf/font",
+    },
+  },
+  plugins: [
+    pluginReact(),
+    pluginModuleFederation({
+      name: "Chatbot",
+      exposes: exposedModules,
+      shared: {
+        react: { requiredVersion: "18.2.0", singleton: true },
+        "react-dom": { requiredVersion: "18.2.0", singleton: true },
+        echarts: { singleton: true },
+        "date-fns": { singleton: true },
+        "date-fns-tz": { singleton: true },
+        lodash: { singleton: true },
+        "@perses-dev/components": { singleton: true },
+        "@perses-dev/plugin-system": { singleton: true },
+        "@perses-dev/explore": { singleton: true },
+        "@perses-dev/dashboards": { singleton: true },
+        "@emotion/react": { requiredVersion: "^11.11.3", singleton: true },
+        "@emotion/styled": { singleton: true },
+        "@hookform/resolvers": { singleton: true },
+        "@tanstack/react-query": { singleton: true },
+        "react-hook-form": { singleton: true },
+        "react-router-dom": { singleton: true },
+      },
+      dts: false,
+      runtime: false,
+      getPublicPath: `function() { return (window.PERSES_PLUGIN_ASSETS_PATH || window.PERSES_APP_CONFIG?.api_prefix || "") + "${assetPrefix}"; }`,
+    }),
+  ],
+  tools: {
+    htmlPlugin: false,
+    rspack: (config) => {
+      config.output = config.output || {};
+      if (process.env.NODE_ENV !== "development") {
+        config.output.publicPath = "auto";
+      }
+      return config;
+    },
+  },
+});
