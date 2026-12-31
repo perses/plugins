@@ -11,37 +11,48 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { formatWithTimeZone } from '@perses-dev/components';
+import { dateFormatOptionsWithTimeZone } from '@perses-dev/components';
 
-// https://echarts.apache.org/en/option.html#xAxis.axisLabel.formatter
-export function getFormattedStatusHistoryAxisLabel(rangeMs: number, timezone: string) {
-  return function (value: number): string {
-    const dayMs = 86400000;
-    const monthMs = 2629440000;
-    const yearMs = 31536000000;
+const DAY_MS = 86400000;
+const MONTH_MS = 2629440000;
+const YEAR_MS = 31536000000;
 
-    const timeStamp = new Date(Number(value));
+function getDateFormatOptions(rangeMs: number): Intl.DateTimeFormatOptions {
+  // more than 5 years
+  if (rangeMs > YEAR_MS * 5) {
+    return { year: 'numeric' };
+  }
 
-    // more than 5 years
-    if (rangeMs > yearMs * 5) {
-      return formatWithTimeZone(timeStamp, 'yyy', timezone);
-    }
+  // more than 2 years
+  if (rangeMs > YEAR_MS * 2) {
+    return { month: 'short', year: 'numeric' };
+  }
 
-    // more than 2 years
-    if (rangeMs > yearMs * 2) {
-      return formatWithTimeZone(timeStamp, 'MMM yyy', timezone);
-    }
+  // between 10 days to 6 months
+  if (rangeMs > DAY_MS * 10 && rangeMs < MONTH_MS * 6) {
+    return { day: '2-digit', month: '2-digit' };
+  }
 
-    // between 5 days to 6 months
-    if (rangeMs > dayMs * 10 && rangeMs < monthMs * 6) {
-      return formatWithTimeZone(timeStamp, 'dd.MM', timezone); // 12-01
-    }
+  // between 2 and 10 days
+  if (rangeMs > DAY_MS * 2 && rangeMs <= DAY_MS * 10) {
+    return { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' };
+  }
 
-    // between 2 and 10 days
-    if (rangeMs > dayMs * 2 && rangeMs <= dayMs * 10) {
-      return formatWithTimeZone(timeStamp, 'dd.MM HH:mm', timezone); // 12-01; // 12-01 12:30
-    }
+  return { hour: '2-digit', minute: '2-digit' };
+}
 
-    return formatWithTimeZone(timeStamp, 'HH:mm', timezone);
-  };
+/**
+ * Creates an axis label formatter for the given time range, using the browser's locale by default
+ * https://echarts.apache.org/en/option.html#xAxis.axisLabel.formatter
+ */
+export function getFormattedStatusHistoryAxisLabel(
+  rangeMs: number,
+  timeZone: string,
+  locale?: string,
+): (value: number) => string {
+  const dateFormat = new Intl.DateTimeFormat(
+    locale,
+    dateFormatOptionsWithTimeZone(getDateFormatOptions(rangeMs), timeZone),
+  );
+  return (value) => dateFormat.format(new Date(Number(value)));
 }
