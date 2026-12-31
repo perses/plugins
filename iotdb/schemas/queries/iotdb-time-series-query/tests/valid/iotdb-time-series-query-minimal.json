@@ -1,0 +1,6 @@
+{
+  "kind": "IoTDBTimeSeriesQuery",
+  "spec": {
+    "query": "SELECT time, temperature FROM sensor"
+  }
+}

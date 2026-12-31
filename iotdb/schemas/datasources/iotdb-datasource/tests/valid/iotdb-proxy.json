@@ -1,0 +1,22 @@
+{
+  "kind": "IoTDBDatasource",
+  "spec": {
+    "proxy": {
+      "kind": "HTTPProxy",
+      "spec": {
+        "url": "https://iotdb.example.com:18080",
+        "allowedEndpoints": [
+          {
+            "endpointPattern": "/rest/table/v1/query",
+            "method": "POST"
+          },
+          {
+            "endpointPattern": "/ping",
+            "method": "GET"
+          }
+        ],
+        "secret": "iotdb_secret"
+      }
+    }
+  }
+}

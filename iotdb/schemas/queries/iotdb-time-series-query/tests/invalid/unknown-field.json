@@ -1,0 +1,7 @@
+{
+  "kind": "IoTDBTimeSeriesQuery",
+  "spec": {
+    "query": "SELECT 1",
+    "timeUnit": "ms"
+  }
+}

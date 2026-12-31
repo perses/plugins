@@ -1,0 +1,12 @@
+{
+  "kind": "IoTDBTimeSeriesQuery",
+  "spec": {
+    "datasource": {
+      "kind": "IoTDBDatasource",
+      "name": "iotdb"
+    },
+    "database": "factory",
+    "query": "SELECT time, device, temperature, humidity FROM sensor WHERE time >= {start} AND time <= {end}",
+    "labelColumns": ["device", "line"]
+  }
+}
