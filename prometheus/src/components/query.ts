@@ -12,10 +12,16 @@
 // limitations under the License.
 
 import type { StatusError } from '@perses-dev/client';
-import { useDatasourceClient, useDatasourceStore, useVariableValues } from '@perses-dev/plugin-system';
+import {
+  replaceVariablesInString,
+  useAllVariableValues,
+  useDatasourceClient,
+  useDatasourceStore,
+  useVariableValues,
+} from '@perses-dev/plugin-system';
 import type { DatasourceSelector } from '@perses-dev/spec';
-import type { UseQueryResult } from '@tanstack/react-query';
-import { useQuery } from '@tanstack/react-query';
+import type { UseMutationResult, UseQueryResult } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 
 import type {
   InstantQueryRequestParameters,
@@ -25,6 +31,8 @@ import type {
   PrometheusClient,
 } from '../model';
 import { getInterpolatedRequestOptions } from '../plugins/interpolation';
+import { replacePromBuiltinVariables } from '../plugins/prometheus-time-series-query/replace-prom-builtin-variables';
+import { hasComment, maskVariables } from './promql/mask-variables';
 
 export function useParseQuery(
   content: string,
@@ -44,6 +52,38 @@ export function useParseQuery(
       const interpolatedOptions = await getInterpolatedRequestOptions(datasourceStore, datasource, variableState);
 
       return await client!.parseQuery(params, interpolatedOptions);
+    },
+  });
+}
+
+/**
+ * Formats a PromQL expression, keeping its variables ($job, $__rate_interval...) as they are.
+ */
+export function useFormatQuery(datasource: DatasourceSelector): UseMutationResult<string, Error, string> {
+  const { data: client } = useDatasourceClient<PrometheusClient>(datasource);
+  const datasourceStore = useDatasourceStore();
+  const variableState = useAllVariableValues();
+
+  return useMutation({
+    mutationFn: async (content) => {
+      if (!client) {
+        throw new Error('The datasource is not available.');
+      }
+      if (hasComment(content)) {
+        throw new Error('Formatting would remove the comments of the query.');
+      }
+
+      const { query, unmask } = maskVariables(content, (reference) =>
+        // Any interval works here: only the kind of value matters
+        replacePromBuiltinVariables(replaceVariablesInString(reference, variableState), 15000, 15000),
+      );
+      const interpolatedOptions = await getInterpolatedRequestOptions(datasourceStore, datasource, variableState);
+      const response = await client.formatQuery({ query }, interpolatedOptions);
+      if (response.data === undefined) {
+        throw new Error('The datasource did not return a formatted query.');
+      }
+
+      return unmask(response.data);
     },
   });
 }

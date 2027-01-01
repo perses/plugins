@@ -168,3 +168,10 @@ export interface ParseQueryRequestParameters {
 }
 
 export type ParseQueryResponse = ApiResponse<ASTNode>;
+
+// ref: https://prometheus.io/docs/prometheus/3.0/querying/api/#formatting-query-expressions
+export interface FormatQueryRequestParameters {
+  query: string;
+}
+
+export type FormatQueryResponse = ApiResponse<string>;

@@ -19,25 +19,27 @@ import { useReplaceVariablesInString } from '@perses-dev/plugin-system';
 import type { CompleteConfiguration } from '@prometheus-io/codemirror-promql';
 import { PromQLExtension } from '@prometheus-io/codemirror-promql';
 import type { UseQueryResult } from '@tanstack/react-query';
-import type { ReactCodeMirrorProps } from '@uiw/react-codemirror';
+import type { ReactCodeMirrorProps, ReactCodeMirrorRef } from '@uiw/react-codemirror';
 import CodeMirror from '@uiw/react-codemirror';
 import CheckIcon from 'mdi-material-ui/Check';
 import CloseIcon from 'mdi-material-ui/Close';
 import ContentCopyIcon from 'mdi-material-ui/ContentCopy';
 import FileTreeIcon from 'mdi-material-ui/FileTree';
+import FormatAlignLeftIcon from 'mdi-material-ui/FormatAlignLeft';
 import VariableBoxIcon from 'mdi-material-ui/VariableBox';
 import type { ReactElement, ReactNode } from 'react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import type { ParseQueryResponse, PrometheusDatasourceSelector } from '../model';
 import { replacePromBuiltinVariables } from '../plugins/prometheus-time-series-query/replace-prom-builtin-variables';
 import { formatNode } from './promql/format';
-import { useParseQuery } from './query';
+import { useFormatQuery, useParseQuery } from './query';
 import TreeNode from './TreeNode';
 
 const treeViewStr = 'Tree View';
 const treeViewOpenStr = 'Open ' + treeViewStr;
 const treeViewCloseStr = 'Close ' + treeViewStr;
+const formatStr = 'Format expression';
 
 // Delay before parsing the edited query for the interpolated query and the tree view
 const EDITED_QUERY_PARSE_DEBOUNCE_MS = 300;
@@ -244,7 +246,11 @@ export function PromQLEditor({
     setEditedValue(value);
   }
 
+  const codeMirrorRef = useRef<ReactCodeMirrorRef>(null);
+  const formatQuery = useFormatQuery(datasource);
+
   const handleChange: ReactCodeMirrorProps['onChange'] = (newValue, viewUpdate) => {
+    formatQuery.reset();
     setEditedValue(newValue);
     onChange?.(newValue, viewUpdate);
   };
@@ -266,6 +272,24 @@ export function PromQLEditor({
   const isTreeViewVisible = openedView === 'tree';
   const isResolvedQueryVisible = openedView === 'interpolated';
 
+  const handleFormat = (): void => {
+    const expr = codeMirrorRef.current?.view?.state.doc.toString();
+    if (!expr) return;
+
+    formatQuery.mutate(expr, {
+      onSuccess: (formatted) => {
+        const view = codeMirrorRef.current?.view;
+        // Don't overwrite what has been typed in the meantime
+        if (!view || view.state.doc.toString() !== expr) return;
+
+        // Edit the document like the user would do, so that onChange is called and the formatting can be undone.
+        // The focus is needed too: some of the parents only save the query on blur.
+        view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: formatted } });
+        view.focus();
+      },
+    });
+  };
+
   return (
     <Stack position="relative">
       <InputLabel // reproduce the same kind of input label that regular MUI TextFields have
@@ -285,6 +309,7 @@ export function PromQLEditor({
       <CodeMirror
         data-testid="promql_expression_editor"
         {...rest}
+        ref={codeMirrorRef}
         value={value}
         onChange={handleChange}
         style={{ border: `1px solid ${theme.palette.divider}` }}
@@ -302,7 +327,7 @@ export function PromQLEditor({
             '.cm-content': {
               paddingTop: '8px',
               paddingBottom: '8px',
-              paddingRight: '72px', // offset for the interpolated query and tree view buttons
+              paddingRight: '104px', // offset for the format, interpolated query and tree view buttons
             },
           }),
         ]}
@@ -310,6 +335,22 @@ export function PromQLEditor({
       />
       {editedQueryExpr && (
         <>
+          {!readOnly && (
+            <Tooltip title={formatStr}>
+              <IconButton
+                aria-label={formatStr}
+                onClick={handleFormat}
+                loading={formatQuery.isPending}
+                sx={{ position: 'absolute', right: '69px', top: '5px' }}
+                size="small"
+              >
+                <FormatAlignLeftIcon sx={{ fontSize: '18px' }} />
+              </IconButton>
+            </Tooltip>
+          )}
+          {formatQuery.error && (
+            <ErrorAlert error={{ name: 'Expression not formatted', message: formatQuery.error.message }} />
+          )}
           <Tooltip title={isResolvedQueryVisible ? resolvedQueryHideStr : resolvedQueryShowStr}>
             <IconButton
               aria-label={isResolvedQueryVisible ? resolvedQueryHideStr : resolvedQueryShowStr}

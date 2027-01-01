@@ -10,6 +10,8 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+
+import { EditorView } from '@codemirror/view';
 import { FormControl, Stack, TextField } from '@mui/material';
 import type { DatasourceSelectProps, OptionsEditorProps, VariableOption } from '@perses-dev/plugin-system';
 import {
@@ -209,7 +211,8 @@ export function PrometheusPromQLVariableEditor(
     (e: FocusEvent<HTMLDivElement>) => {
       onChange(
         produce(value, (draft) => {
-          draft.expr = e.target.textContent ?? '';
+          // The text content of the editor has no line breaks: "foo\nand\nbar" would be saved as "fooandbar"
+          draft.expr = EditorView.findFromDOM(e.currentTarget)?.state.doc.toString() ?? '';
         }),
       );
     },
@@ -244,7 +247,7 @@ export function PrometheusPromQLVariableEditor(
         value={value.expr}
         datasource={selectedDatasource}
         onBlur={handleOnBlurPromQlChange}
-        readOnly={props.isReadonly}
+        isReadOnly={props.isReadonly}
         width="100%"
       />
       <TextField

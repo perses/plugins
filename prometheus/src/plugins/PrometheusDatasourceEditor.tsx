@@ -146,6 +146,10 @@ export function PrometheusDatasourceEditor(props: PrometheusDatasourceEditorProp
             endpointPattern: '/api/v1/parse_query',
             method: 'POST',
           },
+          {
+            endpointPattern: '/api/v1/format_query',
+            method: 'POST',
+          },
         ],
         url: '',
       },
